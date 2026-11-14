@@ -465,11 +465,11 @@ LayoutConstraints.kt  对象外常量（§5.5）：断点 / 窗口限宽 / 几�
 | D-2 | **底部 Tab 是 3 个不是 4 个**（另有伙伴胶囊与播放胶囊；门面为第 0 页） | `shared-ui/.../agent/shell/BottomFusionBar.kt:118-125`；`.../MainShell.kt:42-58` | R49 |
 | D-3 | **布局判据是 `isLandscape && heightSizeClass == Compact`**，不是「Expanded → NavigationRail」；80dp 侧栏只在手机横屏 | `shared-ui/.../ui/common/layout/WindowSizeClass.kt:49`；`.../agent/shell/FusionSidebar.kt:64-69,90`；`AppRoot.kt:521-555` | R49 |
 | D-4 | **毛玻璃默认强度 0.6f**（不是 Regular 0.50）；0.50 只是 preset 档位值，默认模式是 `custom` | `shared-ui/.../ui/common/util/HazeIntensity.kt:13,20,26` | R49 |
-| D-5 | **字体与字重**：三端同 HarmonyOS Sans（非 iOS SF Pro / Desktop 系统默认）；`titleMedium` / `titleSmall` 是 Medium 而非 Bold | `shared-ui/.../TypographyTokens.kt:21-28,82-95`；`composeResources/font/*.ttf`（6 个字重） | R49 |
+| D-5 | **字体与字重**：三端同 HarmonyOS Sans（非 iOS SF Pro / Desktop 系统默认）；`titleMedium` / `titleSmall` 是 Medium 而非 Bold | `shared-ui/.../design/typography/HMPTypoTokens.kt`、`TypeScale.kt`（原 `TypographyTokens.kt` 已于 2026-11-04 删除）；`composeResources/font/*.ttf`（6 个字重） | R49 |
 | D-6 | 亮 / 暗的 `surfaceVariant` / `onSurface` / `onSurfaceVariant` / 分割线在 app token 中**未定义**（走 M3 默认）；动效 token 无调用点（按钮反馈实为 M3 ripple） | `.../design/colors/ColorTokens.kt:5-29`、`.../design/theme/ThemeManager.kt:13-39` 对照 `storybook/.../StorybookTheme.kt:141-200` | R49 |
 | D-7 | 桌面快捷键与原文不符：无 Ctrl+F 搜索、无方向键调音量；实为 Space / ← / → / L / C / Esc | `shared-ui/.../player/pages/PlayerScreen.kt:183-190`；`AppRoot.kt:337-350` | 文档订正 |
 | D-8 | 「对话框必用毛玻璃」有例外：`AddSongToPlaylistDialog` 无 `hazeEffect`（7/8 个有） | `shared-ui/.../common/dialogs/` 下 `hazeEffect` 命中 7 个文件 | R49 |
-| **R49** | **设计 token 曾长期「自愿制」**：硬编码 hex 53 处 / 13 文件、`fontSize` 43 处 / 9 文件、`RoundedCornerShape(N.dp)` 148 处、动效毫秒 56 处、`.dp` 1444 处 / 91 文件 vs `dimens.*` 仅 209 处 / 24 文件、336 个 `@Composable` 只有 81 个带 `modifier: Modifier`。2026-09-28 复测：hex 50/14、`fontSize` 63/11、`RoundedCornerShape` 149、`.dp` 1454/89 | 审查口径 `docs/archive/7_x/7_3/review-7.3-architecture.md:95`、`TODO.md:115` | R49 |
+| **R49** | **设计 token 曾长期「自愿制」**：硬编码 hex 53 处 / 13 文件、`fontSize` 43 处 / 9 文件、`RoundedCornerShape(N.dp)` 148 处、动效毫秒 56 处、`.dp` 1444 处 / 91 文件 vs `dimens.*` 仅 209 处 / 24 文件、336 个 `@Composable` 只有 81 个带 `modifier: Modifier`。2026-09-28 复测：hex 50/14、`fontSize` 63/11、`RoundedCornerShape` 149、`.dp` 1454/89。**2026-11-04 起 `checkDesignTokens` 已全量禁止业务裸值；以上均为门禁前的基线快照，不是现状断言** | 审查口径 `docs/archive/7_x/7_3/review-7.3-architecture.md:95`、`TODO.md:115` | R49 |
 
 ## 11. 修订记录
 

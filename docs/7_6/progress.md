@@ -2,7 +2,7 @@
 
 > **用途**：逐债判定、施工记录与口径订正。规划本体见 [plan.md](plan.md)，本文件不重复规划论证。
 > **口径**：日期 + 工作树实测；行号会过期，动手前按符号名 grep。**未验证的项如实标注，不把「改完」当「验过」**。
-> **状态**：2026-11-11 起施工中，**全部改动仍在工作树、未提交**；HEAD 为 `dd078a2`。
+> **状态**：2026-11-13 收口；2026-11-14 完成三轮复审 + R7 / R9（提交 `3f09f66f`），同日只标注 `bump: 7.6.0`（不发行）。逐项见 §2.24。
 
 ---
 
@@ -238,7 +238,7 @@
 - **书面约定定稿**：`docs/7_6/plan.md` §3.1 四条原则更新到与实物一致 —— 单一写者补「写侧 `@Synchronized` / `Mutex` 整份替换」与 `AgentScheduler` 落地样本；不可变出口补 `CapabilitySnapshot` 与 `CardPool` 的读—改—写边界；取消与终态补「三个子 Agent 的 `finally` + 仲裁单轮自愈」；§3.3 把 D6-08 从「加互斥」改判为「删死路径」。`AGENTS.md` §六 新增「状态所有权约定（四条）」入口段，并同步门控 / 子 Agent 终态 / 能力出口三处已失真的描述。
 - **flaky 定性**：`AgentSchedulerTest` 在全量并行下的偶发 flaky，本批累计 15+ 次 `testAll` **未复现**；无法稳定复现就不能写回归用例，**仍未定性**，留待 CI 恢复跑测（X-01）后观察。**→ 2026-11-14 已复现、定性并修复，见 §2.23**（不再留待 CI）。
 - **预检**：`./gradlew-smart.bat preflight` BUILD SUCCESSFUL（8s，`checkVersion` / `checkReleaseConsistency` / `checkDesignTokens` / `testAll` 均 UP-TO-DATE，因刚跑过全量）。
-- **逐债归档**：核心四债 R3 / R4 / R5 / R6 + D6-08 + C 类 `CapabilitySnapshot` 全部结案；范围外 R7 / R9 / R11 / R12 / R16 仍在 `TODO.md`，R8 已改判；未做的只剩「跨页待确认提示」（另立一笔）与 flaky 定性（**flaky 已于 2026-11-14 结案，见 §2.23**；`R9` 同日修完）。
+- **逐债归档**：核心四债 R3 / R4 / R5 / R6 + D6-08 + C 类 `CapabilitySnapshot` 全部结案；范围外 R11 / R12 / R16 仍在 `TODO.md`，R8 已改判；R7 / R9 已于 2026-11-14 结案（R7 见 [review-agent-2026-11-14.md](review-agent-2026-11-14.md) §25.1，R9 见 §2.24）。未做的只剩「跨页待确认提示」（另立一笔）；flaky 已于 2026-11-14 定性并修复（见 §2.23）。
 
 
 ### 2.20 确认超时兜底：告诉模型并结束本轮（2026-11-13）
@@ -290,7 +290,7 @@
 - **验证**：`:shared:desktopTest --rerun` **连续 5 次** BUILD SUCCESSFUL（每次均为全量执行，不是 `--tests` 筛选）；`compileAll` 绿；`./ktlint check` 0 处。
 - **边界**：`并发注册注销与遍历不抛 CME` 仍显式 `launch(Dispatchers.Default)`、`仲裁循环抛异常后仍能继续仲裁` 仍用 `runBlocking`，两者都不受本次改动影响；**未加"修前必红"的回归用例** —— 原失败依赖线程调度时序，无法稳定构造，定性依据是机制解释 + 连续 5 次全量绿，如实登记不假装有红绿判据。
 
-### 2.24 2026-11-14 三轮复审与 R7 收口
+### 2.24 2026-11-14 三轮复审与 R7 / R9 收口
 
 - **三轮复审**（合并记录见 [review-agent-2026-11-14.md](review-agent-2026-11-14.md)）：
   - 运行时（并发 / 异常 / 状态所有权 / 启动阻塞）7 条；
@@ -298,6 +298,7 @@
   - 管线（上下文 / 配额 / 配置 / 持久化）13 条；
   - 合计 24 条全部修复。代表项：删除 `MasterAgent` 创建路径的 6 次 `runBlocking`、`alwaysAllow` 改 COW、新增 `PromptWindowGuard` 上下文守卫、CUSTOM 关闭限额不再按 500k 阻断、配额准入收口到 `AgentContextBudget.callLlm()`、Master per-Agent 端点/温度接上运行期、健康门控按 Agent 分桶、`agent_budget` 返回真实快照、三张 Agent 表保留策略、本地日界与账本先落库。
 - **R7 提示注入**：新增 `PromptSafety`（定界 / 控制 token 清洗 / 安全策略 / 入库截断）；Master、工具回执、Enrich、Radio、Hello、画像与对话抽取的数据面全部加定界；策略统一挂在 `AgentContextBudget.buildMessages()` 与 `LlmCallExecutor.call()`；Enrich 自由文本、`agent_message`、Hello 叙事 / 卡片、用户偏好、备份导入文本均入库截断。判据见 `PromptSafetyTest` / `ToolCallExecutorTest` / `AgentContextBudgetTest` / `MusicRepositoryBaseTest` 新增用例。
+- **R9 日志脱敏**：WARN / INFO 不再携带曲名、模型响应原文或用户自由文本，只记长度；原文降 DEBUG（三端 release 可见门槛为 Warn）。改动点覆盖 `UserMemory` / `EnrichResponseParser` / `EnrichSubAgent` / `RadioSession` / `RadioSubAgent` / `MasterAgent`，核销注记见 `docs/spec/hmp-log.md` D-2。
 - **同日小项**：播放页电台失败不再静默（`PlayerScreenViewModel` effect + 首页同源兜底文案）；`TokenMeter` 账本瞬时失败进入有界重试队列；备份导入的 AI 文本与歌单名截断。
 - **验证**：`./gradlew-smart preflight` BUILD SUCCESSFUL；`testAll` 全绿；`compileAll` 与 `:shared:` / `:shared-ui:` 的 iOS target 均 BUILD SUCCESSFUL；`bash ktlint check` 0 处；`python3 scripts/check-udf.py` 通过。
 - **边界**：29 个工具的业务逻辑未逐条审；i18n（R13 / R14 / R25）未做；P3-2 进程被杀仍会丢重试队列（需第二持久化介质）；Android / Desktop 手动回归、设计校准仍属 P1 发行前置。
@@ -328,7 +329,7 @@
 | D6-08 `DialogManager.pendingConfirms` | **已结案**（§2.17）：复核为死路径，整体删除；生产确认走 `ConfirmBridge` + 对话内联确认卡 |
 | C 类 `CapabilitySnapshot` | **已结案**（§2.18）：出口只交 `CapabilitySnapshot`，`start/stop` 一并删除 |
 | 同步形态书面约定 | **已定稿**（§2.19）：`plan.md` §3.1 四条原则 + `AGENTS.md` §六 入口段 |
-| 2026-11-14 三轮复审 + R7 | **已结案**（§2.24）：24 条修复、提示注入防护、播放页反馈、账本重试、备份截断；验证全绿 |
+| 2026-11-14 三轮复审 + R7 / R9 | **已结案**（§2.24）：24 条修复、提示注入防护、日志脱敏、播放页反馈、账本重试、备份截断；验证全绿 |
 | 收口（ktlint / compileAll / testAll / preflight） | **全部已跑**：`ktlint` 0 处、`compileAll` / `testAll` 全绿、`preflight` BUILD SUCCESSFUL（2026-11-14 复跑，含 testAll） |
 
 ---
@@ -356,6 +357,8 @@
 5. `docs: 7.6 台账与口径同步`
 
 > 拆分只按「可独立回退」划分；若要求一笔提交，用 `refactor(agent): P2 起步 —— R5/R3 与三项对策调整` 合并。
+
+> **实际落定（2026-11-14）**：上述建议未逐条照搬，实际按 `4aff68d`（P2 运行时收口）、`44576659`（四个 Agent 单例化）、`3f09f66f`（三轮复审 + R7 + 同日小项）三笔落地；本节保留为当时的拆分思路，不再作为待办。
 
 ---
 

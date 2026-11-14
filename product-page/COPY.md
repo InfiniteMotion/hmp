@@ -54,9 +54,9 @@ Hearable Music Player
 **标题** 大模型打标，标签驱动推荐
 
 **描述**
-HMP 通过大语言模型为每首歌自动生成标签——流派、情绪、场景、语言、年代。基于这些标签构建推荐系统，每日为你推荐值得一听的曲目。已集成 DeepSeek、OpenAI、Claude、通义千问、文心一言。API Key 由你提供，加密存储于设备本地，不收集任何数据。
+HMP 通过大语言模型为每首歌自动生成标签——流派、情绪、场景、语言、年代。基于这些标签构建推荐系统，每日为你推荐值得一听的曲目。内置 DeepSeek、OpenAI 快捷预设，也可自填任意 OpenAI 兼容端点与模型。API Key 由你提供，加密存储于设备本地，不收集任何数据。
 
-**技术标签** DeepSeek · OpenAI · Claude · Ktor · 端侧加密
+**技术标签** OpenAI 兼容 · DeepSeek · OpenAI · Ktor · 端侧加密
 
 ---
 

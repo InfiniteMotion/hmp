@@ -30,11 +30,11 @@
 | 配置项 | 当前值 | 状态 | 建议 |
 |--------|--------|------|------|
 | applicationId | `com.hearablemusic.player` | ✅ 已修改 | 正式包名 |
-| compileSdk | 36 (Android 16) | ✅ 符合要求 | - |
-| targetSdk | 36 (Android 16) | ✅ 符合要求 | 2026年要求，建议保持 |
+| compileSdk | 37 | ✅ 符合要求 | - |
+| targetSdk | 37 | ✅ 符合要求 | 2026年要求，建议保持 |
 | minSdk | 33 (Android 13) | ⚠️ 较高 | 考虑降至26+以覆盖更多用户 |
-| versionCode | 51000 | ✅ 正常 | 按规范递增 |
-| versionName | 5.10.0 | ✅ 正常 | - |
+| versionCode | 76000 | ✅ 正常 | 按规范递增 |
+| versionName | 7.6.0 | ✅ 正常 | - |
 | 签名配置 | 已配置unified签名 | ⚠️ 需升级 | 使用生产密钥，不要用示例密码 |
 | 构建格式 | 支持AAB输出 | ✅ 符合要求 | 已有`releaseAndroid`任务 |
 
@@ -384,7 +384,7 @@ if (keystorePropertiesFile.exists()) {
 android {
     namespace = "com.yourcompany.hmp"
     compileSdk {
-        version = release(36)
+        version = release(37)
     }
 
     signingConfigs {
@@ -401,7 +401,7 @@ android {
     defaultConfig {
         applicationId = "com.yourcompany.hmp"
         minSdk = 33  // 考虑降至26+覆盖更多用户
-        targetSdk = 36
+        targetSdk = 37
         // 版本号配置...
     }
 
@@ -468,13 +468,13 @@ releases/android/HMP-v{version}-release.aab
 2. 生成APK并安装到连接的设备：
 
 ```powershell
-java -jar bundletool.jar install-apks --bundle="releases\android\HMP-v5.10.0-release.aab" --apks=hmp-test.apks
+java -jar bundletool.jar install-apks --bundle="releases\android\HMP-v7.6.0-release.aab" --apks=hmp-test.apks
 ```
 
 3. 验证签名：
 ```powershell
 # 先生成universal APK
-java -jar bundletool.jar build-apks --bundle="releases\android\HMP-v5.10.0-release.aab" --output=hmp-universal.apks --mode=universal --ks="D:\keys\hmp-release-key.jks" --ks-key-alias=hmp_release --ks-pass=pass:your_password --key-pass=pass:your_password
+java -jar bundletool.jar build-apks --bundle="releases\android\HMP-v7.6.0-release.aab" --output=hmp-universal.apks --mode=universal --ks="D:\keys\hmp-release-key.jks" --ks-key-alias=hmp_release --ks-pass=pass:your_password --key-pass=pass:your_password
 
 # 解压后验证
 Expand-Archive hmp-universal.apks -DestinationPath apks\
@@ -1014,7 +1014,7 @@ Best regards,
 ### 12.2 应用配置
 - [ ] applicationId修改为正式包名
 - [ ] 权限配置完善（含版本兼容）
-- [ ] targetSdk设置为35+（当前36符合）
+- [ ] targetSdk设置为35+（当前37符合）
 - [ ] 前台服务正确声明mediaPlayback类型
 - [ ] 网络安全配置（禁用明文流量）
 - [ ] 版本号管理规范配置

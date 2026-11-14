@@ -139,15 +139,16 @@
 - 统一配置：超时、重试策略、日志记录在 commonMain 中定义
 - 实现失败重试和指数退避策略
 
-#### 8. AI服务集成：多服务商支持
+#### 8. AI 服务集成：统一 OpenAI 兼容 API
 
-**选择理由**：为了提供更灵活的 AI 推荐服务，项目支持多个 AI 服务商（DeepSeek、OpenAI、Claude、通义千问、文心一言）。用户可以根据自己的需求选择不同的服务商。
+**选择理由**：AI 能力只用于用户自填 API 的推荐 / Agent，不引入账号或云端中转。把接入收敛为单一 OpenAI 兼容契约，内置 DeepSeek / OpenAI 两个快捷预设，用户也可以自填任意兼容端点与模型；新增服务商不需要改协议层。
 
 **实现细节**：
-- 统一的 API 适配器层，封装不同服务商的 API 调用
-- API 密钥加密存储，保障安全性
-- 支持 API 连接测试功能
-- 用户可在配置界面自由切换服务商
+- `AiPresetEndpoints.ALL` 只提供 DeepSeek / OpenAI 两个预设（配置页的快捷按钮）；`AiProviderType` 的五枚举是 iOS 旧桥保留款，当前设置页不消费
+- 统一走 `OpenAiCompatibleAdapter`（文件 `data/network/MultiProviderApiAdapter.kt`）：`POST {endpoint}/chat/completions` + SSE；模型列表走 `GET {endpoint}/models`
+- 上层经 `OpenAiLlmTransport` 实现 `LlmTransport.streamChat(): Flow<LlmEvent>`，Agent 与推荐共用
+- API Key 经 `SecureStorageHelper` 加密存储（iOS 侧仍是 XOR，见 TODO R10）
+- 支持连接测试与模型列表拉取
 
 #### 9. 导航系统：Navigation 3 + 自研 Router（三端共用）
 
@@ -259,6 +260,7 @@ Hearable Music Player/
 │   ├── archive/                      # 已收口版本线，两层：<家族>/<版本>
 │   │   ├── 5_x/{5_9,5_10}/  6_x/{6_1,6_12}/
 │   │   └── 7_x/{7_1,7_2,7_3}/        # 7_1 共享 UI 提取线；7_2 Agent 线；7_3 架构加固期（收口不发行）
+│   ├── 7_4/ 7_5/ 7_6/                # 已收口线的施工记录与台账（尚未归档）
 │   └── README.md                     # 文档索引（含目录与命名约定、搬家清单）
 ├── gradle/
 │   └── wrapper/
@@ -354,7 +356,7 @@ open HMP.xcworkspace
 - ✅ 模块化架构设计与实现
 - ✅ 核心音乐播放功能（Media3集成）
 - ✅ 本地音乐扫描与Room数据库存储
-- ✅ 多 AI 服务商集成与管理
+- ✅ OpenAI 兼容 API 统一接入（DeepSeek / OpenAI 预设 + 自填端点）
 - ✅ Jetpack Compose UI界面搭建
 - ✅ Koin 依赖注入配置（已从 Hilt 迁移）
 - ✅ 基本的播放控制功能
@@ -368,7 +370,7 @@ open HMP.xcworkspace
 - ✅ 统一调整UI组件颜色适配主题色彩体系
 - ✅ 修复播放进度调整失败的漏洞
 - ✅ 引入TabScreen模板
-- ✅ 实现每日推荐刷新策略系统
+- ✅ 每日推荐自动刷新（Hello Agent：启动检查 + 跨天 / 时段补跑）
 - ✅ API 密钥加密存储机制
 - ✅ Navigation 3 迁移与类型安全导航
 - ✅ Gradle 9.0 升级
@@ -402,7 +404,7 @@ open HMP.xcworkspace
 
 ### 代码风格
 
-项目遵循 Kotlin 官方代码风格指南，但**目前没有任何机械化风格闸门**：仓库里**不存在** `.editorconfig`、`ktlint.gradle`，也没有 detekt / spotless，`.git/hooks` 下无 `core.hooksPath` 配置。全仓 `*.kts/toml/yml/properties` 里 grep `ktlint|detekt|spotless` 零命中。
+项目遵循 Kotlin 官方代码风格指南。机械化闸门现状（2026-11-14）：**ktlint 已落地**（7.4 期，`./ktlint check` = 0 处，规则集由 `.editorconfig` 统一定义）；**UDF 形态门禁** `scripts/check-udf.py` 已挂进 `pr-check.yml` 的 `lint` job（7.5 期）；**设计 token 门禁** `checkDesignTokens` 拦截业务裸 `.dp/.sp` 与硬编码色。仍**不存在** detekt / spotless，`.git/hooks` 下无 `core.hooksPath` 配置。
 
 **2026-11-05 范围决议：7.4 期只做 ktlint。** 正式规划见 [docs/7_4/plan.md](docs/7_4/plan.md)，落地方案与全仓实测数据见 [docs/ktlint-integration.md](docs/ktlint-integration.md)（7.4 范围内的改判与施工顺序以规划为准）。
 
@@ -412,7 +414,7 @@ open HMP.xcworkspace
 ./ktlint staged     # 只查暂存区 .kt，供 pre-commit hook 用
 ```
 
-包装脚本自动下载并校验 ktlint CLI 1.8.0 的 jar 到 `tools/ktlint/`（已 gitignore，版本与 SHA256 写在脚本顶部）；规则集由仓库根 `.editorconfig` 单一定义，Android Studio 的 Reformat Code 与 CI 的 lint job 共用它，不需要装 IDE 插件。CI 侧是 `pr-check.yml` 的 `lint` job（对所有非 draft PR 生效，只 check 不 `-F`）。
+包装脚本自动下载并校验 ktlint CLI 1.8.0 的 jar 到 `tools/ktlint/`（已 gitignore，版本与 SHA256 写在脚本顶部）；规则集由仓库根 `.editorconfig` 单一定义，Android Studio 的 Reformat Code 与 CI 的 lint job 共用它，不需要装 IDE 插件。CI 侧是 `pr-check.yml` 的 `lint` job（对所有非 draft PR 生效，只 check 不 `-F`；7.5 起同 job 还跑 `scripts/check-udf.py`）。
 
 **当前状态（2026-11-05，7.4 已收口）**：全量格式化完成，`./ktlint check` 为 **0 处**（POSIX / Windows 双端一致）；格式化后 `compileAll testCore testUi` 为 `BUILD SUCCESSFUL`。改动提交为 `0d88404`（机械提交）与 `ac4165e`（`.git-blame-ignore-revs`）；本地已设 `blame.ignoreRevsFile`，`git blame` 不再落到格式化提交。仅剩首个 PR 验证 `lint` job 与 Verdict 判定（需人工开 PR）。详见 [docs/7_4/plan.md](docs/7_4/plan.md) §四。
 
@@ -462,8 +464,8 @@ open HMP.xcworkspace
 **真源是仓库根的 [`release.toml`](release.toml)**（只描述当前版本：`version` / `date` / 对外文案 `[[section]]` / 产物清单 `[[artifact]]`）。
 
 ```toml
-version = "7.2.2"          # versionCode 不写，由 MAJOR*10000 + MINOR*1000 + PATCH 派生
-date = "2026-09-28"
+version = "7.6.0"          # versionCode 不写，由 MAJOR*10000 + MINOR*1000 + PATCH 派生
+date = ""                  # 发布当天填；bump 阶段可留空
 ```
 
 `gradle.properties` 的 `hmp.versionName`/`versionCode`、iOS 三处（`project.yml` / `Info.plist` / `project.pbxproj`）、`site/js/config.js`、`site/index.html` 的 JSON-LD、`shared-ios/.../Anchor.kt`、ROADMAP 与站点 changelog 条目 —— **全部是 `scripts/sync-release.py` 写出的派生产物，禁止手改**。改完版本跑 `./gradlew syncVersion`。
@@ -612,37 +614,36 @@ date = "2026-09-28"
 - `ios/HMP/HMP/PlayerEngine.swift` + `MusicPlayerController.swift`：iOS AVFoundation 引擎，经 `PlaybackBridge.swift` 接到 Kotlin 侧的 `IosPlaybackController` / `IosPlaybackStateSink`
 - UI 侧适配器：`MusicControllerPlaybackAdapter`（Android）/ `DesktopMusicControllerPlaybackAdapter`（Desktop）
 
-### AI推荐功能
+### AI 推荐与 AI 能力接入
 
 **流程**：
-1. 用户选择 AI 服务商并配置 API 密钥
-2. 系统自动或手动触发推荐（根据刷新策略）
-3. ViewModel调用Use Case
-4. Repository请求当前选中的 AI 服务商 API
-5. 解析推荐结果并生成标签
-6. 展示推荐歌曲和 AI 生成的扩展信息
+1. 用户在 AI 设置页选择 DeepSeek / OpenAI 预设，或自填 OpenAI 兼容端点、模型与 API Key
+2. 每日推荐由 `HelloSubAgent` 的 `dailyRefreshLoop` 按刷新策略生成（卡片落 `hello_card_cache`）；对话 / 电台 / 富化 / 报告由 Master / Radio / Enrich / Hello Agent 触发
+3. LLM 调用统一经 `LlmTransport`（`OpenAiLlmTransport` → `OpenAiCompatibleAdapter`）
+4. 结果投影到首页卡片、对话气泡、电台队列或报告页
 
 **关键代码**：
-- `shared/src/commonMain/.../data/network/MultiProviderApiAdapter.kt`：多服务商 API 适配器（统一 OpenAI 兼容契约，SSE 流式）
-- `shared/src/commonMain/.../domain/music/usecase/GetDailyMusicRecommendationUseCase.kt`：推荐用例
-- `shared/src/commonMain/.../domain/setting/SettingsRepository.kt`：API 密钥存储（经 `SecureStorageHelper`；⚠️ iOS 侧目前是 XOR 而非真加密，见 TODO **R10**）
-- `shared-ui/src/commonMain/.../ui/agent/config/AIScreen.kt`：AI 服务商配置界面
+- `shared/src/commonMain/.../data/network/MultiProviderApiAdapter.kt`：`OpenAiCompatibleAdapter`，OpenAI 兼容 `chat/completions` + SSE + `models`
+- `shared/src/commonMain/.../data/network/OpenAiLlmTransport.kt`：`LlmTransport` 实现
+- `shared/src/commonMain/.../domain/enum/AiProviderType.kt`：`AiPresetEndpoints.ALL` = DeepSeek / OpenAI 预设
+- `shared/src/commonMain/.../domain/agent/runtime/sub/hello/HelloSubAgent.kt`：每日推荐 `dailyRefreshLoop` 与卡片缓存
+- `shared/src/commonMain/.../domain/music/usecase/GetDailyMusicRecommendationUseCase.kt`：现用于歌曲详情扩展信息、API Key / 模型校验与热力图取数，不再承担推荐生成
+- `shared-ui/src/commonMain/.../ui/agent/config/AIScreen.kt`：预设、端点、模型与 Key 配置界面
 
-> 方向 B 之后，AI 推荐不再只走这条单层链路。对话、电台、曲库富化、画像报告都由 `shared/.../domain/agent/` 的 Agent 体系驱动（`MasterAgent` 门面 + `ReActLoop` 引擎 + 38 个工具 = 30 基础 + 8 能力控制），LLM 调用统一经 `domain/agent/port/LlmTransport`。启动由 `AgentHealthChecker` 门控，对话只保留 LLM 路径（无本地指令词表）。改 AI 相关功能前先看 `AGENTS.md` §六。
+> AI 推荐 / 对话 / 电台 / 曲库富化 / 画像报告都由 `shared/.../domain/agent/` 的 Agent 体系驱动（`MasterAgent` 门面 + `ReActLoop` 引擎 + 38 个工具 = 30 基础 + 8 能力控制），LLM 调用统一经 `domain/agent/port/LlmTransport`。启动由 `AgentHealthChecker` 门控，对话只保留 LLM 路径（无本地指令词表）。改 AI 相关功能前先看 `AGENTS.md` §六。
 
-### 每日推荐刷新策略
+### 每日推荐刷新
 
-**功能**：
-- 按时间刷新：用户可设置间隔小时数（默认24小时）
-- 按启动次数刷新：用户可设置启动次数（默认3次）
-- 智能刷新：预留接口，后续可根据听歌习惯智能判断
-- 持久化存储：重启后保持同一首每日推荐
+**机制**：
+- `HelloSubAgent.runLoop()` 启动时跑一次 `dailyRefreshLoop`：检查 `hello_card_cache` 今天是否已有 RECOMMEND / DISCOVER / FORGOTTEN / ANNIVERSARY，没有则补跑
+- `minuteTickLoop()` 每分钟检测跨天与时段变化：跨天补跑今日卡，时段变化刷新 RECOMMEND
+- 卡片按 `(type, date)` 覆盖写入 `hello_card_cache`，启动只恢复今天
+- 旧的「按时间 / 按启动次数 / 智能刷新」设置已不存在；刷新由 Hello Agent 自动驱动
 
 **关键代码**：
-- `shared/src/commonMain/.../domain/setting/usecase/UserSettingsUseCase.kt`：刷新策略判断逻辑
-- `shared/src/commonMain/.../domain/setting/SettingsRepository.kt`：刷新配置存储
-- `shared-ui/src/commonMain/.../RecommendationViewModel.kt`：刷新控制逻辑（**不存在 `MusicViewModel.kt`**）
-- `shared-ui/src/commonMain/.../settings/pages/SettingScreen.kt`：刷新策略配置界面
+- `shared/src/commonMain/.../domain/agent/runtime/sub/hello/HelloSubAgent.kt`：`runLoop` / `dailyRefreshLoop` / `checkAndRunDailyRefresh` / `minuteTickLoop`
+- `shared/src/commonMain/.../data/database/HelloCardCache.kt` 与 DAO：`hello_card_cache`
+- `shared-ui/src/commonMain/.../ui/settings/viewmodel/RecommendationViewModel.kt`：现只负责近 7 日收听时长与富化启动，不再承担刷新策略
 
 ## 📚 学习资源
 

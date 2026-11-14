@@ -46,6 +46,7 @@
 
 ### v5.3 (2025-12-30)
 - 实现多 AI 服务商支持（DeepSeek、OpenAI、Claude、通义千问、文心一言）
+  > **2026-11-14 校准**：v7.x 起统一为 OpenAI 兼容 API，内置预设收敛为 DeepSeek / OpenAI；Claude / 通义千问 / 文心一言不再作为内置服务商，需自填兼容端点（见 README「AI 驱动推荐」）。
 - 添加 AI 服务商配置界面，支持自由切换
 - 实现 API 密钥加密存储机制
 - 添加 API 连接测试功能
@@ -56,6 +57,8 @@
 - 添加每日推荐持久化存储，重启后保持同一首歌
 - 优化 AI 批量处理流程，支持暂停、继续、取消操作
 - 添加处理进度显示和结果统计
+
+> **2026-11-14 校准**：v5.3 的「按时间 / 按启动次数 / 智能刷新」配置已在后续版本移除；当前每日推荐由 Hello Agent 在启动检查、跨天与时段变化时自动刷新，不再提供刷新策略设置（见 README / DEVELOP）。
 
 ### v5.3.1 (2026-01-08)
 - 添加下一阶段架构优化方案文档
@@ -199,6 +202,7 @@
   - 支持编辑单曲 ID3 标签（标题、艺术家、专辑、年份、流派、音轨、歌词、封面）
   - 优化标签编辑页 UI 与交互
   - Android / Desktop / iOS 三平台 MusicTagEditor 实现
+    > **2026-11-14 校准**：iOS 侧未注册 `TagWriterBridge`，`MusicTagEditService.canWriteTags=false`，UI 入口隐藏；实际可写的是 Android / Desktop。
 - **架构优化（ViewModel 重构）**：
   - ViewModel 生命周期修复、作用域统一与上帝对象拆分
   - SettingsViewModel 拆分为 AiSettingsViewModel、BackupViewModel、LyricsSettingsViewModel、ArtistAlbumViewModel 等
@@ -329,6 +333,17 @@
   - 本版为开发阶段快照，不发行；iOS 与桌面端无新增安装包
 <!-- END SYNCED RELEASE ENTRY v7.5.0 -->
 
+<!-- BEGIN SYNCED RELEASE ENTRY v7.6.0（scripts/sync-release.py 追加，勿手改本块） -->
+### v7.6.0
+- **AI 伙伴运行稳定性（开发阶段收口，不发行）**
+  - **AI 伙伴运行更稳定**：对话、问候、富化与电台同一时间只保留一个运行实例，暂停、恢复与结束状态不再互相覆盖
+  - 修复若干 AI 服务问题：修改 AI 配置后未及时生效、部分入口在额度或配置未就绪时没有提示、后台任务在应用回到前台后状态不同步
+  - **增强 AI 使用曲库信息时的安全性**：曲名、歌手、歌单名等文本会与指令明确区分，降低异常文本干扰 AI 判断的风险
+  - **本阶段不提供安装包**：上述变化随下一个发行版分发
+- **已知限制**
+  - 本版为开发阶段快照，不发行；Android / iOS / 桌面端均无新增安装包
+<!-- END SYNCED RELEASE ENTRY v7.6.0 -->
+
 ## 🛠️ 关键技术演进
 
 ### 架构演进
@@ -396,15 +411,15 @@
 - ✅ 歌词显示和滚动
 - ✅ 独立歌词页面及设置面板
 - ✅ 睡眠定时功能
-- ✅ AI音乐推荐（多服务商支持）
+- ✅ AI音乐推荐（OpenAI 兼容 API；内置 DeepSeek / OpenAI 预设）
 - ✅ 个性化用户主页
 - ✅ 暗色/亮色主题自动切换
 - ✅ 触觉反馈
 - ✅ 音频效果调节
 - ✅ 按艺术家分类浏览
 - ✅ 自定义主题设置
-- ✅ 每日推荐刷新策略配置
-- ✅ AI 服务商管理和切换
+- ✅ 每日推荐自动刷新（启动检查 + 跨天 / 时段补跑）
+- ✅ OpenAI 兼容 API 接入与预设切换（DeepSeek / OpenAI）
 - ✅ UI 字符串国际化
 - ✅ 歌曲详情页与动态背景风格
 - ✅ 专辑页面浏览
@@ -517,7 +532,7 @@
 > **进度（2026-09-18）**：**F1–F9 全部完成并收口**（B0-B6 + R/S/T/U/V/W/A0 各横切阶段）。F9 三笔交付：**T0 用户认识模块（画像，2026-09-16，契约 v3.8）** —— 归属 Master 定名 `UserMemory`，认领 `agent-architecture.md` 长期悬空的两处承诺（`偏好画像` / `AgentMemory`）与 `f5` 未闭环的「Feedback → Recall → 推荐闭环」，定稿为**两层画像**（侧写层 + 证据层，Room v6 两张表）+ **分级记忆 L1/L2/L3** + **认知准入标准**，据此**明确拒绝 MBTI 等类型学**；**A0 Capability 统一化**（2026-09-16）—— `Capability` 接口统一三个 SubAgent 能力面 + `CapabilityStatusTool` + 删除 8 个 DJ 遗留工具；**T1 听歌报告双轴筛选重构（2026-09-17）** —— `UserUsageDataScreen` 5 维度 × 5 时段窗口查询（方案 B：维度拆分 SQL、零内存聚合、零 Room 版本升级）+ `ForgottenDelivery` 遗忘唤醒；**T2 伙伴设置页（2026-09-18）** —— AI 页收拢为参数化 `AgentConfig(agentRole)` 单路由六分区。**语音会话（原 F9-T3/T4）已拆出为后续独立阶段 F10**：B6 里唯一真正新增的传输层，需真实端点验证，与报告/设置页无耦合，**独立 gate**（端点不可用即整体延期，v1 完整性不依赖语音）。契约见 [docs/archive/7_x/7_2/design/agent-profile.md](docs/archive/7_x/7_2/design/agent-profile.md)，推进记录见 [taskbook/README.md](docs/archive/7_x/7_2/taskbook/README.md)。
 > **进度（2026-09-23 更新）**：方向 B 已推进至 **F14**（承载于 `feature/agent-build` 分支，相对 master 领先 40 个提交）。**F11 后台生命周期**（L1–L3/L5 主体完成，真机核验待手动）、**F12 Token 计量与窗口治理**（T1–T4 落地；T2b 配额候补 / T5 成本可见后置）、**F13 Agent 工作收尾**（可见性收敛 + DI 核对 + 测试补齐，`desktopTest` 961 例全绿）全部完成。**F14 界面自适应与多语言 ✅ 全部完成**（执行序 T1→T3→T2）：**T1 UI 自适应**（2026-09-22）、**T3 组件基建对齐**、**T2 字符串收拢 + 14 语言**（2026-09-23 收口 —— 累计 **305 新键**、14 语言各 **779 键**、键集合一致 + 占位符逐条校验、**agent 子树 UI 面向中文清零**，新增 `UiText` 设施）。**F10 语音会话（RealtimeVoiceTransport）整体挂起**：独立阶段、与主线解耦，未开工，可整体延期。设计总纲见 [docs/archive/7_x/7_2/design/agent.md](docs/archive/7_x/7_2/design/agent.md)，推进计划见 [taskbook/README.md](docs/archive/7_x/7_2/taskbook/README.md)。
 > **进度（2026-09-01）**：B0-B4 + R + S + **T** 代码层全完成（M0-M4 + R 债务清零 + S 工具层终局 27 原子工具 + T 阶段 Master 内核/Enrich SubAgent/权限体系/四层组件解耦）。**T 阶段代码层 8/8 退出条件达成**（E1/E2 待手动冒烟，E4 开发阶段放开额度）——四层组件 LlmCallExecutor/ToolCallExecutor/ReActLoop/StopSignal 彻底解耦，权限体系简化 9→6 概念（TrustTier→trustLevel Int、AgentPolicyConfig 2 字段、TrustLedger 复活），AgentPolicyConfig DataStore 三端持久化闭环，EnrichSubAgent 接入 ToolCallExecutor + PolicyGuard（不再 DirectToolExecutor 裸跑），ConfirmGate "总是允许" UI 全链路。审计页/撤销、本地化横切待跟进。
-- OpenAiCompatibleAdapter 扩展 tools（function-calling）与 SSE 流式；现有 5 家服务商均走 OpenAI 兼容协议，协议层只改一处
+- OpenAiCompatibleAdapter 扩展 tools（function-calling）与 SSE 流式；接入统一为 OpenAI 兼容协议，内置预设 DeepSeek / OpenAI，其它服务需自填兼容端点，协议层只改一处
 - shared domain 层新增 AgentOrchestrator：本地工具注册表（曲库检索/听歌统计/歌单管理/播放控制）+ agent loop + 护栏（破坏性操作 UI 确认、工具白名单、步数上限）
 - 场景：自然语言曲库操作与歌单生成、曲库问答、AI 电台（播完基于上下文自动续队列）
 - 排在方向 A 之后：对话 UI 届时三端共享，只写一次
@@ -528,11 +543,11 @@
 - 格式支持：三端白名单统一到 commonMain 常量；Desktop 放行 DSD/APE/WV（FFmpeg 原生可解）；iOS 补 opus
 - 进阶（待评估）：bit-perfect 输出（WASAPI 独占等，发烧友向）
 
-**版本编排**：**7.1.0 已发布**（方向 A 主线全量完成 + C 批 1）→ **7.2.0 = 本版**（收尾打磨 + 站点同步 + 方向 B Agent 化 F1–F14，原排 7.3 提前并入）→ 后续版本承载方向 C 播放增强（C1–C9，号未定）与遗留清理；F10 语音会话独立挂起
+**版本编排**：**7.1.0 已发布** → **7.2.x 已发布（最新 7.2.3）** → **7.3 / 7.4 / 7.5 / 7.6 均为开发阶段收口、不发行**（7.3 架构加固、7.4 ktlint、7.5 P1 页面 UDF、7.6 P2 Agent 运行时），`release.toml` 已只标注 bump 至 **7.6.0**；正式发行前做设计校准与 Android/Desktop 手动回归。后续版本承载方向 C 播放增强（C1–C9，号未定）与遗留清理；F10 语音会话独立挂起
 
-> **2026-11-05**：7.2 之后的架构加固阶段（7.3 期）**作为开发阶段收口，不发行** —— `release.toml` 维持 7.2.3，
+> **2026-11-05**：7.2 之后的架构加固阶段（7.3 期）**作为开发阶段收口，不发行** —— 7.3 收口时 `release.toml` 曾维持 7.2.3，
 > 不出 tag、不出包；版本史以 v7.3.0【未发布】条目记录本阶段（对齐 v7.2.0 先例）。该阶段完成了 v10 迁移、四域数据面收口、设计体系重构（颜色/字体/尺寸/动效四项全量守门）
-> 与运行时加固。因 design 重构后界面已有变化，**正式发行前需要一次设计校准**；UDF 单向数据流改造分两部分：P1 页面体系定于 **7.5.0（7.5 期）**、P2 Agent 运行时状态所有权定于 **7.6.0（7.6 期）** 进入（2026-11-06 因体量由 7.4.1 / 7.4.2 改判为独立 minor 期）。
+> 与运行时加固。因 design 重构后界面已有变化，**正式发行前需要一次设计校准**；UDF 单向数据流改造分两部分：P1 页面体系定于 **7.5.0（7.5 期）**、P2 Agent 运行时状态所有权定于 **7.6.0（7.6 期）** 进入（2026-11-06 因体量由 7.4.1 / 7.4.2 改判为独立 minor 期）；两者均已于 2026-11 收口并各自做只标注 bump（不发行），`release.toml` 现为 7.6.0。
 > **7.4 期仅引入 ktlint，2026-11-05 已收口**（[规划与施工记录](docs/7_4/plan.md)）。残余任务台账见 `docs/7_4/residuals-7.3.md`（已建）；实机签收清单整体移交发行 checklist。
 
 ### 中期目标
@@ -546,11 +561,10 @@
 
 ---
 
-**最后更新时间**: 2026-11-05
+**最后更新时间**: 2026-11-14
 **最新发布版本**: **v7.2.3**（2026-10-07 发布，GitHub Release 标 Latest）—— 产物：macOS arm64 DMG / Windows x86_64 MSI / Linux x86_64 DEB / Android APK+AAB / SHA256SUMS
-**未出包的版本**: v7.2.0（代码已在 master，PR #34；Release 运行失败，无 tag 无安装包，功能随 v7.2.1 分发）、v7.3.0（架构加固期收口不发行，无 tag 无安装包，见版本史条目）
-**当前阶段（7.4，2026-11-05 已收口）**: **仅引入 ktlint 代码风格门禁，已落地**（`./ktlint check` = 0 处；提交 `0d88404` 格式化 + `ac4165e` blame 忽略；规划见 [docs/7_4/plan.md](docs/7_4/plan.md)）；**下一阶段 7.5 期：应用所有页面的 UDF 单向数据流改造**（正式规划 [docs/7_5/plan.md](docs/7_5/plan.md) 已建、未开工；2026-11-06 因体量由 7.4.1 升为独立 minor 期；工作分 **P1 页面体系 = 7.5.0 / P2 Agent 运行时 = 7.6.0** 两部分（先后推进、不合并也不并行，后者独立规划待建）；活跃线迁至 `docs/7_5/`，`docs/7_4/` 保留已收口记录与残余台账；`release.toml` 当前为 7.4.0，P1 开工时 bump 7.5.0）；设计校准仍属正式发行前置；7.3 残余活跃清单见 [docs/7_4/residuals-7.3.md](docs/7_4/residuals-7.3.md)
-**11-11 订正**：上面「当前阶段」是 2026-11-05 快照 —— 7.5 P1 已于 2026-11-11 收口（`6df3409`），`release.toml` 现为 **7.5.0**（只标注 bump、无 tag / 无包 / 无 push，不发行），P2 独立规划见 [docs/7_6/plan.md](docs/7_6/plan.md)；**P2 已收口（2026-11-13，提交 `4aff68d`，不发行）**：R3 / R4 / R5 / R6 四债 + D6-08 + C 类 `CapabilitySnapshot` 全部结案，台账见 [docs/7_6/progress.md](docs/7_6/progress.md)；设计校准仍为正式发行前置。
+**未出包的版本**: v7.2.0（代码已在 master，PR #34；Release 运行失败，无 tag 无安装包，功能随 v7.2.1 分发）、v7.3.0（架构加固期收口不发行，无 tag 无安装包，见版本史条目）、v7.5.0 / v7.6.0（开发阶段收口，只标注 bump，不发行，无 tag 无安装包）
+**当前阶段（7.6，2026-11-14 已收口）**: 7.5 P1 全应用页面 UDF 已于 2026-11-11 收口（`6df3409`）；7.6 P2 Agent 运行时状态所有权已于 2026-11-13 收口（`4aff68d`），R3 / R4 / R5 / R6 + D6-08 + C 类 `CapabilitySnapshot` 全部结案；2026-11-14 完成三轮复审 24 条 + R7 提示注入防护，并补播放页电台失败反馈、账本瞬时失败重试与备份导入截断（[复审合集](docs/7_6/review-agent-2026-11-14.md)）；`release.toml` 现为 **7.6.0**（只标注 bump、无 tag / 无包 / 无 push，不发行）。设计校准、Android/Desktop 手动回归仍属正式发行前置；7.3 残余活跃清单见 [docs/7_4/residuals-7.3.md](docs/7_4/residuals-7.3.md)
 **开发中（未发布）**: 方向 C 播放增强（C1–C9 未启动）；方向 B 残留 —— F10 语音会话挂起、F11 真机核验、F12 T2b 配额候补 / T5 成本可见后置
 
 ---

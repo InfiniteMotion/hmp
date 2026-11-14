@@ -17,7 +17,7 @@ data class OpenAiStyleRequest(
     val temperature: Float = 0.7f,
     @SerialName("response_format")
     val responseFormat: Map<String, String>? = null,
-    /** function-calling 工具定义（M2-T1，B1 协议扩展）；null 时不序列化，保持 5 家服务商兼容 */
+    /** function-calling 工具定义（M2-T1，B1 协议扩展）；null 时不序列化，保持 OpenAI 兼容端点兼容 */
     val tools: List<OpenAiTool>? = null,
     /** tool_choice：字符串（"auto"/"none"）或函数引用对象；tools 为空时省略 */
     @SerialName("tool_choice")
