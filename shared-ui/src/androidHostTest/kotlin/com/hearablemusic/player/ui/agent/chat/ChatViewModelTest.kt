@@ -52,7 +52,11 @@ class ChatViewModelTest {
         UserSettingsUseCase(MinimalSettingsRepository()),
         fakeMessageStore,
         // 测试里不限额：dao/settings 均可空，闸门恒放行
-        com.hmp.domain.agent.quota.TokenQuotaGate(null, null) { 0L },
+        com.hmp.domain.agent.quota.TokenQuotaGate(
+            ledgerDao = null,
+            settingsRepository = null,
+            timeProvider = { 0L },
+        ),
         mockk(relaxed = true),
     )
 

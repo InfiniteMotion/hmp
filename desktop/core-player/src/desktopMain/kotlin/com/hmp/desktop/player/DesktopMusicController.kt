@@ -847,8 +847,10 @@ class DesktopMusicController(
         startTimer(durationMs = minutes.toLong() * 60 * 1000)
     }
 
-    // Audio effects stubs
-    fun initializeAudioEffects() { /* TODO: implement */ }
+    // Audio effects stubs —— 桌面端音效未实现：FFmpeg 无系统均衡器 / 混响 / 环绕，
+    // 这些方法保持空实现只为满足 PlaybackController 的三端同形契约。
+    // 落地计划见待办清单 C4（Desktop 音效系统）。
+    fun initializeAudioEffects() {}
     val audioEffectSettings: StateFlow<AudioEffectSettings> = MutableStateFlow(AudioEffectSettings())
     private val _equalizerBandCount = MutableStateFlow(0)
     val equalizerBandCount: StateFlow<Int> = _equalizerBandCount.asStateFlow()
@@ -859,14 +861,14 @@ class DesktopMusicController(
     private val _currentEqualizerBandLevels = MutableStateFlow(FloatArray(0))
     val currentEqualizerBandLevels: StateFlow<FloatArray> = _currentEqualizerBandLevels.asStateFlow()
     fun getCurrentEqualizerPreset(): Int = 0
-    fun setEqualizerPreset(preset: Int) { /* TODO: implement */ }
-    fun setCustomEqualizer(bandLevels: FloatArray) { /* TODO: implement */ }
+    fun setEqualizerPreset(preset: Int) {}
+    fun setCustomEqualizer(bandLevels: FloatArray) {}
     fun getBassBoostLevel(): Int = 0
-    fun setBassBoost(level: Int) { /* TODO: implement */ }
+    fun setBassBoost(level: Int) {}
     fun getReverbPreset(): Int = 0
-    fun setReverb(preset: Int) { /* TODO: implement */ }
+    fun setReverb(preset: Int) {}
     fun isSurroundSoundEnabled(): Boolean = false
-    fun setSurroundSound(enabled: Boolean) { /* TODO: implement */ }
+    fun setSurroundSound(enabled: Boolean) {}
 
     // endregion
 }

@@ -99,7 +99,16 @@ data class AgentPolicyConfig(
  */
 data class AgentPolicy(
     val role: AgentRole,
-    val config: AgentPolicyConfig,
+    /**
+     * 当前生效配置。**可变**：用户勾「总是允许」时 [com.hmp.domain.agent.runtime.ReActLoop]
+     * 会用 `copy()` 整份替换（2026-11-14 起，不再就地改 `alwaysAllow` 集合），
+     * 上层再通过 `onAlwaysAllowChanged(newConfig)` 同步回自己的字段并落盘。
+     *
+     * 之所以要可变：`config` 与 `MasterAgent.masterPolicyConfig` 是同一引用，
+     * 若只替换 `MasterAgent` 那边的字段，本轮的 `batchDecideApprovals` 仍读旧对象，
+     * 会出现「勾了总是允许但本轮后续不生效」。
+     */
+    var config: AgentPolicyConfig,
     val trustLedger: TrustLedger? = null, // 驱动 config.trustLevel 自动升降档；run() 过程中动态回调
     val confirmGate: ConfirmGate? = null,
 ) {

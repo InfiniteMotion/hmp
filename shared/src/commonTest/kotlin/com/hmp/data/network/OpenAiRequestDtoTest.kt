@@ -136,7 +136,7 @@ class OpenAiRequestDtoTest {
 
     @Test
     fun nonStreamingRequest_omitsStreamField() {
-        // callChatApi（非流式，富化管道）不传 stream——端点返回普通 JSON
+        // 非流式请求（stream 默认 false）不序列化 stream 字段——端点返回普通 JSON
         val encoded = json.encodeToString(
             OpenAiStyleRequest(model = "m", messages = listOf(OpenAiMessage("user", "hi"))),
         )

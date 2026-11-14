@@ -31,4 +31,10 @@ interface AgentMessageStore {
 
     /** 按会话取最近 [limit] 条（分页/回看）：时间正序截尾。 */
     suspend fun loadSession(sessionId: String, limit: Int): List<StoredAgentMessage>
+
+    /**
+     * 保留窗口清理：删除 `createdAt < cutoffMillis` 的消息（2026-11-14）。
+     * 默认无操作，给内存 Fake / 未接线实现用。
+     */
+    suspend fun pruneBefore(cutoffMillis: Long): Int = 0
 }

@@ -59,7 +59,14 @@ object EngineDefaults {
     const val EVENT_COOLDOWN_MS = 30_000L
     const val MAX_TASK_STATE_CHARS = 600
     const val MAX_LIBRARY_LIST_CHARS = 1200
-    const val MAX_TOOL_RESULTS_KEPT = 6
+
+    /**
+     * 单条工具结果回灌 LLM 的字符上限（2026-11-14，第三轮审查 P1-2）。
+     *
+     * 库检索类工具最多回 30–50 行，正常在 2–5KB；超过此值说明是异常大结果，
+     * 直接截断并标注，避免一条结果把整轮窗口吃掉。
+     */
+    const val MAX_TOOL_RESULT_CHARS = 6000
 
     // ── 上下文窗口（F12-T3）──
 

@@ -5,8 +5,10 @@ import platform.Foundation.NSCalendar
 import platform.Foundation.NSCalendarUnitDay
 import platform.Foundation.NSCalendarUnitHour
 import platform.Foundation.NSCalendarUnitMinute
+import platform.Foundation.NSCalendarUnitMonth
 import platform.Foundation.NSCalendarUnitSecond
 import platform.Foundation.NSCalendarUnitWeekday
+import platform.Foundation.NSCalendarUnitYear
 import platform.Foundation.NSDate
 import platform.Foundation.NSDateFormatter
 import platform.Foundation.NSTimeZone
@@ -112,4 +114,17 @@ actual fun localDayOfWeekIso(epochMs: Long): Int {
     )
     val sundayFirst = components.weekday.toInt()
     return if (sundayFirst == 1) 7 else sundayFirst - 1
+}
+
+@OptIn(ExperimentalForeignApi::class)
+actual fun localDayStartMs(epochMs: Long): Long {
+    val cal = NSCalendar.currentCalendar
+    val date = NSDate.dateWithTimeIntervalSince1970(epochMs / 1000.0)
+    // 不用 startOfDayForDate（K/N 分类方法导入名不稳定）：取年月日再组回当天 00:00。
+    val dayComponents = cal.components(
+        NSCalendarUnitYear or NSCalendarUnitMonth or NSCalendarUnitDay,
+        fromDate = date,
+    )
+    val start = cal.dateFromComponents(dayComponents) ?: return epochMs
+    return (start.timeIntervalSince1970 * 1000.0).toLong()
 }

@@ -53,15 +53,19 @@ interface MusicLabelDao {
     )
     fun getLabelsByType(type: LabelCategory): Flow<List<LabelName>>
 
+    // R27：默认不设上限。此前默认 LIMIT 100 且无 ORDER BY —— 不传 limit 的调用点
+    // 会被静默截断成 100 条，且取哪 100 条由存储顺序决定（同一次查询两次结果可不同）。
+    // 需要截断的调用点显式传 limit（Radio 预算取数、Hello 候选数等）。
     @Query(
         """
     SELECT musicId
     FROM musicLabel
     WHERE label = :label
+    ORDER BY musicId ASC
     LIMIT :limit
 """,
     )
-    suspend fun getMusicIdListByType(label: LabelName, limit: Int = 100): List<Long>
+    suspend fun getMusicIdListByType(label: LabelName, limit: Int = Int.MAX_VALUE): List<Long>
 
     /** SQL GROUP BY 查 top N label（替代 getAllLabels + 内存 groupBy）。 */
     @Query(

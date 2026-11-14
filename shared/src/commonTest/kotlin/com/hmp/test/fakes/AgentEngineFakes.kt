@@ -11,7 +11,6 @@ import com.hmp.domain.agent.port.PlaybackCommand
 import com.hmp.domain.agent.port.PlaybackCommandPort
 import com.hmp.domain.agent.port.ToolPermissionLevel
 import com.hmp.domain.agent.runtime.StopSignal
-import com.hmp.domain.agent.runtime.SystemConditions
 import com.hmp.domain.agent.tool.ToolDependencies
 import com.hmp.domain.agent.tool.spec.AgentTool
 import com.hmp.domain.agent.tool.spec.ToolArgs
@@ -51,18 +50,6 @@ class FakeStopSignal(
 }
 
 // ───────────────────────── 系统条件 Fake ─────────────────────────
-
-/**
- * 可脚本化的系统条件替身（AgentScheduler 调度规则测试用）。
- * SystemConditions 是 runtime 包的顶层 internal 接口，同模块测试可见。
- */
-class FakeSystemConditions(
-    var batteryLevelValue: Float = 1.0f,
-    var wifiConnected: Boolean = true,
-) : SystemConditions {
-    override fun batteryLevel(): Float = batteryLevelValue
-    override fun isWifiConnected(): Boolean = wifiConnected
-}
 
 /**
  * 全收型播放端口替身：所有指令照单全收并返回成功。

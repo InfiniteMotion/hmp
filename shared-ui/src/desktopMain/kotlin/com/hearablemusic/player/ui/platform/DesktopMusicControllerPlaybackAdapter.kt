@@ -12,7 +12,7 @@ import com.hmp.domain.music.MusicInfo
  * 签名差异处理：
  * - playWith/getCurrentLikedStatus：接口要求 suspend，DesktopMusicController 为普通函数，此处直接包装
  *   （suspend 调用非 suspend 合法，无额外挂起点）
- * - 音效族：DesktopMusicController 为 TODO stub（FFmpeg 无系统均衡器），1:1 转发保持占位
+ * - 音效族：DesktopMusicController 为空实现占位（FFmpeg 无系统均衡器），1:1 转发保持三端同形
  */
 class DesktopMusicControllerPlaybackAdapter(
     private val mc: DesktopMusicController,

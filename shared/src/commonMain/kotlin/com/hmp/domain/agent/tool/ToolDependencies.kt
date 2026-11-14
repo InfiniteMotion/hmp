@@ -23,6 +23,11 @@ data class ToolDependencies(
     val nowPlayingContextProvider: NowPlayingContextProvider,
     val playbackCommandPort: PlaybackCommandPort,
     /**
+     * Token 配额快照（2026-11-14）：`agent_budget` 工具的真实数据源。
+     * 缺省 null = 未接线，工具会明确返回失败而不是编造数字。
+     */
+    val quotaSnapshotProvider: suspend () -> com.hmp.domain.agent.quota.QuotaSnapshot? = { null },
+    /**
      * 用户认识模块（画像）—— 可空 Provider：默认 `{ null }`，测试与旧装配路径不传也能编译，
      * 画像工具在缺省时返回"模块未启用"，而不是崩。
      * 用 Provider 是为了打破 Koin 循环依赖：ToolDependencies → MasterAgent → ToolRegistry → ToolDependencies。

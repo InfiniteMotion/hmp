@@ -105,7 +105,12 @@ class PlaylistRepositoryImpl(
     override suspend fun restoreFromSnapshot(snapshot: PlaylistsSnapshot) {
         playlistDao.deleteAll()
         playlistItemDao.deleteAll()
-        playlistDao.insertAll(snapshot.playlists.map { it.toEntity() })
+        // R7：备份是外部输入，歌单名按 UI 上限截断后再入库。
+        playlistDao.insertAll(
+            snapshot.playlists.map {
+                it.copy(name = com.hmp.domain.agent.port.PromptSafety.clamp(it.name, 200)).toEntity()
+            },
+        )
 
         // D3-02：按 itemOrder 排好后逐歌单重编为连续序号。
         // 刻意不"原样写回快照里的 itemOrder"：旧快照没有这个字段（全是默认 0），

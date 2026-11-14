@@ -4,6 +4,7 @@ import com.hmp.data.database.AppDatabase
 import com.hmp.data.database.MusicExtra
 import com.hmp.data.database.UserInfo
 import com.hmp.data.repository.toLikeContainsPattern
+import com.hmp.domain.backup.MusicExtraUserSnapshot
 import com.hmp.domain.backup.MusicLabelSnapshot
 import com.hmp.domain.backup.MusicUserStateSnapshot
 import com.hmp.domain.enum.LabelCategory
@@ -506,6 +507,33 @@ class MusicRepositoryBaseTest {
         assertNull(restored.source)
         assertNull(restored.confidence)
         assertTrue(restored.createdAt != null && restored.createdAt!! > 0, "时间戳缺失时以还原时刻兜底")
+    }
+
+    @Test
+    fun restoreBackup_clampsAiTextBeforePersisting() = runTest {
+        // R7：备份是外部输入，超长 AI 文本不得原样落库成为后续 Agent 的载荷。
+        val long = "x".repeat(5_000)
+        val snapshot = MusicUserStateSnapshot(
+            extras = listOf(
+                MusicExtraUserSnapshot(
+                    id = 1L,
+                    popLyric = long,
+                    singerIntroduce = long,
+                    backgroundIntroduce = long,
+                    description = long,
+                    relevantMusic = long,
+                    rewards = long,
+                ),
+            ),
+        )
+
+        repo.restoreMusicUserState(snapshot)
+
+        val restored = requireNotNull(db.musicExtraDao().getExtraById(1L))
+        assertTrue(restored.description!!.length <= 1_000 + 6, "description 应截断到 1000 字符")
+        assertTrue(restored.singerIntroduce!!.length <= 1_500 + 6)
+        assertTrue(restored.popLyric!!.length <= 4_000 + 6)
+        assertTrue(restored.relevantMusic!!.length <= 600 + 6)
     }
 
     /**

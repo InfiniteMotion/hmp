@@ -46,3 +46,11 @@ actual fun localDayOfWeekIso(epochMs: Long): Int {
     val sundayFirst = Calendar.getInstance().apply { timeInMillis = epochMs }.get(Calendar.DAY_OF_WEEK)
     return if (sundayFirst == Calendar.SUNDAY) 7 else sundayFirst - 1
 }
+
+actual fun localDayStartMs(epochMs: Long): Long = Calendar.getInstance().apply {
+    timeInMillis = epochMs
+    set(Calendar.HOUR_OF_DAY, 0)
+    set(Calendar.MINUTE, 0)
+    set(Calendar.SECOND, 0)
+    set(Calendar.MILLISECOND, 0)
+}.timeInMillis

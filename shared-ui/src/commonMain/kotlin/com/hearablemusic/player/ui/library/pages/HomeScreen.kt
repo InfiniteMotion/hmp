@@ -97,7 +97,11 @@ fun HomeScreen(
         viewModel.effect.collect { effect ->
             when (effect) {
                 HomeEffect.NavigateToPlayer -> navController.add(NavRoutes.Player.Player)
+
                 HomeEffect.RadioQuotaExhausted -> dialogManager.showMessage(quotaExhaustedText)
+
+                // 2026-11-14 决策 B：失败原因由 VM 在启动失败时带出，UI 只负责显示。
+                is HomeEffect.RadioUnavailable -> dialogManager.showMessage(effect.reason)
             }
         }
     }

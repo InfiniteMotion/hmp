@@ -78,7 +78,11 @@ class BackupFileRepositoryAndroidTest {
     /** `..` 逃出备份目录也不行（仍落在临时根内，teardown 能清掉）。 */
     @Test
     fun dotDotEscape_isRejected() = runTest {
-        val escaped = File(backupDir(), "../escape.json")
+        // 前置：`backups/../escape.json` 要求 `backups` 这一层真实存在，否则写文件在
+        // macOS/Linux 上都会直接 FileNotFoundException（不是路径守卫在生效）。
+        val dir = backupDir()
+        assertTrue(dir.isDirectory || dir.mkdirs(), "构造逃逸路径前必须先建出 backups 目录")
+        val escaped = File(dir, "../escape.json")
         escaped.writeText("{}")
 
         assertTrue(repo.loadBackup(escaped.absolutePath).isFailure)

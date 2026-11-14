@@ -28,11 +28,16 @@ class BackupFileRepositoryImpl(
     /**
      * 只认备份目录**直属**的文件（D7-05）。`canonicalFile` 解析 `..` 与符号链接，
      * 判断交给三端共用的 [BackupPathPolicy]，避免"Desktop 认、iOS 不认"这类漂移。
+     *
+     * 返回**原始 File**（判断用 canonicalPath）：macOS 临时目录的 `/var` 是 `/private/var`
+     * 的符号链接，Android 真机上 `/data/data/...` 与 `/data/user/0/...` 也常互为链接。
+     * 若把 canonical 的 absolutePath 返回给调用方，会与 `saveBackup` / `getBackups` 的路径
+     * 口径不一致 —— 幂等导入会被误判成新文件再复制一份（desktop 版同注释，2026-11-14 对齐）。
      */
     private fun ownedFile(filePath: String): File? {
         val dir = backupDir.canonicalPath
-        val file = File(filePath).canonicalFile
-        return if (BackupPathPolicy.isDirectChildOf(file.path, dir)) file else null
+        val file = File(filePath)
+        return if (BackupPathPolicy.isDirectChildOf(file.canonicalPath, dir)) file else null
     }
 
     private fun timestamp(): String = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.getDefault()).format(Date())

@@ -1,5 +1,6 @@
 package com.hmp.domain.agent.runtime.sub.enrich
 
+import com.hmp.domain.agent.port.PromptSafety
 import com.hmp.domain.agent.runtime.i18n.resolvePrompt
 import com.hmp.domain.music.MusicInfo
 
@@ -68,12 +69,12 @@ Master 当前任务：
     // ---------- Round 0: 预热 ----------
 
     fun buildPreheatPrompt(artist: String): String = """
-请用 2-3 段话介绍一下 "$artist" 这位歌手/乐队：
+请用 2-3 段话介绍一下 "${PromptSafety.inline(artist)}" 这位歌手/乐队：
 - 音乐风格和流派定位
 - 主要成就和代表性作品
 - 风格演变或标志性的声音元素
 
-这是后面分析 $artist 多首歌曲的共同背景，请尽量准确。如果这个歌手你不太熟悉，简短说你知道的就行，不要编造。
+这是后面分析 ${PromptSafety.inline(artist)} 多首歌曲的共同背景，请尽量准确。如果这个歌手你不太熟悉，简短说你知道的就行，不要编造。
     """.trimIndent()
 
     // ---------- Round 1: 枚举批量 ----------
@@ -83,14 +84,17 @@ Master 当前任务：
         groupKey: String,
         isMixedGroup: Boolean,
     ): String {
-        val songsList = songs.mapIndexed { i, song ->
-            "${i + 1}. ${song.music.title} — ${song.music.artist}"
-        }.joinToString("\n")
+        val songsList = PromptSafety.block(
+            songs.mapIndexed { i, song -> "${i + 1}. ${song.music.title} — ${song.music.artist}" }
+                .joinToString("\n"),
+            label = "songs",
+        )
 
         val groupContext = if (isMixedGroup) {
             "这是混合歌手组，每首歌独立分析即可。"
         } else {
-            "这批 ${songs.size} 首都是 $groupKey 的歌曲（前面你已经介绍过这位歌手的背景），请确保 genre/mood 分布合理——既要有变化又整体符合 $groupKey 的风格定位。"
+            "这批 ${songs.size} 首都是 ${PromptSafety.inline(groupKey)} 的歌曲（前面你已经介绍过这位歌手的背景），" +
+                "请确保 genre/mood 分布合理——既要有变化又整体符合该歌手的风格定位。"
         }
 
         return """
@@ -129,18 +133,21 @@ $songsList
         isMixedGroup: Boolean,
     ): String {
         // 把 Round 1 结果以可读形式列出来
-        val enumSummary = songs.mapIndexed { i, song ->
-            val e = enumMap[song.music.id]
-            "${i + 1}. ${song.music.title} → genre=${e?.genre?.joinToString("/") ?: "?"}, mood=${e?.mood?.joinToString("/") ?: "?"}, scenario=${e?.scenario?.joinToString("/") ?: "?"}, language=${e?.language ?: "?"}, era=${e?.era ?: "?"}"
-        }.joinToString("\n")
+        val enumSummary = PromptSafety.block(
+            songs.mapIndexed { i, song ->
+                val e = enumMap[song.music.id]
+                "${i + 1}. ${song.music.title} → genre=${e?.genre?.joinToString("/") ?: "?"}, mood=${e?.mood?.joinToString("/") ?: "?"}, scenario=${e?.scenario?.joinToString("/") ?: "?"}, language=${e?.language ?: "?"}, era=${e?.era ?: "?"}"
+            }.joinToString("\n"),
+            label = "enum_results",
+        )
 
         val checks = if (isMixedGroup) {
             """1. 每首歌的 language 是否跟歌手国籍/歌词语言大致匹配？
 2. era 是否跟歌手出道年代大致匹配？"""
         } else {
-            """1. genre/mood 分布是否跟你前面介绍的 $groupKey 的风格定位矛盾？
-2. language 是否跟 $groupKey 的主要语言匹配？
-3. era 分布是否合理——$groupKey 活跃年代大致在哪个时期？有没有标到离谱的（比如 60 年代的歌手标了 2020s）？"""
+            """1. genre/mood 分布是否跟你前面介绍的 ${PromptSafety.inline(groupKey)} 的风格定位矛盾？
+2. language 是否跟该歌手的主要语言匹配？
+3. era 分布是否合理——该歌手活跃年代大致在哪个时期？有没有标到离谱的（比如 60 年代的歌手标了 2020s）？"""
         }
 
         return """
@@ -174,10 +181,13 @@ $checks
         groupKey: String,
         isMixedGroup: Boolean,
     ): String {
-        val songsWithContext = songs.mapIndexed { i, song ->
-            val e = enumMap[song.music.id]
-            "${i + 1}. ${song.music.title} — ${song.music.artist} [genre=${e?.genre?.joinToString(",") ?: "待补充"}, mood=${e?.mood?.joinToString(",") ?: "待补充"}]"
-        }.joinToString("\n")
+        val songsWithContext = PromptSafety.block(
+            songs.mapIndexed { i, song ->
+                val e = enumMap[song.music.id]
+                "${i + 1}. ${song.music.title} — ${song.music.artist} [genre=${e?.genre?.joinToString(",") ?: "待补充"}, mood=${e?.mood?.joinToString(",") ?: "待补充"}]"
+            }.joinToString("\n"),
+            label = "songs",
+        )
 
         return """
 基于刚才的 genre/mood 判断，现在输出两个"相对容易"的自由文本字段。
@@ -189,7 +199,7 @@ $songsWithContext
 - description: 1-2 句话描述歌曲主题和情感，参考上面的 genre/mood 来写
 - singerIntroduce: 2-3 句话介绍歌手背景
 
-${if (!isMixedGroup) "（前面你已经介绍过 $groupKey 的背景，可以基于那个来写 singerIntroduce）" else "（混合歌手组，每首歌的 singerIntroduce 请基于歌曲标题和风格合理推测）"}
+${if (!isMixedGroup) "（前面你已经介绍过 ${PromptSafety.inline(groupKey)} 的背景，可以基于那个来写 singerIntroduce）" else "（混合歌手组，每首歌的 singerIntroduce 请基于歌曲标题和风格合理推测）"}
 
 严格返回 JSON array，顺序一致：
 [
@@ -209,9 +219,11 @@ ${if (!isMixedGroup) "（前面你已经介绍过 $groupKey 的背景，可以�
         groupKey: String,
         isMixedGroup: Boolean,
     ): String {
-        val songsList = songs.mapIndexed { i, song ->
-            "${i + 1}. ${song.music.title} — ${song.music.artist}"
-        }.joinToString("\n")
+        val songsList = PromptSafety.block(
+            songs.mapIndexed { i, song -> "${i + 1}. ${song.music.title} — ${song.music.artist}" }
+                .joinToString("\n"),
+            label = "songs",
+        )
 
         return """
 现在输出 4 个"容易编造"的事实字段。
@@ -249,18 +261,24 @@ $songsList
         groupKey: String,
         isMixedGroup: Boolean,
     ): String {
-        val enumSummary = songs.mapIndexed { i, song ->
-            val d = draftResults[song.music.id]
-            "${i + 1}. ${song.music.title} — ${song.music.artist} → genre=${d?.genre?.joinToString("/") ?: "?"}, mood=${d?.mood?.joinToString("/") ?: "?"}, language=${d?.language ?: "?"}, era=${d?.era ?: "?"}"
-        }.joinToString("\n")
+        val enumSummary = PromptSafety.block(
+            songs.mapIndexed { i, song ->
+                val d = draftResults[song.music.id]
+                "${i + 1}. ${song.music.title} — ${song.music.artist} → genre=${d?.genre?.joinToString("/") ?: "?"}, mood=${d?.mood?.joinToString("/") ?: "?"}, language=${d?.language ?: "?"}, era=${d?.era ?: "?"}"
+            }.joinToString("\n"),
+            label = "enum_results",
+        )
 
-        val textSummary = songs.mapIndexed { i, song ->
-            val d = draftResults[song.music.id]
-            "${i + 1}. description=\"${d?.description?.take(40) ?: ""}...\", singerIntroduce=\"${d?.singerIntroduce?.take(40) ?: ""}...\", lyric=${d?.lyric?.take(30) ?: "-暂无"}, rewards=${d?.rewards?.take(30) ?: "-暂无"}"
-        }.joinToString("\n")
+        val textSummary = PromptSafety.block(
+            songs.mapIndexed { i, song ->
+                val d = draftResults[song.music.id]
+                "${i + 1}. description=\"${d?.description?.take(40) ?: ""}...\", singerIntroduce=\"${d?.singerIntroduce?.take(40) ?: ""}...\", lyric=${d?.lyric?.take(30) ?: "-暂无"}, rewards=${d?.rewards?.take(30) ?: "-暂无"}"
+            }.joinToString("\n"),
+            label = "free_text_results",
+        )
 
         val contextIntro = if (!isMixedGroup) {
-            "前面你已经介绍过 $groupKey 的背景，请对比背景和标注是否矛盾。"
+            "前面你已经介绍过 ${PromptSafety.inline(groupKey)} 的背景，请对比背景和标注是否矛盾。"
         } else {
             "这是混合歌手组，请独立检查每首歌。"
         }
@@ -312,9 +330,9 @@ $textSummary
 
     /** 单首 user prompt：只带这首歌的最小信息。 */
     fun buildSingleSongPrompt(song: com.hmp.domain.music.MusicInfo): String = """
-        歌名：${song.music.title}
-        歌手：${song.music.artist}
-        专辑：${song.music.album}
+        歌名：${PromptSafety.inline(song.music.title)}
+        歌手：${PromptSafety.inline(song.music.artist)}
+        专辑：${PromptSafety.inline(song.music.album)}
 
         输出 JSON：
         {"genre":[],"mood":[],"scenario":[],"language":"","era":"","description":"","singerIntroduce":""}

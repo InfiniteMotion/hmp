@@ -115,6 +115,24 @@ class AgentHealthCheckerTest {
     }
 
     @Test
+    fun `只有富化配了 per-Agent 端点、全局为空 → 富化仍可用`() = runTest {
+        val settings = FakeSettingsRepository()
+        settings.saveAiAccessMode(AiAccessMode.CUSTOM)
+        settings.saveCustomAiConfig(AiEndpointConfig())
+        settings.saveAgentEndpointConfig(
+            "enrich",
+            AiEndpointConfig(endpoint = "https://enrich.example/v1", apiKey = "k", selectedModel = "m", isConfigured = true),
+        )
+        val music = FakeMusicRepository()
+        music.addMusic(song(1))
+
+        val health = checker(settings = settings, music = music).check()
+        assertIs<LlmHealth.NotConfigured>(health.llm, "主对话仍跟随全局，应判未配置")
+        assertFalse(health.canChat)
+        assertTrue(health.canEnrich, "富化有自己的可用端点，不应被全局未配置拦住")
+    }
+
+    @Test
     fun `hello 分桶耗尽但总池充足 → 只挡 Hello`() = runTest {
         val settings = FakeSettingsRepository()
         val music = FakeMusicRepository()
@@ -164,6 +182,32 @@ class AgentHealthCheckerTest {
         assertFalse(health.canRadio)
         assertFalse(health.canHello)
         assertFalse(health.canEnrich)
+    }
+
+    @Test
+    fun `自定义模式关闭限额 → 用量再高也不判额度耗尽`() = runTest {
+        val settings = FakeSettingsRepository()
+        settings.saveAiAccessMode(AiAccessMode.CUSTOM)
+        settings.saveCustomAiConfig(
+            AiEndpointConfig(endpoint = "https://example/v1", apiKey = "k", selectedModel = "m", isConfigured = true),
+        )
+        settings.saveGlobalAgentConfig(
+            com.hmp.domain.agent.runtime.GlobalAgentConfig(
+                tokenLimitsEnabled = false,
+                dailyTokenQuota = 500_000,
+                perAgentDailyTokenQuota = mapOf("master" to 1L),
+            ),
+        )
+        val gate = TokenQuotaGate(
+            ledgerDao = exhaustedDao(),
+            settingsRepository = settings,
+            timeProvider = { 0L },
+        )
+
+        val health = checker(settings = settings, quota = gate).check()
+        assertIs<LlmHealth.Ready>(health.llm, "限额关闭时不得按默认 500k 判耗尽")
+        assertTrue(health.exhaustedBuckets.isEmpty(), "限额关闭时不应有任何桶被标成耗尽")
+        assertTrue(health.canChat)
     }
 
     @Test

@@ -189,6 +189,14 @@ class MasterChatGateway(
     private val userMemory: UserMemory?,
 ) : ChatAgentGateway {
 
+    /**
+     * 重上下文的会话级缓存（2026-11-14）。
+     * 只缓存 persona / 曲库概况 / 认识进度 / 画像；nowPlaying 与时段每轮重算。
+     */
+    private var cachedBaseCtx: RunContextInput? = null
+    private var cachedBaseSessionId: String? = null
+    private var cachedBaseAtMs: Long = 0L
+
     override fun run(
         input: String,
         config: AiEndpointConfig,
@@ -242,14 +250,34 @@ class MasterChatGateway(
     }
 
     private suspend fun mergeFirstTurnContext(ctx: RunContextInput, input: String): RunContextInput {
-        val first = buildFirstTurnContext()
-        return ctx.copy(
-            personaText = ctx.personaText ?: first.personaText,
-            recognitionText = ctx.recognitionText ?: first.recognitionText,
-            timeOfDayText = ctx.timeOfDayText ?: first.timeOfDayText,
-            nowPlayingText = ctx.nowPlayingText ?: first.nowPlayingText,
-            libraryOverviewText = ctx.libraryOverviewText ?: first.libraryOverviewText,
-            userProfileText = ctx.userProfileText ?: first.userProfileText,
+        // 2026-11-14：重上下文按会话缓存。此前「首轮上下文」每条消息都重建一次
+        // （全库统计 + ensureProfileReadyForFirstTurn 的全库载入），与命名不符且是每轮延迟来源。
+        val sid = runCatching { agentMessageStore.currentOrNewSessionId() }.getOrNull()
+        val nowMs = com.hmp.data.database.currentTimeMillis()
+        val cached = cachedBaseCtx?.takeIf {
+            sid != null && sid == cachedBaseSessionId && nowMs - cachedBaseAtMs < BASE_CONTEXT_TTL_MS
+        }
+        val base = cached ?: buildBaseContext().also {
+            cachedBaseCtx = it
+            cachedBaseSessionId = sid
+            cachedBaseAtMs = nowMs
+        }
+        // 轻量字段每轮刷新（当前曲目 / 时段会变），重字段沿用缓存。
+        val nowPlaying = nowPlayingProvider.getNowPlaying()
+        val nowPlayingText = ctx.nowPlayingText ?: ContextAssembler.buildNowPlaying(
+            currentTitle = nowPlaying.currentMusicInfo?.music?.title,
+            currentArtist = nowPlaying.currentMusicInfo?.music?.artist,
+            isPlaying = nowPlaying.isPlaying,
+            currentPositionMs = nowPlaying.currentPositionMs,
+            durationMs = nowPlaying.durationMs,
+        )
+        return base.copy(
+            personaText = ctx.personaText ?: base.personaText,
+            recognitionText = ctx.recognitionText ?: base.recognitionText,
+            libraryOverviewText = ctx.libraryOverviewText ?: base.libraryOverviewText,
+            userProfileText = ctx.userProfileText ?: base.userProfileText,
+            nowPlayingText = nowPlayingText,
+            timeOfDayText = ctx.timeOfDayText ?: ContextAssembler.buildTimeOfDay(currentHour()),
             history = ctx.history.ifEmpty { buildHistory(input) },
         )
     }
@@ -267,33 +295,25 @@ class MasterChatGateway(
         return deduped
     }
 
-    private suspend fun buildFirstTurnContext(): RunContextInput {
-        val now = nowPlayingProvider.getNowPlaying()
-        val nowPlayingText = ContextAssembler.buildNowPlaying(
-            currentTitle = now.currentMusicInfo?.music?.title,
-            currentArtist = now.currentMusicInfo?.music?.artist,
-            isPlaying = now.isPlaying,
-            currentPositionMs = now.currentPositionMs,
-            durationMs = now.durationMs,
-        )
+    /** 重上下文：画像 / 曲库概况 / 认识进度 / persona。只在会话首次或缓存过期时构建。 */
+    private suspend fun buildBaseContext(): RunContextInput {
         val total = musicRepository.getMusicCount().first()
         val known = musicRepository.getMusicWithExtraCount().first()
         val recognitionText = ContextAssembler.buildRecognitionProgress(known, total)
-        val hour = currentHour() // 与统计侧同一个本地时区口径（D5-01：原先这里是 UTC 自算）
         val overviewText = ContextAssembler.buildLibraryOverview(buildLibraryOverview())
         // 对话开始时顺手推进行为画像 —— 契约 §4.2 说"定时聚合"，本项目没有常驻调度器，
         // 改成"低频闸门 + 事件触发"（间隔 20h，见 ProfileConfig）；这里是最自然的事件点。
-        // F9-T1: 统一走 MasterAgent 入口（ensureProfileReadyForFirstTurn → refreshFromLibrary → refreshBehavior → maybeRegenerateNarrative），
-        // Gateway 不再直调 UserMemory 的内部方法。
+        // F9-T1: 统一走 MasterAgent 入口（ensureProfileReadyForFirstTurn → refreshFromLibrary → refreshBehavior → maybeRegenerateNarrative）。
         masterAgent.ensureProfileReadyForFirstTurn()
         // 画像块：没有任何可说的时返回 null → 首轮块整块省略（冷启动不留空壳，剧本 P1）
         val userProfileText = userMemory?.renderForContext()
-        HmpLog.i(LogTag.AgentGateway) { "🌉 first-turn ctx: persona=${DefaultCompanionProfiles.DEFAULT.personaName} nowPlaying=${now.currentMusicInfo?.music?.title ?: "无"} recognized=$known/$total portrait=${if (userProfileText != null) "yes" else "no"}" }
+        HmpLog.i(LogTag.AgentGateway) {
+            "🌉 base ctx rebuilt: persona=${DefaultCompanionProfiles.DEFAULT.personaName} recognized=$known/$total " +
+                "portrait=${if (userProfileText != null) "yes" else "no"}"
+        }
         return RunContextInput(
             personaText = DefaultCompanionProfiles.DEFAULT.personaPrompt,
             recognitionText = recognitionText,
-            timeOfDayText = ContextAssembler.buildTimeOfDay(hour),
-            nowPlayingText = nowPlayingText,
             libraryOverviewText = overviewText,
             userProfileText = userProfileText,
         )
@@ -351,4 +371,9 @@ class MasterChatGateway(
     }
 
     private fun Int?.orZero() = this ?: 0
+
+    private companion object {
+        /** 重上下文缓存 TTL：曲库/画像在 10 分钟内可能变化，过期后重建。 */
+        const val BASE_CONTEXT_TTL_MS: Long = 10 * 60 * 1000L
+    }
 }

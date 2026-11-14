@@ -10,6 +10,7 @@ import com.hmp.test.fakes.FakeSettingsRepository
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 
 /**
@@ -116,6 +117,9 @@ class TokenQuotaGateTest {
         val gate = gate(listOf(row("master", 999_999_999L)), settings)
 
         assertIs<QuotaDecision.Allowed>(gate.check("master"))
+        // 只断言 check() 会漏掉「放行但被标成耗尽」：健康门控与聊天置灰读的是这两个出口。
+        assertFalse(gate.isBucketExhausted("master"), "限额关闭时不得把桶标成耗尽")
+        assertEquals(0L, gate.snapshot().totalCap, "限额关闭时总上限应为 0（与 PAID 同形）")
     }
 
     @Test

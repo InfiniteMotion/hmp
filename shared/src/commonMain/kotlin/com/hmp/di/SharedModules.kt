@@ -92,6 +92,8 @@ val sharedModule = module {
             ledgerDao = get(),
             settingsRepository = get(),
             timeProvider = get(),
+            // 2026-11-14：日限额按**本地**日界切，不再用 UTC 取模（北京时间 08:00 才重置）。
+            localDayStart = { com.hmp.data.util.localDayStartMs(it) },
         )
     }
 
@@ -134,11 +136,12 @@ val sharedModule = module {
     //   以及 ToolRegistry / PolicyGuard / SessionStore / PresenceBus。
     single {
         val settingsRepo = get<SettingsRepository>()
-        // 取一次当前 AI 端点配置（runBlocking：仅 Koin 初始化时阻塞一次，
-        // 启动后的配置变更由下方热监听动态更新）
-        val enrichConfig = kotlinx.coroutines.runBlocking {
-            runCatching { settingsRepo.getActiveAiConfig() }.getOrNull()
-        }
+        // 2026-11-14：**构造期不做 IO**。原先这里 runBlocking 读一次 getActiveAiConfig()，
+        // 而 MasterAgent 的首次注入点是首页 HomeViewModel —— 冷启动进首页就在主线程读盘。
+        // 首个配置改由 MasterAgent.initialize()（已在 lifecycleScope 后台协程里）加载：
+        // 它读全局 + 三个 per-Agent 覆盖并写回 enrichConfig / radioConfig / helloConfig。
+        // 因此这里传 null：initialize 跑完前视为「未配置」，富化不会被拉起（窗口仅一次调度）。
+        val enrichConfig: com.hmp.domain.setting.model.AiEndpointConfig? = null
         // 方案 B：4 个独立 Transport 实例（共享同一个 HttpClient 连接池）
         val chatTransport = get<LlmTransport>(named(AGENT_CHAT))
         val enrichTransport = get<LlmTransport>(named(AGENT_ENRICH))

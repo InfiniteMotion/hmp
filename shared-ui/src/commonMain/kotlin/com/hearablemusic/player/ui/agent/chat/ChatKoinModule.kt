@@ -1,7 +1,6 @@
 package com.hearablemusic.player.ui.agent.chat
 import com.hearablemusic.player.ui.agent.port.ControllerNowPlayingProvider
 import com.hearablemusic.player.ui.agent.port.ControllerPlaybackCommandPort
-import com.hmp.data.database.currentTimeMillis
 import com.hmp.domain.agent.infra.PresenceBus
 import com.hmp.domain.agent.infra.SessionStore
 import com.hmp.domain.agent.policy.PolicyGuard
@@ -36,7 +35,7 @@ val chatGatewayModule = module {
     // ── T 阶段整合：MasterAgent 作为唯一大脑 ──
     // TrustLedger / AgentPolicyConfig 不再走 Koin——MasterAgent.handleUserMessage 里创建 per-Agent 独立实例
     single { PolicyGuard(get()) } // 只传 AuditLogPort
-    single { SessionStore({ currentTimeMillis() }) }
+    single { SessionStore() }
     single { PresenceBus() }
     single {
         ToolDependencies(
@@ -48,6 +47,8 @@ val chatGatewayModule = module {
             // v3.6：画像归属 Master（masterAgent.userMemory），工具面从这里取同一份
             // 用 Provider lambda 延迟取值——打破 ToolDependencies → MasterAgent → ToolRegistry → ToolDependencies 静态循环
             userMemory = { get<MasterAgent>().userMemory },
+            // 2026-11-14：agent_budget 返回真实配额快照，不再用占位实现
+            quotaSnapshotProvider = { get<com.hmp.domain.agent.quota.TokenQuotaGate>().snapshot() },
         )
     }
     single { createBaseToolRegistry(get()) }

@@ -66,7 +66,9 @@ internal class ReActLoop(
      * @param history 多轮历史（对话场景有；批次场景空列表）
      * @param registry 完整工具集（ReAct 循环需要 LLM 自主选工具）
      * @param taskId 审计用的任务 ID
-     * @param onAlwaysAllowChanged 用户勾选「总是允许」时立即回调；上层负责把策略快照落盘。
+     * @param onAlwaysAllowChanged 用户勾选「总是允许」时立即回调，**携带替换后的新配置**；
+     *   上层负责把它同步回自己的字段并落盘（2026-11-14 起是整份替换而非就地 addAll，
+     *   所以必须把新实例交给上层，否则落盘的还是旧白名单）。
      *   该回调不依赖循环正常结束，取消 / 中断时此前的变化也已保存。
      */
     suspend fun run(
@@ -78,7 +80,7 @@ internal class ReActLoop(
         history: List<LlmMessage> = emptyList(),
         registry: ToolRegistry,
         taskId: Long? = null,
-        onAlwaysAllowChanged: (() -> Unit)? = null,
+        onAlwaysAllowChanged: ((com.hmp.domain.agent.policy.AgentPolicyConfig) -> Unit)? = null,
         /**
          * 本轮已执行工具（R3 后半）：**正常结束 / 取消 / 异常都会回调一次**，
          * 供上层落一条「上一轮干过什么」的摘要，避免下一轮重复执行写工具。
@@ -96,6 +98,12 @@ internal class ReActLoop(
         var steps = 0
         var finalText = ""
         var terminated = com.hmp.domain.agent.runtime.TerminationReason.ANSWERED
+        // 工具 schema 每轮都一样，取一次；窗口守卫也要用它估算
+        val toolSpecs = registry.allLlmSpecs
+        val promptBudget = (
+            com.hmp.domain.agent.config.EngineDefaults.AGENT_CONTEXT_WINDOW *
+                com.hmp.domain.agent.config.EngineDefaults.CONTEXT_WINDOW_SAFETY_FACTOR
+            ).toInt()
 
         HmpLog.i(LogTag.AgentReActLoop) { "🔁 ReActLoop start (task=$taskId): input=$inputMessages history=${history.size}" }
 
@@ -128,12 +136,37 @@ internal class ReActLoop(
                 presenceBus?.emit(com.hmp.domain.agent.infra.PresenceEvent.TaskProgress(phase = "thinking", active = true))
                 steps++
 
-                HmpLog.d(LogTag.AgentReActLoop) { "🔁 step $steps: calling LLM (tools=${registry.allLlmSpecs.size})" }
+                // 上下文守卫（2026-11-14）：Master 是唯一不经过 AgentContextBudget 的 LLM 路径，
+                // 且循环没有步数上限。从最旧的完整工具轮次开始裁剪，避免 prompt 随步数无限增长；
+                // 裁完仍超窗则明确中止，而不是让端点返回 400 后变成笼统的「对话中断」。
+                val trimmed = PromptWindowGuard.trimToBudget(messages, toolSpecs, promptBudget)
+                if (trimmed > 0) {
+                    HmpLog.w(LogTag.AgentReActLoop) {
+                        "🔁 step $steps: prompt 超窗，已裁剪最旧 $trimmed 条消息（含成对工具轮次）"
+                    }
+                }
+                val estimatedPrompt = PromptWindowGuard.estimate(messages, toolSpecs)
+                if (estimatedPrompt > promptBudget) {
+                    terminated = com.hmp.domain.agent.runtime.TerminationReason.FAILED
+                    finalText = "（本轮上下文过长：估算 $estimatedPrompt token 超过上限 $promptBudget，已中止。请清理对话后重试。）"
+                    auditLog?.record(
+                        AuditEntry(
+                            tool = "react.loop",
+                            outcome = "failed",
+                            reason = "prompt_over_window; steps=$steps estimated=$estimatedPrompt budget=$promptBudget",
+                            taskId = taskId,
+                        ),
+                    )
+                    HmpLog.w(LogTag.AgentReActLoop) { "🔁 step $steps: prompt still over budget → abort ($estimatedPrompt > $promptBudget)" }
+                    break
+                }
+
+                HmpLog.d(LogTag.AgentReActLoop) { "🔁 step $steps: calling LLM (tools=${toolSpecs.size})" }
                 val turn = LlmCallExecutor.call(
                     transport = transport,
                     config = config,
                     messages = messages,
-                    tools = registry.allLlmSpecs,
+                    tools = toolSpecs,
                     temperature = temperature,
                     agentId = agentId,
                     meter = tokenMeter,
@@ -189,10 +222,14 @@ internal class ReActLoop(
                 )
 
                 // 统一执行：ToolCallExecutor（有权限确认 + 审计 + 回传 messages；已在 run() 开头创建复用）
-                // 用户勾「总是允许」→ 写内存白名单 + 立即落盘（不依赖循环正常结束）
+                // 用户勾「总是允许」→ 整份替换内存白名单 + 立即落盘（不依赖循环正常结束）。
+                // COW 而非就地 addAll：`alwaysAllow` 是 MutableSet，就地改会与读侧（设置页 /
+                // PolicyGuard / 落盘快照）竞争，plan §3.1 原则 2 明确要求集合整份替换。
                 val approvals = toolExecutor.batchDecideApprovals(agentPolicy, turn.toolCalls, taskId) { names ->
-                    agentPolicy.config.alwaysAllow.addAll(names)
-                    onAlwaysAllowChanged?.invoke()
+                    agentPolicy.config = agentPolicy.config.copy(
+                        alwaysAllow = (agentPolicy.config.alwaysAllow + names).toMutableSet(),
+                    )
+                    onAlwaysAllowChanged?.invoke(agentPolicy.config)
                 }
                 var confirmTimedOut = false
                 for (tc in turn.toolCalls) {

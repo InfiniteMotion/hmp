@@ -821,16 +821,24 @@ class HelloSubAgent internal constructor(
         // 上下文区
         sb.appendLine("当前上下文：")
         sb.appendLine("  时段：$phaseZh")
-        if (!nowPlayingStr.isNullOrBlank()) sb.appendLine("  当前播放：$nowPlayingStr")
-        if (!annivHint.isNullOrBlank()) sb.appendLine("  音乐事件：$annivHint")
+        if (!nowPlayingStr.isNullOrBlank()) {
+            sb.appendLine("  当前播放：${com.hmp.domain.agent.port.PromptSafety.inline(nowPlayingStr)}")
+        }
+        if (!annivHint.isNullOrBlank()) {
+            sb.appendLine("  音乐事件：${com.hmp.domain.agent.port.PromptSafety.block(annivHint, label = "anniversary_hint")}")
+        }
         sb.appendLine("")
 
         // 去重提示
         if (session.recentGreetingContents.isNotEmpty()) {
             sb.appendLine("以下是你最近输出过的内容，请避开相同的主题和表达：")
-            session.recentGreetingContents.forEachIndexed { i, content ->
-                sb.appendLine("  ${i + 1}. $content...")
-            }
+            sb.appendLine(
+                com.hmp.domain.agent.port.PromptSafety.block(
+                    session.recentGreetingContents.mapIndexed { i, content -> "${i + 1}. $content..." }
+                        .joinToString("\n"),
+                    label = "recent_outputs",
+                ),
+            )
             sb.appendLine("")
         }
 
@@ -1215,7 +1223,8 @@ class HelloSubAgent internal constructor(
         val narrative = buildStatisticsNarrative(timeRange, avgMinutes, analytics, factsSnapshot)
         val entity = HelloReportNarrativeEntity(
             timeRange = range,
-            narrative = narrative,
+            // R7：AI 叙事入库前截断，避免超长文本成为后续上下文载荷。
+            narrative = com.hmp.domain.agent.port.PromptSafety.clamp(narrative, MAX_REPORT_NARRATIVE_CHARS),
             generatedAt = timeProvider(),
             avgDailyMinutes = avgMinutes,
         )
@@ -1846,14 +1855,18 @@ class HelloSubAgent internal constructor(
             appendLine("请生成一段中文怀旧文案，唤醒用户对一首老歌的记忆。")
             appendLine("")
             appendLine("歌曲信息：")
-            appendLine("  标题：$trackTitle")
-            if (artistPart.isNotBlank()) appendLine("  $artistPart")
+            appendLine("  标题：${com.hmp.domain.agent.port.PromptSafety.inline(trackTitle)}")
+            if (artistPart.isNotBlank()) {
+                appendLine("  艺术家：${com.hmp.domain.agent.port.PromptSafety.inline(artist.orEmpty())}")
+            }
             appendLine("  遗忘时长：$timePart")
             appendLine("  播放历史：$historyPart")
             if (!lyricSummary.isNullOrBlank()) {
                 appendLine("")
                 appendLine("完整歌词：")
-                lyricSummary.lines().forEach { appendLine("  $it") }
+                appendLine(
+                    com.hmp.domain.agent.port.PromptSafety.block(lyricSummary, label = "lyrics"),
+                )
             }
             appendLine("")
             appendLine("写作要求：")
@@ -2024,7 +2037,11 @@ class HelloSubAgent internal constructor(
 
         return HelloCardCache(
             cardType = card.type.name,
-            cardContentJson = cardContentToString(c),
+            // R7：卡片结构化 payload 入库前限长（正常 < 8KB，超长说明模型输出失控）。
+            cardContentJson = com.hmp.domain.agent.port.PromptSafety.clamp(
+                cardContentToString(c),
+                MAX_CARD_JSON_CHARS,
+            ),
             generatedAt = now,
             generatedForDate = today,
             llmUsed = llmUsed,
@@ -2046,6 +2063,12 @@ class HelloSubAgent internal constructor(
     }
 
     companion object {
+        /** R7：报告叙事入库上限。 */
+        private const val MAX_REPORT_NARRATIVE_CHARS = 4_000
+
+        /** R7：Hello 卡片 JSON 入库上限。 */
+        private const val MAX_CARD_JSON_CHARS = 8_000
+
         // 空 companion —— 旧 DEFAULT_FALLBACK_GREETINGS 已删除，
         // 6 类型独立 fallback 模板库已外移到 HelloGreetingProfiles.of(type).fallbacks
     }

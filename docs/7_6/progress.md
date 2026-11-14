@@ -236,9 +236,9 @@
 ### 2.19 阶段 6 收口：约定、预检与逐债归档（2026-11-13）
 
 - **书面约定定稿**：`docs/7_6/plan.md` §3.1 四条原则更新到与实物一致 —— 单一写者补「写侧 `@Synchronized` / `Mutex` 整份替换」与 `AgentScheduler` 落地样本；不可变出口补 `CapabilitySnapshot` 与 `CardPool` 的读—改—写边界；取消与终态补「三个子 Agent 的 `finally` + 仲裁单轮自愈」；§3.3 把 D6-08 从「加互斥」改判为「删死路径」。`AGENTS.md` §六 新增「状态所有权约定（四条）」入口段，并同步门控 / 子 Agent 终态 / 能力出口三处已失真的描述。
-- **flaky 定性**：`AgentSchedulerTest` 在全量并行下的偶发 flaky，本批累计 15+ 次 `testAll` **未复现**；无法稳定复现就不能写回归用例，**仍未定性**，留待 CI 恢复跑测（X-01）后观察。
+- **flaky 定性**：`AgentSchedulerTest` 在全量并行下的偶发 flaky，本批累计 15+ 次 `testAll` **未复现**；无法稳定复现就不能写回归用例，**仍未定性**，留待 CI 恢复跑测（X-01）后观察。**→ 2026-11-14 已复现、定性并修复，见 §2.23**（不再留待 CI）。
 - **预检**：`./gradlew-smart.bat preflight` BUILD SUCCESSFUL（8s，`checkVersion` / `checkReleaseConsistency` / `checkDesignTokens` / `testAll` 均 UP-TO-DATE，因刚跑过全量）。
-- **逐债归档**：核心四债 R3 / R4 / R5 / R6 + D6-08 + C 类 `CapabilitySnapshot` 全部结案；范围外 R7 / R9 / R11 / R12 / R16 仍在 `TODO.md`，R8 已改判；未做的只剩「跨页待确认提示」（另立一笔）与 flaky 定性。
+- **逐债归档**：核心四债 R3 / R4 / R5 / R6 + D6-08 + C 类 `CapabilitySnapshot` 全部结案；范围外 R7 / R9 / R11 / R12 / R16 仍在 `TODO.md`，R8 已改判；未做的只剩「跨页待确认提示」（另立一笔）与 flaky 定性（**flaky 已于 2026-11-14 结案，见 §2.23**；`R9` 同日修完）。
 
 
 ### 2.20 确认超时兜底：告诉模型并结束本轮（2026-11-13）
@@ -278,6 +278,30 @@
 - **判据**：`MasterAgentLifecycleTest.enrich_isSingleton_acrossStopAndStart`（停止后重开 `===` 同一实例）；
   Radio 用例改为「关台后 pause/resume 不复活 + 实例保留」。
 - **边界**：进程销毁仍走 `shutdown()`；未做「内部 scope 已死 → 重建」的兜底（scope 目前只在销毁时取消）。
+
+### 2.23 `AgentSchedulerTest` flaky 定性并修复（2026-11-14）
+
+> 本条结掉 §五「flaky」与 §四「阶段 0 余项」里最后一项挂账。此前累计 15+ 次 `testAll` 未复现，无法定性；2026-11-14 在全量 `testCore` 下复现 1 次，随即定案。
+
+- **现象**：`注册 RUNNING Agent 触发 onResume` 在 `:shared:desktopTest` 全量执行时偶发失败，单独 `--tests` 重跑必绿。失败信息 `java.lang.AssertionError: RUNNING 注册应触发 onResume 回调`。
+- **根因**：`AgentScheduler.scope` 硬编码 `Dispatchers.Default`，`registerAgent` 内 `scope.launch { registration.onResume() }` 跑在**真实线程池**；用例用 `runTest { … yield(); yield(); assertTrue(resumed) }` 等它 —— `yield()` 只让出测试调度器的虚拟队列，与真实线程之间**没有 happens-before**，断言能否读到 `true` 取决于线程调度时机。这是**测试的等待方式错**，不是实现的并发错（快照与 `@Synchronized` 写侧本身合规）。
+- **修法**：`AgentScheduler` 构造新增 `dispatcher: CoroutineDispatcher = Dispatchers.Default`（**生产行为不变**），`scope = CoroutineScope(SupervisorJob() + dispatcher)`；该用例注入 `UnconfinedTestDispatcher(testScheduler)` —— `launch` 在调用线程同步执行到首个挂起点，`resumed` 在 `registerAgent` 返回前即为 `true`，断言恒真。
+- **同时去掉**用例里的两次 `yield()`（它原本是"猜时间"的补偿手段，注入调度器后无意义）。
+- **验证**：`:shared:desktopTest --rerun` **连续 5 次** BUILD SUCCESSFUL（每次均为全量执行，不是 `--tests` 筛选）；`compileAll` 绿；`./ktlint check` 0 处。
+- **边界**：`并发注册注销与遍历不抛 CME` 仍显式 `launch(Dispatchers.Default)`、`仲裁循环抛异常后仍能继续仲裁` 仍用 `runBlocking`，两者都不受本次改动影响；**未加"修前必红"的回归用例** —— 原失败依赖线程调度时序，无法稳定构造，定性依据是机制解释 + 连续 5 次全量绿，如实登记不假装有红绿判据。
+
+### 2.24 2026-11-14 三轮复审与 R7 收口
+
+- **三轮复审**（合并记录见 [review-agent-2026-11-14.md](review-agent-2026-11-14.md)）：
+  - 运行时（并发 / 异常 / 状态所有权 / 启动阻塞）7 条；
+  - 服务可用性（四 Agent 真实路径）4 条；
+  - 管线（上下文 / 配额 / 配置 / 持久化）13 条；
+  - 合计 24 条全部修复。代表项：删除 `MasterAgent` 创建路径的 6 次 `runBlocking`、`alwaysAllow` 改 COW、新增 `PromptWindowGuard` 上下文守卫、CUSTOM 关闭限额不再按 500k 阻断、配额准入收口到 `AgentContextBudget.callLlm()`、Master per-Agent 端点/温度接上运行期、健康门控按 Agent 分桶、`agent_budget` 返回真实快照、三张 Agent 表保留策略、本地日界与账本先落库。
+- **R7 提示注入**：新增 `PromptSafety`（定界 / 控制 token 清洗 / 安全策略 / 入库截断）；Master、工具回执、Enrich、Radio、Hello、画像与对话抽取的数据面全部加定界；策略统一挂在 `AgentContextBudget.buildMessages()` 与 `LlmCallExecutor.call()`；Enrich 自由文本、`agent_message`、Hello 叙事 / 卡片、用户偏好、备份导入文本均入库截断。判据见 `PromptSafetyTest` / `ToolCallExecutorTest` / `AgentContextBudgetTest` / `MusicRepositoryBaseTest` 新增用例。
+- **同日小项**：播放页电台失败不再静默（`PlayerScreenViewModel` effect + 首页同源兜底文案）；`TokenMeter` 账本瞬时失败进入有界重试队列；备份导入的 AI 文本与歌单名截断。
+- **验证**：`./gradlew-smart preflight` BUILD SUCCESSFUL；`testAll` 全绿；`compileAll` 与 `:shared:` / `:shared-ui:` 的 iOS target 均 BUILD SUCCESSFUL；`bash ktlint check` 0 处；`python3 scripts/check-udf.py` 通过。
+- **边界**：29 个工具的业务逻辑未逐条审；i18n（R13 / R14 / R25）未做；P3-2 进程被杀仍会丢重试队列（需第二持久化介质）；Android / Desktop 手动回归、设计校准仍属 P1 发行前置。
+
 ---
 
 ## 三、规划外调整的边界与风险
@@ -288,23 +312,24 @@
 | 能力控制工具 | 依赖方向仍为 `tool → tool/spec`；真实方法由 `MasterAgent.initialize()` 回调绑定，没有 `tool → runtime` 反向边 |
 | 健康门控 | 不做轮询；冷启动 / 配置变化 / 曲库变化 / 应用回到前台四个节点重检（§2.9）；不阻止 UI 注入 `MasterAgent`；启动决策与四个入口共用同一份 `AgentHealth`（§2.8），且按 master / radio / enrich / hello 各自分桶判额度（§2.11） |
 | 卡片缓存 | 缓存只作展示兜底，不作为事实源；解析失败返回 null |
-| 未覆盖 | 没有端到端「工具路由」用例；iOS 零机器反馈；无「两轮 + 取消 → 模型真的不重复调用」的端到端用例（只到摘要 / 投影层）；无「跨天额度自动恢复后服务补启」与「回调不误清新实例」的端到端 / 并发判据；`AgentSchedulerTest` 全量并行偶发 flaky 未定性；后台能力写持久化数据的可观测性 / 撤销（原 R8 富化半边，归 R16 类）未立案 |
+| 未覆盖 | 没有端到端「工具路由」用例；iOS 零机器反馈（2026-11-14 已补双 target 编译，见 §五）；无「两轮 + 取消 → 模型真的不重复调用」的端到端用例（只到摘要 / 投影层）；无「跨天额度自动恢复后服务补启」与「回调不误清新实例」的端到端 / 并发判据；后台能力写持久化数据的可观测性 / 撤销（原 R8 富化半边，归 R16 类）未立案 |
 
 ---
 
-## 四、按规划仍待施工
+## 四、按规划施工状态（全部收口）
 
 | 项 | 状态 |
 |---|---|
 | 子 Agent 状态收口（Enrich 样板） | **三个已全部套用**：Enrich §2.7/§2.8/§2.10、Hello §2.12、Radio §2.13（复用现成关台收口） |
-| 阶段 0（R4 并发 / 自愈判据） | **并发 / 自愈判据已落**（§2.15）：2 条用例先红后绿；仍缺「跨轮重复执行」判据与 flaky 定性 |
+| 阶段 0（R4 并发 / 自愈判据） | **已全部收口**：并发 / 自愈 2 条先红后绿（§2.15）；跨轮摘要 / 投影判据（§2.16）；flaky 已定性并修复（§2.23） |
 | R4 并发与自愈 | **已结案**（§2.15）：COW 快照 + 单轮异常自愈 + 完成回调复位；TODO / 7.3 残余台账已勾 |
 | R3 跨轮持久化 | **已结案**（§2.16）：不扩 role，改落 `tool_summary` 摘要并投影成 system 提醒；取消路径由 `finally + NonCancellable` 必达 |
 | R6 Hello `stateFlow` | **已结案**（§2.12）：唯一快照 + `transition()` 写入口 + `pause/resume` 同步；TODO R6 已勾 |
 | D6-08 `DialogManager.pendingConfirms` | **已结案**（§2.17）：复核为死路径，整体删除；生产确认走 `ConfirmBridge` + 对话内联确认卡 |
 | C 类 `CapabilitySnapshot` | **已结案**（§2.18）：出口只交 `CapabilitySnapshot`，`start/stop` 一并删除 |
 | 同步形态书面约定 | **已定稿**（§2.19）：`plan.md` §3.1 四条原则 + `AGENTS.md` §六 入口段 |
-| 收口（ktlint / compileAll / testAll / preflight） | **全部已跑**：`ktlint` 0 处、`compileAll` / `testAll` 全绿、`preflight` BUILD SUCCESSFUL（8s，各任务 UP-TO-DATE） |
+| 2026-11-14 三轮复审 + R7 | **已结案**（§2.24）：24 条修复、提示注入防护、播放页反馈、账本重试、备份截断；验证全绿 |
+| 收口（ktlint / compileAll / testAll / preflight） | **全部已跑**：`ktlint` 0 处、`compileAll` / `testAll` 全绿、`preflight` BUILD SUCCESSFUL（2026-11-14 复跑，含 testAll） |
 
 ---
 
@@ -316,7 +341,9 @@
 - 首次跑 `testAll` 时 `stateFlow_tracksRunState_R6` **变红**：快照初值沿用基类 `PAUSED` → 映射成「已暂停」，与原来对外 `IDLE` 不符。把 `HelloRuntimeState` 初值改为 `UNREGISTERED` 后重跑全绿 —— 这条判据正好守住了「修 R6 不能改变原有对外状态」。
 - 判据累计：`AgentHealthCheckerTest` 11 条、`AgentHealthGateTest` 2 条、`AgentSchedulerTest` 9 条（含并发 / 自愈 2 条）、`ToolRunSummaryTest` 3 条、`AgentHistoryProjectionTest` 3 条、`ReActLoopTest` 含取消回调 1 条、`CapabilityStatusToolTest` 5 条、`EnrichSubAgentTest` 终态 / `resolveOutcome` / 纯映射、`HelloSubAgentTest` 6 条、`RadioTerminalOutcomeTest` 2 条、`ConfirmBridgeTest` 2 条、`MasterAgentLifecycleTest` 的 Enrich 单例身份 1 条；均随 `testAll` 跑过。
 - 前几批同样全绿：§2.8 `compileAll` 5m23s / `testAll` 2m6s；§2.9 2m31s / 1m28s；§2.10 3m55s / 1m56s；§2.11 3m25s / 2m8s；§2.12 3m / 1m46s。
-- `AgentSchedulerTest` 的 flaky 仍未定性；`preflight` 已跑（§2.19 BUILD SUCCESSFUL，审计时从干净树复跑 1m23s）；iOS target 本机不能编译，`commonMain` 改动对 iOS 零机器反馈。
+- `AgentSchedulerTest` 的 flaky 已于 §2.23 定性并修复；`preflight` 已跑（§2.19 BUILD SUCCESSFUL，审计时从干净树复跑 1m23s）；iOS target 本机不能编译 → 2026-11-14 已在 macOS 补验（见下条）。
+- **2026-11-14 iOS 首次编译（环境换成 macOS + Xcode 27）—— 命中 1 处编译级错误**：`:shared:compileKotlinIosSimulatorArm64` 报 `AgentHealth.kt:157 Unresolved reference 'Volatile'`。根因：P2 新增的 `AgentHealthGate` 用了 `@Volatile` 却没 import `com.hmp.platform.Volatile`；Android/Desktop 因 `kotlin.jvm.*` 是平台默认导入而编译通过，iOS 没有 `kotlin.jvm` 故红。**已补 import**，`:shared` 与 `:shared-ui` 的 iOS target 均 BUILD SUCCESSFUL。这条同时把「commonMain 改动对 iOS 零机器反馈」从理论风险变成实证：P1/P2 三轮改动后首次编译就红，且只红这一处。**建议**：把 `:shared:compileKotlinIosSimulatorArm64` 纳入本机 `preflight`（零新代码，KSP target 已配齐），代价约 35s。
+- **2026-11-14 三轮复审收口复跑**：`./gradlew-smart preflight` BUILD SUCCESSFUL（checkVersion / checkReleaseConsistency / checkDesignTokens / testAll 全绿）；`testAll`、`compileAll`、iOS 双 target 均 BUILD SUCCESSFUL；`bash ktlint check` 0 处；`python3 scripts/check-udf.py` 通过。逐条改动见 [review-agent-2026-11-14.md](review-agent-2026-11-14.md) §十五 / §24.1 / §25。
 
 ---
 

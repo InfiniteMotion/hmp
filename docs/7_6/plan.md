@@ -145,7 +145,7 @@
 | 阶段 | 内容 | 每笔验证 |
 |---|---|---|
 | **已落（11-11）** | R5 删除步数上限（结案）；R3 前半（`try/finally` + `alwaysAllow` 即时落盘）；三项对策调整（LLM-only / 健康门 / 卡片缓存回退）；**Enrich 子 Agent 状态收口样板**（单一快照 / finally / 暂停可见）。已随 `4aff68d` 提交；验证状态见 [progress.md](progress.md) §五（全绿） | 见 [progress.md](progress.md) §二/§五/§2.7 |
-| **0 判据基建** | **并发 / 自愈判据已落（2026-11-13）**：`AgentSchedulerTest` 新增 2 条（50 写协程 × 20 轮 + 3000 次读；`FlakyConditions` 注入单次异常），修复前 9 例 / 3 失败、修复后全绿，见 [progress.md](progress.md) §2.15。**跨轮判据也已补**（§2.16：`ReActLoopTest` 取消回调 + 摘要 / 投影纯函数）；仍缺：`AgentSchedulerTest` 全量并行偶发 flaky 未定性 | 定向 `--rerun` 全绿；`testAll` 见 §五 |
+| **0 判据基建** | **并发 / 自愈判据已落（2026-11-13）**：`AgentSchedulerTest` 新增 2 条（50 写协程 × 20 轮 + 3000 次读；`FlakyConditions` 注入单次异常），修复前 9 例 / 3 失败、修复后全绿，见 [progress.md](progress.md) §2.15。**跨轮判据也已补**（§2.16：`ReActLoopTest` 取消回调 + 摘要 / 投影纯函数）；**flaky 已于 2026-11-14 定性并修复**（根因是测试用 `yield()` 等真实线程池，见 §2.23，阶段 0 至此无余项） | 定向 `--rerun` 全绿；`testAll` 见 §五 |
 | **1 R4** | **已结案**（2026-11-13，见 [progress.md](progress.md) §2.15）：两张表改 `@Volatile` 不可变快照 + 写侧 COW 整份替换；仲裁循环单轮 `try/catch` 自愈 + Job 完成回调复位标志（比「重启循环」更稳） | 两条判据先红后绿 |
 | **2 R3** | **已结案**（2026-11-13，见 [progress.md](progress.md) §2.16）：前半 `try/finally` + `alwaysAllow` 立存；后半改为**跨轮工具摘要**（用户定 B，不扩 role、不存完整轮次）—— `finally` + `NonCancellable` 落摘要，`buildHistoryMessages()` 投影成 system 提醒 | 摘要纯函数 / 历史投影 / 取消回调 3 条判据 |
 | **3 R6** | **已结案**（2026-11-13，见 [progress.md](progress.md) §2.12）：改为生命周期唯一快照 `HelloRuntimeState` + `transition()` 统一写入口；刻意不用 `stateIn`，避免 `shutdown()` 取消内部 scope 后丢最后一帧终态 | `HelloSubAgentTest` 的 `stateFlow_tracksRunState_R6` 与终态纯映射用例 |
@@ -171,15 +171,15 @@
 - **验证已补（2026-11-13）**：`ktlint` 0 处、`compileAll` 三端、`testAll`、`preflight` 均 BUILD SUCCESSFUL，详见 [progress.md](progress.md) §五。
 - **iOS**：本机 Windows 不编译 iOS target、无 `iosTest` 源集，`commonMain` 改动对 iOS 零机器反馈；发行前用 macOS 验。
 - **CI**：`pr-check.yml` 不编译不跑测（X-01 暂缓），本机 `preflight` 是唯一守门人。
-- **flaky**：`AgentSchedulerTest` 曾在 `testCore` 全量并行下偶发失败一次（单独重跑全绿），阶段 0 要定性，不把 flaky 当绿灯。
+- **flaky（已结案 2026-11-14）**：`AgentSchedulerTest` 曾在 `testCore` 全量并行下偶发失败（单独重跑全绿）。**2026-11-14 复现并定性**：`AgentScheduler.scope` 硬编码 `Dispatchers.Default`，用例用 `yield()` 等真实线程池，二者无 happens-before；已改为注入 `dispatcher`（生产默认不变）+ 用例注入 `UnconfinedTestDispatcher`，连续 5 次全量绿。详见 [progress.md](progress.md) §2.23。
 - **覆盖**：18,265 行运行时不做全覆盖；只按四条债 + 引擎快照逐点收口，其余靠每笔 review 与既有 45 个 `commonTest` 兜底。
-- **P1 遗留**：R15 / R48 未结案、P1 三项发行前置未做，均不在本阶段验收范围内。
+- **P1 遗留**：R15 / R48 未结案；P1 的 Android/Desktop 手动回归与设计校准未做（iOS target 编译已于 2026-11-14 通过），均不在本阶段验收范围内。
 
 ---
 
 ## 六、范围外
 
-P1 发行前置（iOS target 编译、Android/Desktop 手动回归、设计校准）、7.5.0 / 7.6.0 的 bump 与发版通道、R5 / R7 / R9 / R11 / R12 等其它引擎正确性债（R8 已改判，见 §2.14）、R15 / R48 结案复核、X-01 CI 编译测试、注释清理、7.3 其余残余、实机池签收、`storybook/` 沙盒、ktlint 规则集调整。
+P1 发行前置（Android/Desktop 手动回归、设计校准；iOS target 编译已于 2026-11-14 在 macOS 通过）、7.5.0 / 7.6.0 的 bump 与发版通道、R11 / R12 等其它引擎正确性债（R5 / R7 / R9 已结案：R5 见 11-11，R7 见 [review-agent-2026-11-14.md](review-agent-2026-11-14.md) §25，R9 见 [progress.md](progress.md) §2.19；R8 已改判，见 §2.14）、R15 / R48 结案复核、X-01 CI 编译测试、注释清理、7.3 其余残余、实机池签收、`storybook/` 沙盒、ktlint 规则集调整。
 
 ---
 
@@ -197,6 +197,7 @@ P1 发行前置（iOS target 编译、Android/Desktop 手动回归、设计校�
 | 2026-11-11 | **对策调整 C**：Hello 卡片缓存回退 —— Hello 未启动时 `HelloCardsViewModel` 从 `hello_card_cache` 恢复今日卡；`HelloCardCodec` 抽出统一解码 |
 | 2026-11-11 | **施工方式（事实）**：按「边改边补判据」推进 —— R3 取消 / 落盘判据已补 2 条；R4 并发 / 自愈判据仍缺，阶段 0 余项未做（**11-13 补记**：R4 两条判据已落并先红后绿，见 [progress.md](progress.md) §2.15；阶段 0 余「跨轮重复执行」判据与 flaky 定性） |
 | 2026-11-11 | **子 Agent 样板**：Enrich 第一刀落成 —— 单一 `_progressState` 出口、`try/finally` 收尾、暂停 / 取消可见、`enrichConfig` 可见性；判据 `EnrichSubAgentTest` 10 条 + `testCore` 全绿。Hello / Radio 待套 |
+| 2026-11-14 | **flaky 定性结案**：`AgentSchedulerTest` 全量并行偶发失败根因 = 用例用 `yield()` 等 `Dispatchers.Default` 上的真实线程，二者无 happens-before。`AgentScheduler` 加可注入 `dispatcher`（生产默认不变），用例改 `UnconfinedTestDispatcher`；连续 5 次全量绿。见 [progress.md](progress.md) §2.23 |
 
 **参考**：[7.5 期规划](../7_5/plan.md)、[7.5 收口台账](../7_5/progress.md)、[7.3 残余台账](../7_4/residuals-7.3.md)、[TODO.md](../../TODO.md) §一 引擎正确性、`scripts/check-udf.py`、`scripts/udf-inject-baseline.txt`。
 

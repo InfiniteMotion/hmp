@@ -1,57 +1,33 @@
 package com.hmp.domain.agent.infra
 
-import com.hmp.domain.agent.port.LlmMessage
-import com.hmp.domain.agent.port.TimeProvider
-
 /**
- * 会话状态（M4-T3 SessionStore）：一次 agent 对话期间的消息历史、任务状态、确认挂起。
+ * 会话序号生成器（M4-T3 的收窄版，2026-11-14）。
  *
- * 文本模式（AgentOrchestrator）在客户端组装上下文 —— SessionStore 承载对话侧状态；
- * 语音模式（VoiceSessionController）以快照注入并时长监护（M7）。
+ * 原实现还承载「会话消息历史」与「挂起确认」，但生产写入点为零：
+ * - 消息历史由 `agent_message` 表 + [com.hmp.domain.agent.port.AgentMessageStore] 承担；
+ * - 挂起确认由 `ConfirmBridge` / 对话内联确认卡承担。
+ *
+ * 生产唯一消费点是 `MasterAgent.handleUserMessage` 取本轮 taskId，因此只保留 id 自增。
+ * 若未来真要把「跨轮消息缓存」放回内存，请先确认它不是 `agent_message` 的第二真源。
+ *
+ * **线程约束**：非线程安全；当前仅 `MasterAgent.handleUserMessage` 单协程调用。
  */
-class SessionStore(
-    private val timeProvider: TimeProvider,
-) {
+class SessionStore {
+
     private var currentId: Long? = null
-    private var messages = mutableListOf<LlmMessage>()
-    private var pendingConfirmTask: PendingConfirm? = null
-    private var createdAt: Long = 0L
 
     /** 当前会话是否活跃（有 id 即活跃）。 */
     fun isActive(): Boolean = currentId != null
 
+    /** 开启新会话并返回自增 id（从 1 起）。 */
     fun startNewSession(): Long {
-        currentId = currentId?.plus(1) ?: 1L
-        messages = mutableListOf()
-        pendingConfirmTask = null
-        createdAt = timeProvider()
+        currentId = (currentId ?: 0L) + 1L
         return currentId!!
     }
 
     fun currentSessionId(): Long? = currentId
 
-    fun append(vararg msg: LlmMessage) {
-        messages.addAll(msg)
-    }
-
-    fun history(): List<LlmMessage> = messages.toList()
-
-    /** 记录一条挂起确认（M5 确认卡片流的引擎侧语义）。 */
-    fun setPendingConfirm(confirm: PendingConfirm) {
-        pendingConfirmTask = confirm
-    }
-    fun takePendingConfirm(): PendingConfirm? = pendingConfirmTask?.also { pendingConfirmTask = null }
-
     fun clear() {
         currentId = null
-        messages = mutableListOf()
-        pendingConfirmTask = null
     }
 }
-
-/** 挂起中的写确认项（M5-T4 逐项确认）。 */
-data class PendingConfirm(
-    val toolName: String,
-    val argsSummary: String,
-    val propose: String,
-)

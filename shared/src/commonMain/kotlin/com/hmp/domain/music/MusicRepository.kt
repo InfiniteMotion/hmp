@@ -77,7 +77,9 @@ interface MusicRepository {
     suspend fun addUserMusicLabel(label: MusicLabel, confidence: Double = 1.0)
 
     fun getLabelNamesByType(type: LabelCategory): Flow<List<LabelName>>
-    suspend fun getMusicIdListByType(label: LabelName, limit: Int = 100): List<Long>
+
+    /** 某 label 下的曲目 id。默认**不截断**（R27）；需要上限时显式传 `limit`。 */
+    suspend fun getMusicIdListByType(label: LabelName, limit: Int = Int.MAX_VALUE): List<Long>
 
     /** 删除某首歌的 USER 源标签（只删 source=USER 的；LLM 富化标签不受影响）。 */
     suspend fun removeUserMusicLabel(musicId: Long, label: LabelName)

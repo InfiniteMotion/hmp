@@ -1,10 +1,8 @@
 package com.hmp.data.network
 
 import com.hmp.data.network.dto.ModelsResponse
-import com.hmp.data.network.dto.OpenAiMessage
 import com.hmp.data.network.dto.OpenAiStreamChunk
 import com.hmp.data.network.dto.OpenAiStyleRequest
-import com.hmp.data.network.dto.OpenAiStyleResponse
 import com.hmp.domain.setting.model.AiEndpointConfig
 import com.hmp.log.HmpLog
 import com.hmp.log.LogTag
@@ -50,47 +48,6 @@ class OpenAiCompatibleAdapter(
     private val httpClient: HttpClient,
     private val json: Json,
 ) {
-    /**
-     * 调用 Chat Completion API（非流式）。
-     *
-     * @param temperature JSON/富化任务建议 0.2-0.4（M2-T3 修正：原 1.3f 对严格 JSON 任务过高）；
-     *   对话类任务由调用方按任务档位覆盖。
-     */
-    suspend fun callChatApi(
-        config: AiEndpointConfig,
-        prompt: String,
-        temperature: Float = 0.3f,
-    ): AiApiResult<String> = try {
-        val url = "${config.endpoint.trimEnd('/')}/chat/completions"
-        val requestBody = OpenAiStyleRequest(
-            model = config.selectedModel,
-            messages = listOf(OpenAiMessage(role = "user", content = prompt)),
-            temperature = temperature,
-            responseFormat = mapOf("type" to "json_object"),
-        )
-
-        val response = httpClient.post(url) {
-            headers {
-                append("Authorization", formatAuthToken(config.apiKey))
-                append("Content-Type", "application/json")
-            }
-            setBody(requestBody)
-        }
-
-        if (response.status.isSuccess()) {
-            val responseBody: OpenAiStyleResponse = response.body()
-            val content = responseBody.choices?.firstOrNull()?.message?.content
-            if (content != null) {
-                AiApiResult.Success(content)
-            } else {
-                AiApiResult.Error(AiApiError.ParseError("No content in response"))
-            }
-        } else {
-            handleHttpError(response.status)
-        }
-    } catch (e: Exception) {
-        AiApiResult.Error(AiApiError.NetworkError(e.message ?: "Network error"))
-    }
 
     /**
      * 流式调用 Chat Completion API（SSE）。

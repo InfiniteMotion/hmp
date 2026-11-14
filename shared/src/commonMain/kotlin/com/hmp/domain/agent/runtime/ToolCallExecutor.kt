@@ -103,7 +103,11 @@ internal class ToolCallExecutor(
                         ConfirmRequest(
                             toolName = tc.name,
                             argsSummary = summarizeArgs(tc.argumentsJson),
-                            permissionLevel = registry.find(tc.name)!!.permissionLevel,
+                            // 上文 `?: continue` 已保证 pending 只含 registry 里存在的工具；
+                            // 用 requireNotNull 而不是 !!，让未来改坏这个不变式时拿到可读消息。
+                            permissionLevel = requireNotNull(registry.find(tc.name)) {
+                                "待确认工具 ${tc.name} 不在 registry 里（pending 应只由已解析的工具构成）"
+                            }.permissionLevel,
                         )
                     },
                 )
@@ -250,10 +254,15 @@ internal class ToolCallExecutor(
         content: String,
     ) {
         if (!trackMessages) return
+        val capped = com.hmp.domain.agent.config.EngineDefaults.MAX_TOOL_RESULT_CHARS
+        val safe = com.hmp.domain.agent.port.PromptSafety.block(
+            content = com.hmp.domain.agent.port.PromptSafety.clamp(content, capped),
+            label = "tool:${tc.name}",
+        )
         this += LlmMessage(
             role = "tool",
             toolCallId = tc.id,
-            content = content,
+            content = safe,
         )
     }
 

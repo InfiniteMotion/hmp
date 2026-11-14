@@ -70,6 +70,9 @@ class UserMemory(
     private companion object {
         /** 记忆关闭时 [renderForContext] 直接返回的提示（非阻塞、不报错，让原始操作继续）。 */
         const val MEMORY_DISABLED_NOTICE = "（记忆功能已关闭，伙伴暂未保留对你的认识）"
+
+        /** R7：用户/模型写入的偏好值上限（本来就是短语，超长说明被污染）。 */
+        const val MAX_PREFERENCE_VALUE_CHARS = 200
     }
 
     /**
@@ -192,7 +195,8 @@ class UserMemory(
     suspend fun noteStatedPreference(rawPredicate: String, value: String, sessionId: String? = null): Boolean {
         if (!memoryEnabled) return false
         val predicate = normalizePredicate(rawPredicate) ?: run {
-            HmpLog.w(logTag) { "🫀 rejected unknown predicate from note: $rawPredicate" }
+            // R9：用户自由文本不进 WARN（release 可见），只记长度
+            HmpLog.w(logTag) { "🫀 rejected unknown predicate from note (len=${rawPredicate.length})" }
             return false
         }
         val now = timeProvider()
@@ -200,7 +204,7 @@ class UserMemory(
             upsertEvidence(
                 EvidenceDraft(
                     predicate = predicate,
-                    value = value.trim(),
+                    value = com.hmp.domain.agent.port.PromptSafety.clamp(value.trim(), MAX_PREFERENCE_VALUE_CHARS),
                     source = ProfileSources.T1_USER,
                     confidence = ProfileSources.baseConfidence(ProfileSources.T1_USER),
                     sessionId = sessionId,

@@ -43,6 +43,13 @@ interface AgentMessageDao {
     @Query("SELECT * FROM agent_message WHERE session_id = :sessionId ORDER BY id ASC")
     suspend fun getBySession(sessionId: String): List<AgentMessage>
 
+    /**
+     * 只取尾部 N 条（2026-11-14）：聊天页每次进入只需要最近 50 条，
+     * 旧实现先 `getBySession` 全量拉回再 `takeLast`，表越大进页面越慢。
+     */
+    @Query("SELECT * FROM agent_message WHERE session_id = :sessionId ORDER BY id DESC LIMIT :limit")
+    suspend fun getLatestBySession(sessionId: String, limit: Int): List<AgentMessage>
+
     @Query("SELECT session_id FROM agent_message GROUP BY session_id ORDER BY MAX(id) DESC")
     suspend fun getSessions(): List<String>
 

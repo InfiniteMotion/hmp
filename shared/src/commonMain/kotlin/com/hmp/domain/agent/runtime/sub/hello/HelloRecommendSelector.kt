@@ -4,6 +4,7 @@ import com.hmp.domain.agent.card.RecommendItemRecord
 import com.hmp.domain.agent.card.RecommendSource
 import com.hmp.domain.agent.card.TimePhase
 import com.hmp.domain.agent.card.zhName
+import com.hmp.domain.agent.port.PromptSafety
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -76,9 +77,12 @@ object HelloRecommendSelector {
             if (localPicks.isEmpty()) {
                 appendLine("（无）")
             } else {
-                localPicks.forEachIndexed { index, c ->
-                    appendLine(row(index + 1, c, star = true))
-                }
+                appendLine(
+                    PromptSafety.block(
+                        localPicks.mapIndexed { index, c -> row(index + 1, c, star = true) }.joinToString("\n"),
+                        label = "local_picks",
+                    ),
+                )
             }
             appendLine()
             appendLine(
@@ -91,7 +95,12 @@ object HelloRecommendSelector {
             if (rest.isEmpty()) {
                 appendLine("（无其他曲目）")
             } else {
-                rest.forEachIndexed { index, c -> appendLine(row(index + 1, c, star = false)) }
+                appendLine(
+                    PromptSafety.block(
+                        rest.mapIndexed { index, c -> row(index + 1, c, star = false) }.joinToString("\n"),
+                        label = "library_candidates",
+                    ),
+                )
             }
             appendLine()
             appendLine("## 任务")

@@ -132,13 +132,16 @@ class OpenAiLlmTransport(
         accumulators: Map<Int, ToolCallAccumulator>,
         collector: FlowCollector<LlmEvent>,
     ) {
-        accumulators.entries.forEachIndexed { n, (_, acc) ->
+        accumulators.values.forEach { acc ->
             val name = acc.name
             if (!name.isNullOrBlank()) {
                 collector.emit(
                     LlmEvent.ToolCall(
-                        // 部分怪癖端点不带 id：生成稳定 fallback（M4 回传 tool_call_id 需要 non-blank）
-                        id = acc.id?.takeIf { it.isNotBlank() } ?: "call_$n",
+                        // 部分怪癖端点不带 id：生成带随机后缀的 fallback（M4 回传 tool_call_id 需要 non-blank）。
+                        // 不能用 `call_$n` —— 多轮工具循环里每轮都会出现 call_0，历史中 id 重复，
+                        // 部分兼容实现会按 id 去重或拒绝（2026-11-14）。
+                        id = acc.id?.takeIf { it.isNotBlank() }
+                            ?: "call_${kotlin.random.Random.nextLong().toULong().toString(16)}",
                         name = name,
                         argumentsJson = acc.arguments.toString(),
                     ),

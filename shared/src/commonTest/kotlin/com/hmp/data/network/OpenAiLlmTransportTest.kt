@@ -361,7 +361,7 @@ class OpenAiLlmTransportTest {
         client.close()
 
         val call = events.filterIsInstance<LlmEvent.ToolCall>().single()
-        assertEquals("call_0", call.id)
+        assertTrue(call.id.startsWith("call_") && call.id.length > "call_".length, "fallback id 必须非空且带随机后缀")
         assertEquals("searchLibrary", call.name)
     }
 

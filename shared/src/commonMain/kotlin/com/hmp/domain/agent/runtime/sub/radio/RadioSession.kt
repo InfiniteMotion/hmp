@@ -437,12 +437,16 @@ internal class RadioSession(
         // 模型看到了，事实记为已送达
         sentSettled = settled.size
         sentPauses = pauses.size
-        HmpLog.i(LogTag.AgentRadio) { "📻 [TURN#$turn] 模型回复：${raw.trim().take(200)}" }
+        // R9：模型原文走 DEBUG。INFO/WARN 是三端 release 的可见门槛，
+        // 打印原文等于把曲名与用户偏好写进发行版日志（落盘 + 可被截取）。
+        HmpLog.d(LogTag.AgentRadio) { "📻 [TURN#$turn] 模型回复(len=${raw.length})：${raw.trim().take(200)}" }
+        HmpLog.i(LogTag.AgentRadio) { "📻 [TURN#$turn] 模型回复 len=${raw.length}" }
 
         val parsed = parseVerdict(raw)
         if (parsed == null) {
             // 输出不可解析 = 沉默。补一条 assistant 回复，保持对话 user/assistant 交替。
-            HmpLog.w(LogTag.AgentRadio) { "📻 unparsable verdict → silent: ${raw.take(120)}" }
+            HmpLog.w(LogTag.AgentRadio) { "📻 unparsable verdict → silent (len=${raw.length})" }
+            HmpLog.d(LogTag.AgentRadio) { "📻 unparsable verdict raw: ${raw.take(120)}" }
             messages += LlmMessage(role = "assistant", content = """{"action":"none"}""")
             return null
         }

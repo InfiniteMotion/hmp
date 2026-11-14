@@ -56,3 +56,11 @@ expect fun localDayRange(date: String): Pair<Long, Long>?
  * `M T W T F S S`，与格子里那一天真正的星期毫无关系。
  */
 expect fun localDayOfWeekIso(epochMs: Long): Int
+
+/**
+ * epoch 毫秒 → **本地时区**当日 00:00 的 epoch 毫秒。
+ *
+ * 2026-11-14：配额「每日限额」此前用 `it - it % 86_400_000`（UTC 零点）切日，
+ * 北京时间用户在 08:00 才看到重置。这里与 [localDateString] / [localDayRange] 同一口径。
+ */
+expect fun localDayStartMs(epochMs: Long): Long

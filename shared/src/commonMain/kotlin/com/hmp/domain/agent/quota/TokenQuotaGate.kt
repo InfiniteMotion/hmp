@@ -76,6 +76,11 @@ class TokenQuotaGate(
     private val ledgerDao: TokenLedgerDao?,
     private val settingsRepository: SettingsRepository?,
     private val timeProvider: TimeProvider,
+    /**
+     * 「本地日」起点（2026-11-14）。默认退回 UTC 取模，生产由 DI 注入
+     * [com.hmp.data.util.localDayStartMs]；测试可用固定时钟保持确定性。
+     */
+    private val localDayStart: (Long) -> Long = { it - it % DAY_MS },
 ) {
     private val mutex = Mutex()
 
@@ -146,7 +151,7 @@ class TokenQuotaGate(
     private suspend fun currentMode(): AiAccessMode = runCatching { settingsRepository?.getAiAccessMode() }.getOrNull() ?: AiAccessMode.FREE
 
     private suspend fun ensureSeededLocked(mode: AiAccessMode) {
-        val dayStart = timeProvider().let { it - it % DAY_MS }
+        val dayStart = localDayStart(timeProvider())
         val needsReseed = when (mode) {
             AiAccessMode.FREE -> seededMode != AiAccessMode.FREE
             AiAccessMode.CUSTOM -> seededMode != AiAccessMode.CUSTOM || seededDayStart != dayStart
@@ -173,11 +178,18 @@ class TokenQuotaGate(
 
             AiAccessMode.CUSTOM -> {
                 customLimitsEnabled = config?.tokenLimitsEnabled == true
-                totalCap = (config?.dailyTokenQuota ?: 0).toLong()
-                bucketCaps = config?.perAgentDailyTokenQuota
-                    ?.mapNotNull { (key, cap) -> QuotaBucket.ofLedgerAgent(key)?.let { it to cap } }
-                    ?.toMap()
-                    .orEmpty()
+                // 限额关闭时**不能**把默认 500k / 分桶值带进来：decideLocked 会放行，
+                // 但 refreshDerived 会据此把桶标成耗尽，健康门控与聊天输入会误判（2026-11-14）。
+                if (customLimitsEnabled) {
+                    totalCap = (config?.dailyTokenQuota ?: 0).toLong()
+                    bucketCaps = config?.perAgentDailyTokenQuota
+                        ?.mapNotNull { (key, cap) -> QuotaBucket.ofLedgerAgent(key)?.let { it to cap } }
+                        ?.toMap()
+                        .orEmpty()
+                } else {
+                    totalCap = 0L
+                    bucketCaps = emptyMap()
+                }
             }
 
             AiAccessMode.PAID -> {

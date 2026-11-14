@@ -39,7 +39,7 @@ class EngineDefaultsTest {
         assertEquals(30_000L, EngineDefaults.EVENT_COOLDOWN_MS)
         assertEquals(600, EngineDefaults.MAX_TASK_STATE_CHARS)
         assertEquals(1_200, EngineDefaults.MAX_LIBRARY_LIST_CHARS)
-        assertEquals(6, EngineDefaults.MAX_TOOL_RESULTS_KEPT)
+        assertEquals(6_000, EngineDefaults.MAX_TOOL_RESULT_CHARS, "单条工具结果回灌上限")
     }
 
     @Test

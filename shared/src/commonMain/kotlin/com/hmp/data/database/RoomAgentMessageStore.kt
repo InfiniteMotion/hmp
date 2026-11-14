@@ -21,15 +21,18 @@ class RoomAgentMessageStore(
             AgentMessage(
                 sessionId = message.sessionId,
                 role = message.role,
-                content = message.content,
+                // R7：Agent 自由文本也进历史，超长内容入库前截断，避免成为后续所有轮的载荷。
+                content = message.content?.let {
+                    com.hmp.domain.agent.port.PromptSafety.clamp(it, MAX_MESSAGE_CHARS)
+                },
                 renderHint = message.renderHint,
                 createdAt = message.createdAt,
             ),
         )
     }
 
-    override suspend fun loadSession(sessionId: String, limit: Int): List<StoredAgentMessage> = dao.getBySession(sessionId)
-        .takeLast(limit.coerceAtLeast(0))
+    override suspend fun loadSession(sessionId: String, limit: Int): List<StoredAgentMessage> = dao.getLatestBySession(sessionId, limit.coerceAtLeast(0))
+        .asReversed()
         .map {
             StoredAgentMessage(
                 sessionId = it.sessionId,
@@ -39,4 +42,12 @@ class RoomAgentMessageStore(
                 createdAt = it.createdAt,
             )
         }
+
+    /** 保留窗口清理（2026-11-14）：由 MasterAgent.initialize() 在启动时调用。 */
+    override suspend fun pruneBefore(cutoffMillis: Long): Int = dao.deleteOlderThan(cutoffMillis)
+
+    private companion object {
+        /** 单条聊天消息入库上限（R7）：长回答仍保留主体，不让一条消息吃掉后续所有上下文。 */
+        const val MAX_MESSAGE_CHARS = 8_000
+    }
 }

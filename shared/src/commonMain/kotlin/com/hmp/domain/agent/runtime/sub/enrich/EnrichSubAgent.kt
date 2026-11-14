@@ -663,7 +663,9 @@ internal class EnrichSubAgent(
             } else {
                 chunkFail++
                 updateProgress { it.copy(failed = it.failed + 1) }
-                HmpLog.w(LogTag.AgentEnrich) { "📚 [$agentId] SKIP: id=${song.music.id} title=${song.music.title.take(20)} reason=draft=${draft != null} hasEnum=$hasEnum" }
+                // R9：歌名不进 INFO/WARN（release 可见）。调试用 DEBUG 单列一行
+                HmpLog.w(LogTag.AgentEnrich) { "📚 [$agentId] SKIP: id=${song.music.id} reason=draft=${draft != null} hasEnum=$hasEnum" }
+                HmpLog.d(LogTag.AgentEnrich) { "📚 [$agentId] SKIP title=${song.music.title.take(20)}" }
             }
         }
 
@@ -695,7 +697,9 @@ internal class EnrichSubAgent(
         if (text == null) {
             HmpLog.w(LogTag.AgentEnrich) { "📚 [$agentId] $roundLabel → null (call failed or timeout)" }
         } else {
-            HmpLog.i(LogTag.AgentEnrich) { "📚 [$agentId] $roundLabel raw(${text.length}): ${text.take(600)}" }
+            // R9：模型输出原文只进 DEBUG，INFO 只留长度（release 门槛为 Warn，INFO 也可能落盘）
+            HmpLog.i(LogTag.AgentEnrich) { "📚 [$agentId] $roundLabel raw(len=${text.length})" }
+            HmpLog.d(LogTag.AgentEnrich) { "📚 [$agentId] $roundLabel raw body: ${text.take(600)}" }
         }
         return text
     }

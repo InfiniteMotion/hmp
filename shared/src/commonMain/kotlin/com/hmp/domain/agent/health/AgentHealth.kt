@@ -5,6 +5,7 @@ import com.hmp.domain.agent.quota.QuotaSnapshot
 import com.hmp.domain.agent.quota.TokenQuotaGate
 import com.hmp.domain.music.MusicRepository
 import com.hmp.domain.setting.SettingsRepository
+import com.hmp.platform.Volatile
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -16,7 +17,15 @@ import kotlinx.coroutines.sync.withLock
  * 而是先过这里；不通过就等状态变化后重检（见 [AgentHealthGate]）。
  */
 data class AgentHealth(
+    /** 主对话（master）的 LLM 就绪状态；兼容只看总状态的旧读法。 */
     val llm: LlmHealth,
+    /**
+     * 按 Agent 分别判定的 LLM 就绪状态（2026-11-14）。
+     *
+     * per-Agent 端点允许每个后台 Agent 用不同 provider，因此「全局没配」不等于
+     * 「Enrich 没配」。缺省为空 = 所有 Agent 跟随 [llm]。
+     */
+    val llmByAgent: Map<String, LlmHealth> = emptyMap(),
     val library: LibraryHealth,
     val memoryEnabled: Boolean,
     /** 用户是否在设置里启用了富化（并入同一份检查，避免入口另判一套）。 */
@@ -32,6 +41,9 @@ data class AgentHealth(
     /** 配置可用且额度未耗尽（不含分桶判定）。 */
     val canUseLlm: Boolean get() = llm is LlmHealth.Ready
 
+    /** 某个 Agent 自己的 LLM 是否就绪（缺省回落到 [llm]）。 */
+    fun llmReady(agentId: String): Boolean = (llmByAgent[agentId] ?: llm) is LlmHealth.Ready
+
     /**
      * 只有「明确空库」才拦；读不到曲库（未接线 / 查询失败）按放行处理，
      * 与 LLM 侧「读失败返回 Ready」的保守约定一致 —— 测试与旧装配不该被误拦。
@@ -39,19 +51,20 @@ data class AgentHealth(
     private val libraryBlocks: Boolean get() = library is LibraryHealth.Empty
 
     /** 主对话 / 画像走 master 桶。 */
-    val canChat: Boolean get() = canUseLlm && "master" !in exhaustedBuckets
+    val canChat: Boolean get() = llmReady("master") && "master" !in exhaustedBuckets
 
     /** 电台走 radio 桶。 */
-    val canRadio: Boolean get() = canUseLlm && "radio" !in exhaustedBuckets
+    val canRadio: Boolean get() = llmReady("radio") && "radio" !in exhaustedBuckets
 
     /** Hello 走 hello 桶：没模型、明确空库、或自己的桶用完都不启（卡片由 UI 从缓存读）。 */
-    val canHello: Boolean get() = canUseLlm && !libraryBlocks && "hello" !in exhaustedBuckets
+    val canHello: Boolean get() = llmReady("hello") && !libraryBlocks && "hello" !in exhaustedBuckets
 
     /** 富化走 enrich 桶：LLM + 有歌 + 用户开关开 + 自己的桶没用完。 */
-    val canEnrich: Boolean get() = canUseLlm && !libraryBlocks && enrichEnabled && "enrich" !in exhaustedBuckets
+    val canEnrich: Boolean get() = llmReady("enrich") && !libraryBlocks && enrichEnabled && "enrich" !in exhaustedBuckets
 
     /** 一行摘要，供日志与 UI 直接展示。 */
-    fun summary(): String = "llm=$llm, library=$library, memory=$memoryEnabled, enrichEnabled=$enrichEnabled, exhausted=$exhaustedBuckets"
+    fun summary(): String = "llm=$llm, llmByAgent=${llmByAgent.mapValues { it.value::class.simpleName }}, " +
+        "library=$library, memory=$memoryEnabled, enrichEnabled=$enrichEnabled, exhausted=$exhaustedBuckets"
 }
 
 sealed interface LlmHealth {
@@ -91,8 +104,11 @@ class AgentHealthChecker(
         // snapshot() 内部 ensureSeededLocked 会刷新 exhaustedBuckets；取一次同时
         // 供总池判定与四个分桶判定，避免门控与运行时读到不同时刻的数据。
         val snapshot = quotaGate?.let { runCatching { it.snapshot() }.getOrNull() }
+        val llmByAgent = checkLlmByAgent(snapshot)
         return AgentHealth(
-            llm = checkLlm(snapshot),
+            // 主对话沿用 master 的判定；旧调用方读 llm 时语义不变。
+            llm = llmByAgent["master"] ?: LlmHealth.Ready,
+            llmByAgent = llmByAgent,
             library = checkLibrary(),
             memoryEnabled = checkMemoryEnabled(),
             enrichEnabled = enrichEnabledProvider(),
@@ -101,18 +117,30 @@ class AgentHealthChecker(
         )
     }
 
-    private suspend fun checkLlm(snapshot: QuotaSnapshot?): LlmHealth {
-        // 未接线 / 快照读失败（测试、旧装配）无法判断 → 放行。
-        val repo = settingsRepository ?: return LlmHealth.Ready
-        val config = runCatching { repo.getActiveAiConfig() }.getOrNull()
-            ?: return LlmHealth.NotConfigured("没有可用的 AI 配置")
-        if (!config.isConfigured) {
-            return LlmHealth.NotConfigured("AI 配置不完整（缺端点或密钥）")
+    /**
+     * 按 Agent 判 LLM 就绪（2026-11-14）。
+     *
+     * 优先用该 Agent 的端点覆盖，未配置则回落全局 —— 与 `MasterAgent` 运行期
+     * `getAgentEndpointConfig(role) ?: global` 的解析顺序一致。这样「只给富化配了端点、
+     * 全局留空」时 `canEnrich` 不会被误判为 false。
+     */
+    private suspend fun checkLlmByAgent(snapshot: QuotaSnapshot?): Map<String, LlmHealth> {
+        val repo = settingsRepository ?: return emptyMap() // 未接线 → 无法判断时放行
+        val global = runCatching { repo.getActiveAiConfig() }.getOrNull()
+        val quotaGone = snapshot != null && snapshot.totalCap > 0L && snapshot.totalUsed >= snapshot.totalCap
+        suspend fun resolve(role: String): LlmHealth {
+            val perAgent = runCatching { repo.getAgentEndpointConfig(role) }.getOrNull()
+            val effective = perAgent?.takeIf { it.isConfigured } ?: global
+            return when {
+                effective == null || !effective.isConfigured ->
+                    LlmHealth.NotConfigured("没有可用的 AI 配置")
+
+                quotaGone -> LlmHealth.QuotaExhausted
+
+                else -> LlmHealth.Ready
+            }
         }
-        if (snapshot != null && snapshot.totalCap > 0L && snapshot.totalUsed >= snapshot.totalCap) {
-            return LlmHealth.QuotaExhausted
-        }
-        return LlmHealth.Ready
+        return listOf("master", "enrich", "radio", "hello").associateWith { resolve(it) }
     }
 
     /** 直接问闸门本身，与三个 SubAgent 的 shouldSoftStop() 同源，不另算一遍。 */

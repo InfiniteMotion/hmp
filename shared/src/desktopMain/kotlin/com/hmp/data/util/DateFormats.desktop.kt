@@ -47,3 +47,10 @@ actual fun localDayRange(date: String): Pair<Long, Long>? = try {
 }
 
 actual fun localDayOfWeekIso(epochMs: Long): Int = java.time.Instant.ofEpochMilli(epochMs).atZone(localZone).dayOfWeek.value
+
+actual fun localDayStartMs(epochMs: Long): Long = java.time.Instant.ofEpochMilli(epochMs)
+    .atZone(localZone)
+    .toLocalDate()
+    .atStartOfDay(localZone)
+    .toInstant()
+    .toEpochMilli()

@@ -10,6 +10,8 @@ import com.hmp.domain.agent.quota.TokenQuotaGate
 import com.hmp.domain.setting.model.AiEndpointConfig
 import com.hmp.log.HmpLog
 import com.hmp.log.LogTag
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * 进程级单一计量口（F12-T1）。
@@ -40,6 +42,15 @@ internal class TokenMeter(
 
     /** 发请求前的准入判定。null gate = 永远放行。 */
     suspend fun checkQuota(agentId: String): QuotaDecision = quotaGate?.check(agentId) ?: QuotaDecision.Allowed
+
+    /**
+     * 账本落库失败时的有界重试队列（P3-2，2026-11-14）。
+     *
+     * 只覆盖**进程内瞬时失败**（DB 忙 / 短暂 IO 错误）：下一次记账成功时会顺带补写。
+     * 进程被杀仍会丢队列 —— 要彻底解决需要第二个持久化介质，属于另一个量级的改造。
+     */
+    private val pendingLedger = ArrayDeque<TokenLedgerEntry>()
+    private val ledgerMutex = Mutex()
 
     /**
      * 记一次 LLM 调用。
@@ -92,15 +103,22 @@ internal class TokenMeter(
             )
         }
 
+        // ② 明细账本（分账 / 分时的唯一事实来源）
+        //    先落库、再记内存配额：反过来会在"落库失败"时让重启后的账本回填少算这次用量。
+        //    落库失败不致命：计量是诊断能力，不得拖垮对话/电台；本次进程仍按已用量拦截。
+        //    瞬时失败进入有界队列，下一次成功记账时顺带补写（P3-2）。
+        val ledgerWritten = ledgerDao?.let { dao ->
+            runCatching { persistLedger(dao, entry) }
+                .onFailure { e ->
+                    HmpLog.w(LogTag.AgentContext, e) { "📐 [TokenMeter] ledger insert failed (non-fatal)" }
+                }
+                .getOrDefault(false)
+        } ?: true
+
         // ① 配额分桶（免费总额 / 自定义日限额的输入）—— 与账本同源，重启从账本回填
         quotaGate?.record(agentId, (entry.promptTokens + entry.completionTokens).toLong())
-
-        // ② 明细账本（分账 / 分时的唯一事实来源）
-        //    落库失败不致命：计量是诊断能力，不得拖垮对话/电台
-        ledgerDao?.let { dao ->
-            runCatching { dao.insert(entry) }.onFailure { e ->
-                HmpLog.w(LogTag.AgentContext, e) { "📐 [TokenMeter] ledger insert failed (non-fatal)" }
-            }
+        if (!ledgerWritten) {
+            HmpLog.w(LogTag.AgentContext) { "📐 [TokenMeter] quota recorded in-memory only (ledger write failed)" }
         }
 
         HmpLog.d(LogTag.AgentContext) {
@@ -108,6 +126,26 @@ internal class TokenMeter(
                 "completion=${entry.completionTokens} model=${entry.model}"
         }
         return entry
+    }
+
+    /**
+     * 写一条账本；失败则入有界队列，下一次成功写入时按顺序补写。
+     * @return 本次 entry 是否已落库（入队但未落库仍返回 false）。
+     */
+    private suspend fun persistLedger(dao: TokenLedgerDao, entry: TokenLedgerEntry): Boolean = ledgerMutex.withLock {
+        val currentWritten = runCatching { dao.insert(entry) }.isSuccess
+        if (!currentWritten) {
+            if (pendingLedger.size >= MAX_PENDING_LEDGER) pendingLedger.removeFirst()
+            pendingLedger.addLast(entry)
+            return@withLock false
+        }
+        // 本次成功 → 尝试补写积压；遇到第一条失败就停，保持顺序且避免 DB 故障时反复打。
+        val iterator = pendingLedger.iterator()
+        while (iterator.hasNext()) {
+            val pending = iterator.next()
+            if (runCatching { dao.insert(pending) }.isSuccess) iterator.remove() else break
+        }
+        true
     }
 
     /**
@@ -151,6 +189,9 @@ internal class TokenMeter(
     companion object {
         /** 估算保底值（防止极端场景把一次调用记成 0） */
         const val MIN_ESTIMATE_TOKENS: Int = 200
+
+        /** 账本失败重试队列上限：只兜瞬时故障，不无限占内存。 */
+        private const val MAX_PENDING_LEDGER: Int = 50
 
         /** 拿不到端点时的主机名占位 */
         const val UNKNOWN_HOST: String = "unknown"

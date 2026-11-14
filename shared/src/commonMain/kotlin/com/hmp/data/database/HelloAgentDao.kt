@@ -178,4 +178,8 @@ interface HelloReportNarrativeDao {
 
     @Query("DELETE FROM hello_report_narrative")
     suspend fun deleteAll()
+
+    /** 保留窗口清理（2026-11-14）：只保留最近一年的叙事段。 */
+    @Query("DELETE FROM hello_report_narrative WHERE generatedAt < :cutoffMillis")
+    suspend fun deleteOlderThan(cutoffMillis: Long): Int
 }

@@ -40,6 +40,7 @@
 | **7.5 页面状态盘点** | [7_5/state-audit.md](7_5/state-audit.md) | 把「UDF 做到哪个限度」定量化：全 UI 层 174 处 `remember` 状态逐条分类为进 VM 45 / 留 UI 91 / 灰区 38，含白名单词条与隐式状态机清单 |
 | **7.5 期 UDF 正式规划（P1）** | [7_5/plan.md](7_5/plan.md) | **范围：应用所有页面**（用户 2026-11-05 决议；覆盖台账「agent 区 VM 化」的收窄口径）。**工作分两部分**：P1 页面体系 = **7.5.0**（完整 UDF，已收口）、P2 Agent 运行时状态所有权 = **7.6.0**（actor 形态，[独立规划](7_6/plan.md) 已收口 2026-11-13），先后推进；因体量由 7.4.1 升为独立 minor 期。含两部分边界、现状基线、UiState 共通模板、简化后的三步施工方式（模板 → 逐页改 → 最后收口）与验收缺口 |
 | **7.6 期施工台账（P2）** | [7_6/progress.md](7_6/progress.md) | 逐债判定与施工记录：R5 / R3 前半已落，三项对策调整（LLM-only / 健康门控 / Hello 卡片缓存回退）与剩余 R4 / R6 / D6-08 / `CapabilitySnapshot`；含验证状态与提交拆分建议 |
+| **7.6 期 Agent 复审合集** | [7_6/review-agent-2026-11-14.md](7_6/review-agent-2026-11-14.md) | 三轮复审（运行时并发 / 服务可用性 / 上下文-配额-配置-持久化）与 LLM 不可用决策表的合并版；24 条问题已全部修复，含验证记录、残留与未覆盖项 |
 | **ktlint 融入开发流程** | [ktlint-integration.md](ktlint-integration.md) | 代码风格门禁落地方案（**7.4 已落地**；7.4 范围内的改判以 plan.md 为准）：`.editorconfig` 成品、包装脚本、三道闸门、存量收敛顺序；含全仓实测数据 |
 | **spec/hmp-design** | [spec/hmp-design.md](spec/hmp-design.md) | 设计系统：色彩 / 字体 / 间距 / 组件规范（2026-09-28 已按统一格式重写并改正 8 处与代码不符的现状描述；token 强制与白名单仍按 TODO **R49** 做） |
 | **room-kmp-setup** | [room-kmp-setup.md](room-kmp-setup.md) | Room KMP 跨平台数据库配置经验总结 |
@@ -88,7 +89,8 @@ docs/
 │   └── state-audit.md             页面状态盘点（174 处 remember 逐条分类，定 UDF 限度）
 ├── 7_6/                           7.6 期活跃线（P2 Agent 运行时状态所有权）
 │   ├── plan.md                    7.6 期正式规划（actor 形态；已收口 2026-11-13）
-│   └── progress.md                施工台账（R5/R3 前半、三项对策调整、剩余债与验证状态）
+│   ├── progress.md                施工台账（R5/R3 前半、三项对策调整、剩余债与验证状态）
+│   └── review-agent-2026-11-14.md 三轮复审合集 + LLM 不可用决策表（24 条已修复）
 ├── room-kmp-setup.md / google-play-publish-guide.md / ideas.md
 ├── README.md                      本索引
 └── archive/                       已收口的版本线，两层：<家族>/<版本>

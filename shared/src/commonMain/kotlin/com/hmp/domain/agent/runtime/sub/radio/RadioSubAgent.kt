@@ -908,7 +908,11 @@ internal class RadioSubAgent(
         chatContext: String?,
         current: com.hmp.domain.agent.port.NowPlayingContext,
     ): List<RadioTrack> {
-        val currentId = current.currentMusicId!!
+        // 调用方 startRadio 已用 `current?.currentMusicId != null` 守卫；这里用 requireNotNull
+        // 而非 !!，破坏不变式时能直接看到是谁的锅。
+        val currentId = requireNotNull(current.currentMusicId) {
+            "startAfterCurrent 要求当前曲目非空（startRadio 的守卫被绕过？）"
+        }
         HmpLog.i(LogTag.AgentRadio) { "📻 startAfterCurrent(seed=$seed, current=$currentId)" }
         this.seed = seed
         this.lastTrigger = trigger
@@ -1148,8 +1152,12 @@ internal class RadioSubAgent(
         if (res.failed) {
             // 失败原因必须上 RadioTrace：此前 failedMessage 被吞掉，
             // 真机上"等了半天没反应"根本查不出是网络/HTTP/解析哪一层挂了
+            // R9：failedMessage 可能内联 API 返回体（含 prompt 回显），WARN 只记长度
             HmpLog.w(LogTag.AgentRadio) {
-                "📻 [裁决] 模型调用失败：${res.failedMessage?.take(200) ?: "未知原因"}"
+                "📻 [裁决] 模型调用失败：len=${res.failedMessage?.length ?: 0}"
+            }
+            HmpLog.d(LogTag.AgentRadio) {
+                "📻 [裁决] 模型调用失败原因：${res.failedMessage?.take(200) ?: "未知原因"}"
             }
             return null
         }
@@ -1412,7 +1420,9 @@ internal class RadioSubAgent(
         if (view.lines.isEmpty()) return ""
         return buildString {
             appendLine("## 曲库候选（musicIds 只能从这里挑）")
-            view.lines.forEach(::appendLine)
+            view.lines.takeIf { it.isNotEmpty() }?.let {
+                appendLine(com.hmp.domain.agent.port.PromptSafety.block(it.joinToString("\n"), label = "library"))
+            }
         }
     }
 
@@ -1524,8 +1534,9 @@ internal class RadioSubAgent(
             lastFailure = result.exceptionOrNull()?.message ?: "模型空回复（调用失败或无端点）"
             if (attempt < OPENING_ATTEMPTS - 1) {
                 HmpLog.w(LogTag.AgentRadio) {
-                    "📻 [开播] 第 ${attempt + 1} 次调用失败（${lastFailure?.take(120)}）→ ${OPENING_RETRY_DELAY_MS / 1000}s 后重试"
+                    "📻 [开播] 第 ${attempt + 1} 次调用失败 (len=${lastFailure?.length ?: 0}) → ${OPENING_RETRY_DELAY_MS / 1000}s 后重试"
                 }
+                HmpLog.d(LogTag.AgentRadio) { "📻 [开播] 失败原因：${lastFailure?.take(120)}" }
                 delay(OPENING_RETRY_DELAY_MS)
                 if (!isCurrent(g)) {
                     HmpLog.i(LogTag.AgentRadio) { "📻 [开播] 重试等待期间已过期（期间电台被关闭/暂停）→ 放弃" }
@@ -1533,7 +1544,7 @@ internal class RadioSubAgent(
                 }
             }
         }
-        HmpLog.w(LogTag.AgentRadio) { "📻 [开播] 模型 $OPENING_ATTEMPTS 连败（${lastFailure?.take(120)}）→ 保持本地队列" }
+        HmpLog.w(LogTag.AgentRadio) { "📻 [开播] 模型 $OPENING_ATTEMPTS 连败 (len=${lastFailure?.length ?: 0}) → 保持本地队列" }
         return null
     }
 
@@ -1547,7 +1558,7 @@ internal class RadioSubAgent(
         appendLine("## 开启情境（这是本档节目的第 1 轮）")
         appendLine("- 时刻：${currentLocalMoment().describe()}")
         appendLine("- 触发：$lastTrigger")
-        appendLine("- 用户说：${seedInput?.takeIf { it.isNotBlank() } ?: "（无，自动电台）"}")
+        appendLine("- 用户说：${seedInput?.takeIf { it.isNotBlank() }?.let { com.hmp.domain.agent.port.PromptSafety.inline(it) } ?: "（无，自动电台）"}")
         appendLine("- 本地提取的风格标签：${seedLabels.joinToString("、") { it.name }.ifBlank { "（无）" }}")
 
         appendLine()
@@ -1558,12 +1569,21 @@ internal class RadioSubAgent(
             // 编排锚点定在了一首根本不会响的歌上，reason 承接《喜欢你》，实际在播《唯一》）。
             val afterPlaying = if (local.firstOrNull()?.musicId == playing.musicId) local.drop(1) else local
             appendLine("## 正在播（电台起点，不可替换，你的编排要承接它）")
-            appendLine("- ${playing.musicId} | ${playing.title.ifBlank { "（未知）" }} | ${playing.artist.ifBlank { "（未知艺人）" }}")
+            appendLine(
+                com.hmp.domain.agent.port.PromptSafety.block(
+                    "${playing.musicId} | ${playing.title.ifBlank { "（未知）" }} | ${playing.artist.ifBlank { "（未知艺人）" }}",
+                    label = "playing",
+                ),
+            )
             appendLine()
             appendLine("## 本地保底队列（接在正在播曲目之后，可整体替换）")
-            afterPlaying.forEachIndexed { i, t ->
-                appendLine("${i + 1}. ${t.musicId} | ${t.title} | ${t.artist}")
-            }
+            appendLine(
+                com.hmp.domain.agent.port.PromptSafety.block(
+                    afterPlaying.mapIndexed { i, t -> "${i + 1}. ${t.musicId} | ${t.title} | ${t.artist}" }
+                        .joinToString("\n"),
+                    label = "local_queue",
+                ),
+            )
         } else {
             // 没有在播曲目且 local 为空等边缘情况：只给曲库视图
             appendLine("## 本地保底队列（空）")
@@ -1577,7 +1597,9 @@ internal class RadioSubAgent(
                 "## 曲库（共 ${view.totalCount} 首，全量）"
             },
         )
-        view.lines.forEach(::appendLine)
+        view.lines.takeIf { it.isNotEmpty() }?.let {
+            appendLine(com.hmp.domain.agent.port.PromptSafety.block(it.joinToString("\n"), label = "library"))
+        }
 
         appendLine()
         appendLine("请给出开场编排：最多 $targetCount 个 musicId（不含在播那首），并附一句 reason 说明编排思路。")

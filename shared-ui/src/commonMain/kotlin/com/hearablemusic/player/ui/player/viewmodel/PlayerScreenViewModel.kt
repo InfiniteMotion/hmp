@@ -18,9 +18,13 @@ import com.hmp.domain.lyrics.findCurrentLyricIndex
 import com.hmp.domain.music.MusicInfo
 import com.hmp.domain.setting.usecase.LyricsSettingsUseCase
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
@@ -58,6 +62,18 @@ class PlayerScreenViewModel(
     quotaGate: TokenQuotaGate,
     private val radioConsole: RadioConsoleController,
 ) : ViewModel() {
+
+    /** 一次性效果：目前只有电台启动失败需要提示，避免播放页入口继续静默。 */
+    sealed interface Effect {
+        data class RadioUnavailable(val reason: String) : Effect
+    }
+
+    private val _effect = MutableSharedFlow<Effect>(
+        replay = 0,
+        extraBufferCapacity = 1,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
+    val effect: SharedFlow<Effect> = _effect.asSharedFlow()
 
     /** `combine` 最多 5 路，拆成三段再合并。 */
     private data class PlaybackPart(
@@ -207,7 +223,12 @@ class PlayerScreenViewModel(
 
     // ── 电台入口卡（原 PlayerRadioViewModel）──
     fun onStartRadio() {
-        viewModelScope.launch { masterAgent.startRadio() }
+        viewModelScope.launch {
+            val tracks = masterAgent.startRadio()
+            if (tracks.isEmpty()) {
+                _effect.emit(Effect.RadioUnavailable(masterAgent.radioStartFailureMessage()))
+            }
+        }
     }
 
     fun onStopRadio() {

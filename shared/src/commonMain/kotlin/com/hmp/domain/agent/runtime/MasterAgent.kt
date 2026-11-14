@@ -50,7 +50,6 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -72,6 +71,22 @@ import kotlinx.coroutines.sync.withLock
  */
 private val EMPTY_TOKEN_USAGE = kotlinx.coroutines.flow.MutableStateFlow(TokenSnapshot(used = 0L, quota = 0L))
 
+/**
+ * Enrich 的出厂默认策略：静默 + 13 个只读/写标签工具的直接放行白名单。
+ *
+ * 只在「从未持久化过 enrich 配置」时生效（首次启动 / settingsRepo 为 null）。
+ * 2026-11-14 从 `init` 块里的 `?:` 分支搬出来 —— 那里原本夹在 `runBlocking` 中间。
+ */
+private val DEFAULT_ENRICH_POLICY: AgentPolicyConfig = AgentPolicyConfig(
+    trustLevel = com.hmp.domain.agent.policy.TrustLevel.SILENT,
+    alwaysAllow = mutableSetOf(
+        "library_search", "library_similar", "library_stats", "library_recent_history",
+        "library_tags", "library_songs_by_tag", "library_songs_by_artist", "library_songs_by_album",
+        "library_artists", "library_albums",
+        "song_tags_get", "song_tag_user_add", "song_tag_user_remove",
+    ),
+)
+
 class MasterAgent internal constructor(
     /** 时间来源（毫秒） */
     private val timeProvider: () -> Long,
@@ -83,8 +98,6 @@ class MasterAgent internal constructor(
      * null = 不记账（老装配 / 测试）。
      */
     private val tokenMeter: TokenMeter? = null,
-    /** 系统条件提供者（电量/网络） */
-    private val systemConditions: SystemConditions = DefaultSystemConditions(),
     /** 音乐库仓库（富化健康度查询 + enrich 批次派发） */
     private val musicRepository: MusicRepository? = null,
 
@@ -116,6 +129,8 @@ class MasterAgent internal constructor(
     // ── Per-Agent LLM Endpoint Config（独立端点：每 Agent 可不同 model/key） ──
     /** 全局默认 LLM 端点（向后兼容：不传 per-Agent config 时全部用它） */
     private val defaultLlmConfig: AiEndpointConfig? = null,
+    /** 主对话端点（2026-11-14：配置页允许为 master 单独配置，此前只保存不生效） */
+    private var masterConfig: AiEndpointConfig? = defaultLlmConfig,
     /** Enrich 端点 */
     private var enrichConfig: AiEndpointConfig? = defaultLlmConfig,
     /** Hello 端点 */
@@ -337,7 +352,7 @@ class MasterAgent internal constructor(
     private var radioStateForwarderJob: kotlinx.coroutines.Job? = null
 
     /** 全局唯一调度器（F3） */
-    internal val scheduler = AgentScheduler(timeProvider, systemConditions)
+    internal val scheduler = AgentScheduler()
 
     /**
      * 看板用：今日 Token 用量快照（门面）。
@@ -349,51 +364,33 @@ class MasterAgent internal constructor(
         get() = quotaGate?.usage ?: EMPTY_TOKEN_USAGE
 
     // ═══ per-Agent 持久化配置（AgentPolicyConfig v0→v1：从 2 字段扩展到 6 字段）═══
-    // init 块里从 DataStore 读（runBlocking，因为 init 块不是 suspend）；
-    // 没有 settingsRepo 就用默认值（首次启动）。
-    // v1 新增：globalAgentConfig（全局）+ radio/hello policy config（之前不存在 key）
+    // 2026-11-14：**构造期零 IO**。原先 init 块里用 5 个串行 runBlocking 读 DataStore，
+    // 而 MasterAgent 首次注入点是首页 HomeViewModel —— 等于冷启动进首页就阻塞主线程 5 次读盘。
+    // 现在字段直接给出厂默认值，真值由 initialize() 在 lifecycleScope 的后台协程里加载
+    // （见 loadPolicyConfigs）。initialize() 之前读到的就是下面这些默认值，
+    // UI 配置页远晚于此，不受影响。
+    //
+    // @Volatile：setter 由 UI 线程写、getAgentPolicyConfig 由引擎协程读，单例化后字段活到进程结束。
 
     /** Master 对话 Agent 的完整配置（trustLevel + alwaysAllow + temperature + runtimeParams + promptOverrides + preferredLang + enabled） */
-    private var masterPolicyConfig: AgentPolicyConfig
+    @Volatile
+    private var masterPolicyConfig: AgentPolicyConfig = AgentPolicyConfig()
 
     /** Enrich 后台 Agent 的完整配置 */
-    private var enrichPolicyConfig: AgentPolicyConfig
+    @Volatile
+    private var enrichPolicyConfig: AgentPolicyConfig = DEFAULT_ENRICH_POLICY
 
     /** Radio SubAgent 的完整配置（v1 新增） */
-    private var radioPolicyConfig: AgentPolicyConfig
+    @Volatile
+    private var radioPolicyConfig: AgentPolicyConfig = AgentPolicyConfig()
 
     /** Hello SubAgent 的完整配置（v1 新增） */
-    private var helloPolicyConfig: AgentPolicyConfig
+    @Volatile
+    private var helloPolicyConfig: AgentPolicyConfig = AgentPolicyConfig()
 
     /** 全局 Agent 配置（人格选择 / 配额 / 语言 / 语音开关） */
-    private var globalAgentConfig: GlobalAgentConfig
-
-    init {
-        masterPolicyConfig = runBlocking {
-            settingsRepo?.getAgentPolicyConfig("master") ?: AgentPolicyConfig()
-        }
-        enrichPolicyConfig = runBlocking {
-            settingsRepo?.getAgentPolicyConfig("enrich")
-                ?: AgentPolicyConfig(
-                    trustLevel = com.hmp.domain.agent.policy.TrustLevel.SILENT,
-                    alwaysAllow = mutableSetOf(
-                        "library_search", "library_similar", "library_stats", "library_recent_history",
-                        "library_tags", "library_songs_by_tag", "library_songs_by_artist", "library_songs_by_album",
-                        "library_artists", "library_albums",
-                        "song_tags_get", "song_tag_user_add", "song_tag_user_remove",
-                    ),
-                )
-        }
-        radioPolicyConfig = runBlocking {
-            settingsRepo?.getAgentPolicyConfig("radio") ?: AgentPolicyConfig()
-        }
-        helloPolicyConfig = runBlocking {
-            settingsRepo?.getAgentPolicyConfig("hello") ?: AgentPolicyConfig()
-        }
-        globalAgentConfig = runBlocking {
-            settingsRepo?.getGlobalAgentConfig() ?: GlobalAgentConfig()
-        }
-    }
+    @Volatile
+    private var globalAgentConfig: GlobalAgentConfig = GlobalAgentConfig()
 
     // ── 对话级后台副作用（单飞）──
     // 连发多条消息时，画像叙事重生成 / 偏好抽取不应并发抢配额；
@@ -615,6 +612,25 @@ class MasterAgent internal constructor(
     }
 
     /**
+     * 加载 5 份 per-Agent 策略配置与全局配置（2026-11-14 从 `init` 块的 5 个 `runBlocking` 搬来）。
+     *
+     * 全是 DataStore 读，**必须在后台协程执行** —— `initialize()` 由全局装配在
+     * `master.lifecycleScope.launch` 里调用，满足这个前提（见 `SharedModules`）。
+     * `settingsRepo` 为 null（测试装配）时保持出厂默认值不变。
+     */
+    private suspend fun loadPolicyConfigs() {
+        val repo = settingsRepo ?: run {
+            HmpLog.w(LogTag.AgentMaster) { "🤖 [Master] settingsRepo null → policy configs stay at factory defaults" }
+            return
+        }
+        masterPolicyConfig = repo.getAgentPolicyConfig("master")
+        enrichPolicyConfig = repo.getAgentPolicyConfig("enrich")
+        radioPolicyConfig = repo.getAgentPolicyConfig("radio")
+        helloPolicyConfig = repo.getAgentPolicyConfig("hello")
+        globalAgentConfig = repo.getGlobalAgentConfig()
+    }
+
+    /**
      * Master 初始化（应用启动时调用）：
      * ① 启动 Scheduler 仲裁循环
      * ② 注册自己（priority=1，永不暂停）
@@ -626,14 +642,34 @@ class MasterAgent internal constructor(
         // 配额先回填：UI 的置灰/余量依赖它，别等第一次 LLM 调用才发现用量是 0
         runCatching { quotaGate?.snapshot() }
 
+        // 2026-11-14：policy / global 配置在这里加载（原 init 块的 5 次 runBlocking）。
+        // 必须在下面的健康检查之前 —— 它要读 enrichEnabled / memoryEnabled 等字段。
+        loadPolicyConfigs()
+
+        // 保留窗口清理（2026-11-14）：聊天记录 / 审计 / 报告叙事三表原本只增不减。
+        // 放在启动后台协程里，失败不影响启动。
+        runCatching {
+            val now = timeProvider()
+            val messages = agentMessageStore?.pruneBefore(now - AGENT_MESSAGE_RETENTION_MS) ?: 0
+            val audits = chatAuditLog?.pruneBefore(now - AGENT_AUDIT_RETENTION_MS) ?: 0
+            val narratives = helloReportNarrativeDao?.deleteOlderThan(now - HELLO_NARRATIVE_RETENTION_MS) ?: 0
+            if (messages + audits + narratives > 0) {
+                HmpLog.i(LogTag.AgentMaster) {
+                    "🤖 [Master] retention pruned: messages=$messages audits=$audits narratives=$narratives"
+                }
+            }
+        }.onFailure { e -> HmpLog.w(LogTag.AgentMaster, e) { "🤖 [Master] retention prune failed (non-fatal)" } }
+
         // ── 加载 Per-Agent LLM Endpoint Config（null = 跟随全局） ──
         settingsRepo?.let { repo ->
             val globalConfig = repo.getActiveAiConfig()
+            masterConfig = repo.getAgentEndpointConfig("master")?.takeIf { it.isConfigured } ?: globalConfig
             enrichConfig = repo.getAgentEndpointConfig("enrich")?.takeIf { it.isConfigured } ?: globalConfig
             radioConfig = repo.getAgentEndpointConfig("radio")?.takeIf { it.isConfigured } ?: globalConfig
             helloConfig = repo.getAgentEndpointConfig("hello")?.takeIf { it.isConfigured } ?: globalConfig
             HmpLog.i(LogTag.AgentMaster) {
-                "🤖 [Master] per-Agent config loaded: enrich=${enrichConfig != null}, radio=${radioConfig != null}, hello=${helloConfig != null}"
+                "🤖 [Master] per-Agent config loaded: master=${masterConfig != null}, " +
+                    "enrich=${enrichConfig != null}, radio=${radioConfig != null}, hello=${helloConfig != null}"
             }
         } ?: run {
             HmpLog.w(LogTag.AgentMaster) { "🤖 [Master] settingsRepo null → all per-Agent configs stay null (defer to SubAgent defaults)" }
@@ -684,16 +720,11 @@ class MasterAgent internal constructor(
         )
         HmpLog.i(LogTag.AgentMaster) { "🤖 [Master] CapabilityControlTools bound (radio/enrich)" }
 
-        // ① 启动 Scheduler
-        scheduler.startArbitration()
-
-        // ② 注册自己（永不暂停）
+        // ① 注册自己（2026-11-14：Scheduler 已收窄为注册表，不再有仲裁循环）
         scheduler.registerAgent(
             AgentRegistration(
                 agentId = "master",
                 priority = AgentPriority.MASTER,
-                tokenUsagePerMin = 2_000L,
-                onPause = { /* Master 永不暂停 */ },
                 onResume = { /* Master 永不暂停 */ },
             ),
         )
@@ -740,8 +771,11 @@ class MasterAgent internal constructor(
             HmpLog.i(LogTag.AgentMaster) { "🤖 [Master] skip enrich (llm=${health.llm}, library=${health.library})" }
         }
 
-        // 画像：走 master 桶 + 记忆开关打开。
-        if (health.canChat && health.memoryEnabled) {
+        // 画像：只看记忆开关（2026-11-14 决策 B）。
+        // 本地侧写（曲库形态 / 行为）全是 LibraryModeler / BehaviorModeler 的计算，零 LLM；
+        // 只有叙事段需要模型，而 maybeRegenerateNarrativeSync 自己会检查 transport 与 isConfigured。
+        // 此前这里要求 canChat（= 必须有 LLM），导致不填 Key 的用户永远没有人格卡 —— 门槛装反了。
+        if (health.memoryEnabled) {
             scope.launch { ensureProfileReady(source = "health_gate") }
         }
     }
@@ -750,7 +784,6 @@ class MasterAgent internal constructor(
     internal suspend fun shutdown() {
         shuttingDown = true
         HmpLog.i(LogTag.AgentMaster) { "🤖 [Master] shutdown" }
-        scheduler.stopArbitration()
         _subAgents.values.forEach { it.shutdown() }
         cancelAllRunLoopJobs()
         clearSubAgents()
@@ -870,11 +903,6 @@ class MasterAgent internal constructor(
                 AgentRegistration(
                     agentId = "enrich",
                     priority = AgentPriority.ENRICH,
-                    tokenUsagePerMin = 1_000L,
-                    onPause = {
-                        enrichStopSignal?.onSchedulerPaused()
-                        enrichAgent.markSchedulerPaused()
-                    },
                     onResume = {
                         enrichStopSignal?.onSchedulerResumed()
                         enrichAgent.markSchedulerResumed()
@@ -1016,6 +1044,26 @@ class MasterAgent internal constructor(
     // ===== Radio 电台管理（M6-T1 · F1：Master 唯一决策） =====
 
     /**
+     * 上一次 [startRadio] 的失败原因（2026-11-14 决策 B：三态反馈）。
+     *
+     * 只在 `startRadio` 返回空列表时有意义；成功启动或尚未调用时为 null。
+     * 配额耗尽不在这里 —— 那条由 UI 从 `quotaGate.exhausted` 实时判定
+     * （见 `HomeViewModel.uiState.radioQuotaExhausted`），因为它是持续状态而非单次事件。
+     */
+    @Volatile
+    private var lastRadioStartFailure: String? = null
+
+    /**
+     * 电台启动失败原因，供 UI 在拿到空队列时展示。
+     *
+     * @return null 表示本次没有配置性失败（可能只是曲库为空，也可能是成功）
+     */
+    fun radioStartFailureReason(): String? = lastRadioStartFailure
+
+    /** UI 统一兜底文案：空队列但没记下具体原因时（通常是曲库为空）。 */
+    fun radioStartFailureMessage(): String = lastRadioStartFailure ?: "（电台暂时没有可播的歌）"
+
+    /**
      * 创建并启动 RadioSubAgent（F1：只有 Master 能调）。
      *
      * 链路（照着 startEnrich 模式）：
@@ -1033,10 +1081,17 @@ class MasterAgent internal constructor(
         trigger: RadioTrigger = RadioTrigger.HOME_CLICK,
         chatContext: String? = null,
     ): List<com.hmp.domain.agent.runtime.sub.shared.RadioTrack> {
+        lastRadioStartFailure = null
         val snapshot = health()
+        // 2026-11-14 决策 B：电台保留「无 AI 的纯本地档」。
+        // 入口只在「用户关闭电台」与「依赖缺失」时拦截（下面两处）；
+        // LLM 未配置 / radio 桶耗尽不再拦 —— RadioSubAgent 一进来就先跑本地保底
+        // （buildLocalFallback + pushLocalQueueForInstantPlay，零阻塞必返回），
+        // 只有 radioConfig != null 时才追加模型换队列（见其 :436 / :964 的守卫）。
         if (!snapshot.canRadio) {
-            HmpLog.w(LogTag.AgentMaster) { "🤖 [Master] skip startRadio: ${snapshot.summary()}" }
-            return emptyList()
+            HmpLog.i(LogTag.AgentMaster) {
+                "🤖 [Master] radio 无 AI 能力（${snapshot.summary()}）→ 本次只走本地队列"
+            }
         }
         return radioLifecycleMutex.withLock {
             // 单例（2026-11-13）：实例只创建一次；「开台」复用实例、只重置运行态。
@@ -1051,6 +1106,7 @@ class MasterAgent internal constructor(
 
             if (!radioPolicyConfig.enabled) {
                 HmpLog.i(LogTag.AgentMaster) { "🤖 [Master] Radio 已关闭，跳过启动" }
+                lastRadioStartFailure = "（电台已在设置里关闭）"
                 return emptyList()
             }
 
@@ -1060,6 +1116,7 @@ class MasterAgent internal constructor(
             val nowPlaying = nowPlayingProvider
             if (repo == null || registry == null || playback == null || nowPlaying == null) {
                 HmpLog.e(LogTag.AgentMaster) { "🤖 [Master] Cannot start Radio: deps missing repo=${repo != null} registry=${registry != null} playback=${playback != null} nowPlaying=${nowPlaying != null}" }
+                lastRadioStartFailure = "（电台暂时不可用：内部依赖缺失）"
                 return emptyList()
             }
 
@@ -1067,6 +1124,7 @@ class MasterAgent internal constructor(
             val effectiveRadioTransport = radioTransport
             if (effectiveRadioTransport == null) {
                 HmpLog.e(LogTag.AgentMaster) { "🤖 [Master] No LlmTransport for Radio — radioTransport not injected in MasterAgent ctor" }
+                lastRadioStartFailure = "（电台暂时不可用：模型通道未装配）"
                 return emptyList()
             }
             radioRunLoopJob = null
@@ -1089,8 +1147,6 @@ class MasterAgent internal constructor(
                 AgentRegistration(
                     agentId = "radio",
                     priority = AgentPriority.RADIO,
-                    tokenUsagePerMin = 1_500L,
-                    onPause = { radioStopSignal?.onSchedulerPaused() },
                     onResume = { radioStopSignal?.onSchedulerResumed() },
                 ),
             )
@@ -1359,8 +1415,6 @@ class MasterAgent internal constructor(
                 AgentRegistration(
                     agentId = "hello",
                     priority = AgentPriority.HELLO,
-                    tokenUsagePerMin = 500L, // Hello token 消耗极低（每分钟 tick 不调 LLM）
-                    onPause = { helloStopSignal?.onSchedulerPaused() },
                     onResume = { helloStopSignal?.onSchedulerResumed() },
                 ),
             )
@@ -1537,23 +1591,26 @@ class MasterAgent internal constructor(
      * 热更新 AI 配置——用户在设置页改完 API Key/端点后调此方法。
      * 从 SettingsRepository 读 per-Agent config（null = 跟随全局），推给各 SubAgent。
      *
-     * 注意：主对话（Master chat）的配置**不在这里** —— 由 ChatViewModel 每轮从设置现读、
-     * 经 MasterChatGateway 作为参数传入 handleUserMessage，故本类不再持有 chatConfig。
+     * 2026-11-14：主对话的 per-Agent 端点也在这里加载。此前注释称「由 ChatViewModel 每轮现读」，
+     * 但配置页允许为 master 单独保存端点，那个值从未被消费。
      */
     suspend fun updateAiConfig() {
         val globalConfig = settingsRepo?.getActiveAiConfig()
         // 读 per-Agent 覆盖（null = 跟随全局）
         val perAgent = mapOf(
+            "master" to settingsRepo?.getAgentEndpointConfig("master"),
             "enrich" to settingsRepo?.getAgentEndpointConfig("enrich"),
             "radio" to settingsRepo?.getAgentEndpointConfig("radio"),
             "hello" to settingsRepo?.getAgentEndpointConfig("hello"),
         )
+        masterConfig = perAgent["master"]?.takeIf { it.isConfigured } ?: globalConfig
         enrichConfig = perAgent["enrich"]?.takeIf { it.isConfigured } ?: globalConfig
         radioConfig = perAgent["radio"]?.takeIf { it.isConfigured } ?: globalConfig
         helloConfig = perAgent["hello"]?.takeIf { it.isConfigured } ?: globalConfig
 
         HmpLog.i(LogTag.AgentMaster) {
-            "🤖 [Master] updateAiConfig: enrich=${enrichConfig != null}, radio=${radioConfig != null}, hello=${helloConfig != null}"
+            "🤖 [Master] updateAiConfig: master=${masterConfig != null}, " +
+                "enrich=${enrichConfig != null}, radio=${radioConfig != null}, hello=${helloConfig != null}"
         }
 
         // 推给所有已启动的 SubAgent
@@ -1786,6 +1843,12 @@ class MasterAgent internal constructor(
             ?: return unavailable("（对话能力未启用：chatToolRegistry 未注入）")
         val policyGuard = chatPolicyGuard
             ?: return unavailable("（对话能力未启用：chatPolicyGuard 未注入）")
+        // per-Agent master 端点优先（2026-11-14）：配置页保存的端点/Key/模型此前从未被消费。
+        // masterConfig 由 initialize() / updateAiConfig() 维护；尚未加载时现读一次，
+        // 避免「冷启动第一句对话」撞上初始化窗口而误报未配置。
+        val effectiveConfig = masterConfig?.takeIf { it.isConfigured }
+            ?: runCatching { settingsRepo?.getAgentEndpointConfig("master") }.getOrNull()?.takeIf { it.isConfigured }
+            ?: config
         val taskId = chatSessionStore?.apply { startNewSession() }?.currentSessionId()
         val systemPrompt = buildChatSystemPrompt(ctx)
 
@@ -1794,7 +1857,8 @@ class MasterAgent internal constructor(
         // F9-T1: 无参版本，内部从 settingsRepo.getActiveAiConfig() 取 config。
         maybeRegenerateNarrative()
 
-        HmpLog.i(LogTag.AgentMaster) { "🤖 handleUserMessage start (task=$taskId): input=${userMessage.take(119)}… history=${ctx.history.size}" }
+        // R9：用户输入不进 INFO（release 可见），只记长度
+        HmpLog.i(LogTag.AgentMaster) { "🤖 handleUserMessage start (task=$taskId): inputLen=${userMessage.length} history=${ctx.history.size}" }
 
         // ═══ per-Agent AgentPolicy：复用 MasterAgent 实例字段 masterPolicyConfig ═══
         // TrustLedger 每次新建但持有同一个 config 引用 → 用户确认累积的信任跨对话保留
@@ -1808,6 +1872,8 @@ class MasterAgent internal constructor(
         // ReActLoop 组合了 LlmCallExecutor + ToolCallExecutor + 熔断——
         // 循环编排从 MasterAgent 剥离为可复用组件（未来 Radio 第 3 轮 diff 仲裁也用）
         val loop = ReActLoop(
+            // 主对话温度此前写死 0.7（ReActLoop 默认值），配置页保存的 master 温度无人消费。
+            temperature = masterPolicyConfig.resolvedFor("master").temperature,
             policyGuard = policyGuard,
             auditLog = chatAuditLog,
             presenceBus = chatPresenceBus,
@@ -1818,20 +1884,25 @@ class MasterAgent internal constructor(
         val result = loop.run(
             agentPolicy = agentPolicy,
             transport = transport,
-            config = config,
+            config = effectiveConfig,
             systemPrompt = systemPrompt,
             inputMessages = listOf(LlmMessage(role = "user", content = userMessage)),
             history = ctx.history,
             registry = registry,
             taskId = taskId,
             // 用户勾「总是允许」时立即落盘，不依赖循环正常结束（取消 / 异常也不丢）。
-            onAlwaysAllowChanged = { persistMasterPolicyAsync() },
+            // 2026-11-14：ReActLoop 改为整份替换 AgentPolicy.config，回调把新实例带出来 ——
+            // 必须同步回 masterPolicyConfig，否则落盘的还是旧白名单。
+            onAlwaysAllowChanged = { newConfig ->
+                masterPolicyConfig = newConfig
+                persistMasterPolicyAsync()
+            },
             onRunFinished = { tools -> persistToolRunSummary(tools) },
         )
         // 对话结束 → 抽取音乐偏好写 T2_DIALOGUE（契约 §10.1「会话事件」行）。
         // 异步、非致命：抽取失败不影响本次对话结果；线索闸门不过则零 LLM 成本。
         // 取消（用户放弃本轮）时不执行这一行 —— 有意省掉一次模型调用，不是漏写。
-        maybeExtractDialogue(userMessage, transport, config, taskId?.toString())
+        maybeExtractDialogue(userMessage, transport, effectiveConfig, taskId?.toString())
         return result
     }
 
@@ -1852,7 +1923,8 @@ class MasterAgent internal constructor(
         val transport = chatTransport ?: return
         runCatching {
             val settings = settingsRepo ?: return@runCatching
-            val config = settings.getActiveAiConfig()
+            // 与对话一致：master 有 per-Agent 端点时，画像叙事也用它（2026-11-14）。
+            val config = masterConfig?.takeIf { it.isConfigured } ?: settings.getActiveAiConfig()
             if (!config.isConfigured) return@runCatching
             val fingerprint = profile.factsFingerprint()
             val state = profile.narrativeState()
@@ -1991,14 +2063,30 @@ class MasterAgent internal constructor(
         // 2. 组装动态区块（独立字符串，用于占位符替换）
         val personaBlock = buildString {
             append(ctx.personaText ?: DefaultCompanionProfiles.DEFAULT.personaPrompt)
-            ctx.userTitle?.takeIf { it.isNotBlank() }?.let { append("\n称呼为「$it」。") }
-            ctx.userProfileText?.takeIf { it.isNotBlank() }?.let { append("\n\n").append(it.trim()) }
-            ctx.recognitionText?.takeIf { it.isNotBlank() }?.let { append("\n\n").append(it.trim()) }
+            ctx.userTitle?.takeIf { it.isNotBlank() }?.let {
+                append("\n称呼为「").append(com.hmp.domain.agent.port.PromptSafety.inline(it)).append("」。")
+            }
+            ctx.userProfileText?.takeIf { it.isNotBlank() }?.let {
+                append("\n\n").append(com.hmp.domain.agent.port.PromptSafety.block(it.trim(), "user_profile"))
+            }
+            ctx.recognitionText?.takeIf { it.isNotBlank() }?.let {
+                append("\n\n").append(com.hmp.domain.agent.port.PromptSafety.block(it.trim(), "recognition"))
+            }
             ctx.timeOfDayText?.takeIf { it.isNotBlank() }?.let { append("\n\n当前时段：$it") }
         }.trim()
+        // R7：曲库概况 / 当前曲目 / 任务状态都可能内联曲名（用户可控），统一加不可信定界。
         val libraryOverview = ctx.libraryOverviewText?.trim().orEmpty()
+            .takeIf { it.isNotBlank() }?.let {
+                com.hmp.domain.agent.port.PromptSafety.block(it, "library_overview")
+            }.orEmpty()
         val nowPlaying = ctx.nowPlayingText?.trim().orEmpty()
+            .takeIf { it.isNotBlank() }?.let {
+                com.hmp.domain.agent.port.PromptSafety.block(it, "now_playing")
+            }.orEmpty()
         val taskStatus = ctx.taskState?.trim().orEmpty()
+            .takeIf { it.isNotBlank() }?.let {
+                com.hmp.domain.agent.port.PromptSafety.block(it, "task_status")
+            }.orEmpty()
 
         // 3. 替换占位符
         return basePrompt
@@ -2010,11 +2098,11 @@ class MasterAgent internal constructor(
     }
 }
 
-/**
- * 默认系统条件（乐观假设：总是有 WiFi + 电量充足，Scheduler 不会 pause 任何 Agent）。
- * 实际平台层（Android/iOS/Desktop）会注入真实实现。
- */
-internal class DefaultSystemConditions : SystemConditions {
-    override fun batteryLevel(): Float = 1.0f
-    override fun isWifiConnected(): Boolean = true
-}
+/** 聊天记录保留窗口（2026-11-14）：90 天足够回看，也避免 agent_message 无限增长。 */
+private const val AGENT_MESSAGE_RETENTION_MS: Long = 90L * 24 * 60 * 60 * 1000
+
+/** 审计日志保留窗口：90 天。 */
+private const val AGENT_AUDIT_RETENTION_MS: Long = 90L * 24 * 60 * 60 * 1000
+
+/** Hello 报告叙事保留窗口：一年。 */
+private const val HELLO_NARRATIVE_RETENTION_MS: Long = 365L * 24 * 60 * 60 * 1000

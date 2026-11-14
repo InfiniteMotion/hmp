@@ -269,6 +269,16 @@ fun parseArgs(arguments: JsonObject, params: List<ToolParam>): ToolArgs {
                 }
             }
 
+            is StringListParam -> {
+                // 2026-11-14：与 LongListParam 对齐，maxItems 不能只存在于 schema。
+                val arr = raw as? JsonArray
+                    ?: throw ToolParamError("参数 '${p.name}' 应为字符串数组")
+                val max = p.maxItems
+                if (max != null && arr.size > max) {
+                    throw ToolParamError("参数 '${p.name}' 最多 $max 项，实际 ${arr.size} 项")
+                }
+            }
+
             else -> Unit // Bool 类型经访问器二次校验
         }
     }

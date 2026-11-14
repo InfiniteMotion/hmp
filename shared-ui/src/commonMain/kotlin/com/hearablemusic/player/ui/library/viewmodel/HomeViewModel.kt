@@ -46,6 +46,14 @@ sealed interface HomeEffect {
 
     /** 电台开启被额度拦截（判定在 VM，UI 只负责显示）。 */
     data object RadioQuotaExhausted : HomeEffect
+
+    /**
+     * 电台启动失败（2026-11-14 决策 B：三态反馈）。
+     *
+     * 与 [RadioQuotaExhausted] 分开是因为来源不同：那条是「额度持续耗尽」的实时状态，
+     * 这条是「这一次启动失败」的单次事件（设置里关了电台 / 内部依赖缺失 / 曲库为空）。
+     */
+    data class RadioUnavailable(val reason: String) : HomeEffect
 }
 
 class HomeViewModel(
@@ -82,11 +90,21 @@ class HomeViewModel(
     /** 电台开关：关闭永远允许；开启时额度判定在 VM，拦截结果走 Effect。 */
     fun onToggleRadio(shouldStop: Boolean) {
         viewModelScope.launch {
-            if (!shouldStop && uiState.value.radioQuotaExhausted) {
+            if (shouldStop) {
+                masterAgent.stopRadio()
+                return@launch
+            }
+            if (uiState.value.radioQuotaExhausted) {
                 _effect.emit(HomeEffect.RadioQuotaExhausted)
                 return@launch
             }
-            if (shouldStop) masterAgent.stopRadio() else masterAgent.startRadio()
+            // 2026-11-14 决策 B：启动失败不再是「点了没反应」。
+            // 空队列可能是配置性失败（已关闭 / 依赖缺失），也可能只是曲库为空 ——
+            // 前者由 MasterAgent 记了原因，后者给一句通用文案。
+            val tracks = masterAgent.startRadio()
+            if (tracks.isEmpty()) {
+                _effect.emit(HomeEffect.RadioUnavailable(masterAgent.radioStartFailureMessage()))
+            }
         }
     }
 

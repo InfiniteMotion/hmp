@@ -20,6 +20,12 @@ data class AuditEntry(
 interface AuditLogPort {
     suspend fun record(entry: AuditEntry)
 
+    /**
+     * 保留窗口清理（2026-11-14）：删除 `createdAt < cutoffMillis` 的审计行。
+     * 默认无操作，给内存 Fake / 未接线实现用。
+     */
+    suspend fun pruneBefore(cutoffMillis: Long): Int = 0
+
     // ── 便捷方法（有默认实现，调用 record）：给子 Agent 用，避免每次手写 AuditEntry ──
 
     /** M6-T1：电台启动审计。 */

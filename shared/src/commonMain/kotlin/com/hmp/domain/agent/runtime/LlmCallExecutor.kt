@@ -68,10 +68,21 @@ internal object LlmCallExecutor {
         var failed = false
         var failedMessage: String? = null
 
+        // R7：所有 LLM 路径的统一安全策略入口。AgentContextBudget 已加过时 ensurePolicy 不会重复追加。
+        val safeMessages = if (messages.firstOrNull()?.role == "system") {
+            listOf(
+                messages.first().copy(
+                    content = com.hmp.domain.agent.port.PromptSafety.ensurePolicy(messages.first().content.orEmpty()),
+                ),
+            ) + messages.drop(1)
+        } else {
+            messages
+        }
+
         try {
             transport.streamChat(
                 config = config,
-                messages = messages,
+                messages = safeMessages,
                 tools = tools,
                 temperature = temperature,
             ).toList().forEach { e ->
@@ -103,7 +114,7 @@ internal object LlmCallExecutor {
             agentId = agentId,
             config = config,
             usage = usage,
-            messages = messages,
+            messages = safeMessages,
             outputText = text.toString(),
             failed = failed,
             taskId = taskId,

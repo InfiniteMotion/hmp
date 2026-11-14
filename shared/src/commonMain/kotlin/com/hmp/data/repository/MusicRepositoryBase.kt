@@ -972,25 +972,32 @@ abstract class MusicRepositoryBase(
         val existingExtrasMap = musicExtraDao.getAllExtras().associateBy { it.id }
 
         val mergedExtras = snapshot.extras.map { snapshotExtra ->
+            // R7：备份是外部输入，AI 富化文本按与 EnrichResponseParser 相同的上限截断后再入库。
+            val safeRewards = com.hmp.domain.agent.port.PromptSafety.clampNullable(snapshotExtra.rewards, 2_000)
+            val safeLyric = com.hmp.domain.agent.port.PromptSafety.clampNullable(snapshotExtra.popLyric, 4_000)
+            val safeSinger = com.hmp.domain.agent.port.PromptSafety.clampNullable(snapshotExtra.singerIntroduce, 1_500)
+            val safeBackground = com.hmp.domain.agent.port.PromptSafety.clampNullable(snapshotExtra.backgroundIntroduce, 2_000)
+            val safeDescription = com.hmp.domain.agent.port.PromptSafety.clampNullable(snapshotExtra.description, 1_000)
+            val safeRelevant = com.hmp.domain.agent.port.PromptSafety.clampNullable(snapshotExtra.relevantMusic, 600)
             val existing = existingExtrasMap[snapshotExtra.id]
             existing?.copy(
                 isGetExtraInfo = snapshotExtra.isGetExtraInfo,
-                rewards = snapshotExtra.rewards,
-                popLyric = snapshotExtra.popLyric,
-                singerIntroduce = snapshotExtra.singerIntroduce,
-                backgroundIntroduce = snapshotExtra.backgroundIntroduce,
-                description = snapshotExtra.description,
-                relevantMusic = snapshotExtra.relevantMusic,
+                rewards = safeRewards,
+                popLyric = safeLyric,
+                singerIntroduce = safeSinger,
+                backgroundIntroduce = safeBackground,
+                description = safeDescription,
+                relevantMusic = safeRelevant,
             )
                 ?: MusicExtra(
                     id = snapshotExtra.id,
                     isGetExtraInfo = snapshotExtra.isGetExtraInfo,
-                    rewards = snapshotExtra.rewards,
-                    popLyric = snapshotExtra.popLyric,
-                    singerIntroduce = snapshotExtra.singerIntroduce,
-                    backgroundIntroduce = snapshotExtra.backgroundIntroduce,
-                    description = snapshotExtra.description,
-                    relevantMusic = snapshotExtra.relevantMusic,
+                    rewards = safeRewards,
+                    popLyric = safeLyric,
+                    singerIntroduce = safeSinger,
+                    backgroundIntroduce = safeBackground,
+                    description = safeDescription,
+                    relevantMusic = safeRelevant,
                     isDeleted = false,
                 )
         }

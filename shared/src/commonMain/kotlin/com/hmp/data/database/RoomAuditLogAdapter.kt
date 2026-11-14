@@ -22,4 +22,7 @@ class RoomAuditLogAdapter(
             ),
         )
     }
+
+    /** 保留窗口清理（2026-11-14）：由 MasterAgent.initialize() 在启动时调用。 */
+    override suspend fun pruneBefore(cutoffMillis: Long): Int = dao.deleteOlderThan(cutoffMillis)
 }
