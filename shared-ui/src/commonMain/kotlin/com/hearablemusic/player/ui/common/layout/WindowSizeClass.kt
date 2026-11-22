@@ -68,6 +68,17 @@ val LocalWindowSizeInfo = staticCompositionLocalOf<AppWindowSizeInfo> {
  */
 val LocalTitleBarInset = staticCompositionLocalOf { 0.dp }
 
+/**
+ * 系统状态栏顶部让位高度（7.7 Gallery 自定制顶栏引入）。
+ *
+ * AppRoot 不再对整页套 `statusBarsPadding()`（那会把玻璃顶栏挡在状态栏下方），
+ * 改为把状态栏高度 provide 出来，由需要延伸到状态栏的页面顶栏自己消费：
+ * - 自定制顶栏（Gallery）：用 [LocalTopInset] 让内容不被状态栏图标压住，同时玻璃画进状态栏区；
+ * - 页面自绘顶栏：由页面自己消费（内容铺满，需要顶栏让位）。
+ * Android 为状态栏实际高度；Desktop 无状态栏，默认 0（其悬浮标题栏走 [LocalTitleBarInset]）。
+ */
+val LocalTopInset = staticCompositionLocalOf { 0.dp }
+
 @Composable
 fun rememberAppWindowSizeInfo(): AppWindowSizeInfo {
     val windowInfo = LocalWindowInfo.current

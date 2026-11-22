@@ -12,9 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -44,7 +42,7 @@ import com.hearablemusic.player.ui.common.design.typography.medium
 import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
 import com.hearablemusic.player.ui.common.layout.LocalWindowSizeInfo
 import com.hearablemusic.player.ui.common.layout.ProportionalSteps
-import com.hearablemusic.player.ui.common.pages.base.SubScreen
+import com.hearablemusic.player.ui.common.pages.base.ScrollableSubScreen
 import com.hearablemusic.player.ui.common.util.DEFAULT_HAZE_BLUR_RADIUS
 import com.hearablemusic.player.ui.common.util.DEFAULT_HAZE_MATERIAL_PRESET
 import com.hearablemusic.player.ui.common.util.DEFAULT_HAZE_MODE
@@ -129,13 +127,13 @@ fun CustomScreen(
     val proportional = LocalProportionalScope.current
     val pRow = proportional?.em(ProportionalSteps.ROW) ?: metrics.row
     val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
-    SubScreen(
+    ScrollableSubScreen(
         onBackClick = onBackClick,
         title = stringResource(Res.string.theme_customization),
     ) {
         val isLandscape = LocalWindowSizeInfo.current.isLandscape
         Column(
-            modifier = Modifier.verticalScroll(rememberScrollState())
+            modifier = Modifier
                 .fillMaxWidth()
                 .padding(pSection),
             verticalArrangement = Arrangement.spacedBy(pSection),

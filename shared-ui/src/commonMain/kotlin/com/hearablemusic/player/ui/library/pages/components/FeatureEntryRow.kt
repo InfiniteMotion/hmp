@@ -34,6 +34,7 @@ import com.hearablemusic.player.ui.generated.resources.feature_chat
 import com.hearablemusic.player.ui.generated.resources.gearshape
 import com.hearablemusic.player.ui.generated.resources.list_bullet_circle
 import com.hearablemusic.player.ui.generated.resources.person_filled_viewfinder
+import dev.chrisbanes.haze.HazeState
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import com.hearablemusic.player.ui.common.navigation.Routes as NavRoutes
@@ -53,6 +54,8 @@ fun FeatureEntryRow(
     fillContainerHeight: Boolean = false,
     /** 卡间距；调用方传值以保证与同屏其它卡间距相等，`null` 时取 1em。 */
     cardGap: Dp? = null,
+    /** 毛玻璃采样源；传 `LocalAppHazeState.current` 开启，默认 null 保持原样。 */
+    hazeState: HazeState? = null,
     haptic: HapticFeedbackHelper = rememberHapticFeedback(),
 ) {
     val metrics = LocalHmpMetrics.current
@@ -68,6 +71,7 @@ fun FeatureEntryRow(
         FeatureEntryCard(
             modifier = Modifier.weight(1f),
             fillContainerHeight = fillContainerHeight,
+            hazeState = hazeState,
             iconResource = Res.drawable.person_filled_viewfinder,
             title = stringResource(Res.string.feature_chat),
             onClick = {
@@ -78,6 +82,7 @@ fun FeatureEntryRow(
         FeatureEntryCard(
             modifier = Modifier.weight(1f),
             fillContainerHeight = fillContainerHeight,
+            hazeState = hazeState,
             iconResource = Res.drawable.gearshape,
             title = stringResource(Res.string.feature_agent_config),
             onClick = {
@@ -88,6 +93,7 @@ fun FeatureEntryRow(
         FeatureEntryCard(
             modifier = Modifier.weight(1f),
             fillContainerHeight = fillContainerHeight,
+            hazeState = hazeState,
             iconResource = Res.drawable.list_bullet_circle,
             title = stringResource(Res.string.feature_agent_monitor),
             onClick = {
@@ -103,6 +109,7 @@ fun FeatureEntryRow(
 private fun FeatureEntryCard(
     modifier: Modifier = Modifier,
     fillContainerHeight: Boolean = false,
+    hazeState: HazeState? = null,
     iconResource: org.jetbrains.compose.resources.DrawableResource,
     title: String,
     onClick: () -> Unit,
@@ -126,6 +133,7 @@ private fun FeatureEntryCard(
             )
             .clickable(onClick = onClick),
         contentPadding = cardPadding,
+        hazeState = hazeState,
     ) {
         Column(
             modifier = Modifier.fillMaxSize(),

@@ -3,17 +3,27 @@ package com.hearablemusic.player.ui.common.design.colors
 import androidx.compose.ui.graphics.Color
 
 /**
- * 音乐伙伴页七类卡片的固定主题色。
+ * 音乐伙伴页各家族卡片的固定主题色。
  *
  * 这些颜色**不随亮/暗主题变化**，是卡片自身的"家族色"；渐变透明度由调用点决定。
  * 集中在这里是为了让卡片的视觉身份可被单点修改，而不是散在七张卡的实现里。
  */
 object HelloCardPalette {
 
-    /** ANCHOR 与 RADIO_STATUS：封面取色失败时的兜底渐变（两卡共用，保持一致）。 */
-    object CoverFallback {
-        val Primary = Color(0xFF3D5AFE)
-        val Background = Color(0xFF1A237E)
+    /**
+     * ANCHOR：正在播放快照。靛蓝色系（7.7 起改为固定家族色，不再随封面取色）。
+     */
+    object Anchor {
+        val Start = Color(0xFF3F51B5)
+        val End = Color(0xFF303F9F)
+    }
+
+    /**
+     * RADIO_STATUS：电台运行态。玫红色系（7.7 起改为固定家族色，不再随封面取色）。
+     */
+    object RadioStatus {
+        val Start = Color(0xFFD81B60)
+        val End = Color(0xFFAD1457)
     }
 
     /** ANNIVERSARY：按子类型取色。 */

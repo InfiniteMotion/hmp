@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkOut
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,6 +18,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.CircularProgressIndicator
@@ -50,7 +53,9 @@ import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
 import com.hearablemusic.player.ui.common.layout.LocalWindowSizeInfo
 import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.navigation.Routes
+import com.hearablemusic.player.ui.common.pages.base.LocalSubScreenHeaderHeight
 import com.hearablemusic.player.ui.common.pages.base.SubScreen
+import com.hearablemusic.player.ui.common.pages.base.SubScreenHeaderBlur
 import com.hearablemusic.player.ui.common.text.UiText
 import com.hearablemusic.player.ui.common.text.asString
 import com.hearablemusic.player.ui.common.util.activityViewModel
@@ -140,6 +145,7 @@ fun ChatScreen(
     val proportional = LocalProportionalScope.current
     val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
     val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
     val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
     val typo = LocalHmpTypo.current
     var inputFocused by remember { mutableStateOf(false) }
@@ -154,7 +160,29 @@ fun ChatScreen(
     )
 
     // 对话页：用 SubScreen 顶栏（返回 + 标题）；内容列 imePadding —— 键盘弹出时整块内容随之上移重排
-    SubScreen(onBackClick = onBackClick, title = stringResource(Res.string.agent_chat_title)) {
+    // 顶栏离焦：state 提到页面层，主列表与镜像共用（ChatMessageList 内部不再自建 state）。
+    val chatListState = rememberLazyListState()
+    val chatPadding: (Dp) -> PaddingValues = { h ->
+        PaddingValues(start = pBase, end = pBase, top = h + pBase, bottom = pBase)
+    }
+    SubScreen(
+        onBackClick = onBackClick,
+        title = stringResource(Res.string.agent_chat_title),
+        contentOverlapsHeader = true,
+        headerBlur = SubScreenHeaderBlur(
+            state = chatListState,
+            padding = chatPadding,
+            verticalArrangement = Arrangement.spacedBy(pCompact),
+            content = {
+                chatMessageItems(
+                    messages = uiState.messages,
+                    running = uiState.running,
+                    runningHint = uiState.runningHint,
+                    callbacks = callbacks,
+                )
+            },
+        ),
+    ) {
         // F14-T1 自适应：宽窗（Medium/Expanded）下对话内容限宽居中，避免行长过长伤可读性；
         // 横屏（手机横屏 / 平板、桌面宽窗）抬高限宽 —— 对话确需更宽才不显局促，但也不能无限拉长行长，
         // 故取 840dp 而非铺满。Compact（手机竖屏）maxWidth 为 Dp.Unspecified → 不加约束，行为与改造前逐像素一致。
@@ -184,6 +212,7 @@ fun ChatScreen(
                     callbacks = callbacks,
                     inputFocused = inputFocused,
                     modifier = Modifier.weight(1f),
+                    listState = chatListState,
                 )
 
                 AnimatedVisibility(
@@ -232,13 +261,15 @@ private fun ChatMessageList(
     callbacks: CompanionCallbacks,
     inputFocused: Boolean = false,
     modifier: Modifier = Modifier,
+    listState: LazyListState = rememberLazyListState(),
 ) {
     val metrics = LocalHmpMetrics.current
     // 7.7 比例布局：scope 为空时逐项回退旧 token
     val proportional = LocalProportionalScope.current
     val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
     val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
-    val listState = rememberLazyListState()
+    // 顶栏区让位：内容可从标题栏下方滚过，钻入栏下的部分由顶栏镜像做失焦。
+    val headerHeight = LocalSubScreenHeaderHeight.current
 
     // 新增任何消息（用户/伙伴）→ 自动滚到最底部显示最新一条
     LaunchedEffect(messages.size) {
@@ -269,16 +300,36 @@ private fun ChatMessageList(
                     scrollScope.launch { listState.scrollToItem(messages.lastIndex) }
                 }
             },
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = pBase, vertical = pBase),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(
+            start = pBase,
+            end = pBase,
+            top = headerHeight + pBase,
+            bottom = pBase,
+        ),
         verticalArrangement = Arrangement.spacedBy(pCompact),
     ) {
-        items(messages, key = { it.id }) { message ->
-            CompanionBubble(message = message, callbacks = callbacks)
-        }
-        if (running) {
-            item(key = "running-hint") {
-                runningHint?.let { RunningHint(it) }
-            }
+        chatMessageItems(
+            messages = messages,
+            running = running,
+            runningHint = runningHint,
+            callbacks = callbacks,
+        )
+    }
+}
+
+/** 对话列表项定义：主列表与顶栏模糊镜像共用同一份，保证行高与间距一致。 */
+private fun LazyListScope.chatMessageItems(
+    messages: List<CompanionMessage>,
+    running: Boolean,
+    runningHint: UiText?,
+    callbacks: CompanionCallbacks,
+) {
+    items(messages, key = { it.id }) { message ->
+        CompanionBubble(message = message, callbacks = callbacks)
+    }
+    if (running) {
+        item(key = "running-hint") {
+            runningHint?.let { RunningHint(it) }
         }
     }
 }

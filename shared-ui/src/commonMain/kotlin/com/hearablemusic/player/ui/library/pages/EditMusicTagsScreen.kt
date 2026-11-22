@@ -12,11 +12,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -49,7 +47,7 @@ import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
 import com.hearablemusic.player.ui.common.dialogs.controller.DialogManager
 import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
 import com.hearablemusic.player.ui.common.layout.ProportionalSteps
-import com.hearablemusic.player.ui.common.pages.base.SubScreen
+import com.hearablemusic.player.ui.common.pages.base.ScrollableSubScreen
 import com.hearablemusic.player.ui.common.util.decodeToImageBitmap
 import com.hearablemusic.player.ui.generated.resources.Res
 import com.hearablemusic.player.ui.generated.resources.chevron_down
@@ -139,7 +137,7 @@ fun EditMusicTagsScreen(
     // 用户动作直接上送 VM：写权限判定与平台回调都在 VM 内，UI 不接业务结果
     val onSaveClick = viewModel::onSaveClick
 
-    SubScreen(
+    ScrollableSubScreen(
         onBackClick = { navController.removeLastOrNull() },
         title = stringResource(Res.string.edit_music_tags),
         trailingContent = {
@@ -164,7 +162,6 @@ fun EditMusicTagsScreen(
     ) {
         Column(
             modifier = Modifier
-                .verticalScroll(rememberScrollState())
                 .fillMaxWidth()
                 .padding(horizontal = pSection, vertical = pCozy),
             verticalArrangement = Arrangement.spacedBy(pCozy),

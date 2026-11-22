@@ -18,10 +18,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -60,7 +58,7 @@ import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
 import com.hearablemusic.player.ui.common.layout.LocalWindowSizeInfo
 import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.navigation.Routes
-import com.hearablemusic.player.ui.common.pages.base.SubScreen
+import com.hearablemusic.player.ui.common.pages.base.ScrollableSubScreen
 import com.hearablemusic.player.ui.common.util.fmtTokens
 import com.hearablemusic.player.ui.common.util.hazeStyleForIntensity
 import com.hearablemusic.player.ui.common.util.hazeTintAlpha
@@ -125,9 +123,11 @@ fun AgentMonitorScreen(
         return stringResource(Res.string.agent_monitor_token_line, fmtTokens(row.totalTokens), row.calls)
     }
 
-    SubScreen(
+    ScrollableSubScreen(
         onBackClick = { navController.removeLastOrNull() },
         title = stringResource(Res.string.agent_monitor_title),
+        // hazeSource 只挂主列表容器：副本不参与采样，避免同一 state 被绑定两次。
+        contentContainerModifier = Modifier.hazeSource(state = hazeState),
     ) {
         // F14-T1 自适应：Expanded（桌面宽窗 / 平板横屏）下六卡改「三列两行」一次尽收，
         // 同时内容整体限宽居中，避免宽窗下拉满导致的超长行；Medium 与 Compact 保持两列。
@@ -143,8 +143,6 @@ fun AgentMonitorScreen(
                     .widthIn(max = maxBoardWidth)
                     .fillMaxWidth()
                     .fillMaxHeight()
-                    .hazeSource(state = hazeState)
-                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = pCozy, vertical = pCozy),
                 verticalArrangement = Arrangement.spacedBy(pBase),
             ) {

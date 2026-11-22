@@ -2,26 +2,39 @@ package com.hearablemusic.player.ui.library.pages
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
+import com.hearablemusic.player.ui.common.components.base.SearchButton
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
+import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
 import com.hearablemusic.player.ui.common.dialogs.PlaylistPickerDialog
 import com.hearablemusic.player.ui.common.dialogs.base.ConfirmDialog
 import com.hearablemusic.player.ui.common.dialogs.viewmodel.DialogManagerViewModel
 import com.hearablemusic.player.ui.common.dialogs.viewmodel.DialogViewModel
 import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.LocalTopInset
 import com.hearablemusic.player.ui.common.layout.LocalWindowSizeInfo
+import com.hearablemusic.player.ui.common.layout.ProportionalBox
 import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.navigation.Routes
-import com.hearablemusic.player.ui.common.pages.base.TabScreen
 import com.hearablemusic.player.ui.common.util.LoadState
 import com.hearablemusic.player.ui.common.util.LocalAppHazeState
 import com.hearablemusic.player.ui.common.util.LocalHazeRenderSettings
@@ -37,14 +50,18 @@ import com.hearablemusic.player.ui.generated.resources.title_gallery
 import com.hearablemusic.player.ui.library.pages.components.musiclist.CurrentPlayingConfig
 import com.hearablemusic.player.ui.library.pages.components.musiclist.EditConfig
 import com.hearablemusic.player.ui.library.pages.components.musiclist.GalleryItemOptions
+import com.hearablemusic.player.ui.library.pages.components.musiclist.HeaderBarTotalHeight
 import com.hearablemusic.player.ui.library.pages.components.musiclist.HeaderConfig
 import com.hearablemusic.player.ui.library.pages.components.musiclist.ItemConfig
 import com.hearablemusic.player.ui.library.pages.components.musiclist.ItemVariant
 import com.hearablemusic.player.ui.library.pages.components.musiclist.ListConfig
 import com.hearablemusic.player.ui.library.pages.components.musiclist.MusicList
 import com.hearablemusic.player.ui.library.pages.components.musiclist.MusicListCallbacksAdapter
+import com.hearablemusic.player.ui.library.pages.components.musiclist.MusicListEditToolbar
+import com.hearablemusic.player.ui.library.pages.components.musiclist.MusicListHeader
 import com.hearablemusic.player.ui.library.pages.components.musiclist.galleryPresetMusicListConfig
 import com.hearablemusic.player.ui.library.pages.components.musiclist.indexJumpConfigForOrderBy
+import com.hearablemusic.player.ui.library.pages.components.musiclist.rememberMusicListState
 import com.hearablemusic.player.ui.library.viewmodel.GalleryEffect
 import com.hearablemusic.player.ui.library.viewmodel.GalleryViewModel
 import com.hearablemusic.player.ui.platform.PlaybackController
@@ -159,7 +176,11 @@ fun GalleryScreen(
             bottomSpacerHeight = pRow,
             columns = if (isLandscape) 2 else 1,
         ),
-        edit = EditConfig(enabled = true),
+        edit = EditConfig(
+            enabled = true,
+            // 由本页顶栏渲染编辑入口与工具栏（标题/搜索在同一栏），MusicList 不再自渲染。
+            showToolbar = false,
+        ),
         indexJump = indexJumpConfigForOrderBy(selectedGenre, selectedOrder),
         currentPlaying = CurrentPlayingConfig(
             index = currentPlayingIndex,
@@ -167,22 +188,104 @@ fun GalleryScreen(
         ),
     )
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    // 7.7：Gallery 抛弃 TabScreen 模板，自定制顶部——状态栏 + 标题/搜索 + 排序筛选/播放
+    // 合成一整条栏。列表项上滑钻到栏下时「自身模糊」（歌词式离焦 Modifier.blur，背景保持清晰），
+    // 不再用 haze——haze 会连背景一起糊，与周边反差大，不是歌词那种内容离焦质感。
+    val typo = LocalHmpTypo.current
+    // 受控列表状态：本页顶栏要渲染编辑入口与工具栏，需要持有 isEditMode/selectedIds。
+    val musicListState = rememberMusicListState()
+    // 滚动状态提升到页面层：MusicList 的默认 listState 是建在 key/CompositionLocal 子树里的
+    // rememberLazyListState，弹窗或播放状态触发重组时会被重建、滚动位置回到顶部。
+    // 由本页持有并传入，位置跨重组稳定。
+    val scrollState = rememberLazyListState()
+    val topInset = LocalTopInset.current
+    ProportionalBox(modifier = Modifier.fillMaxSize()) { pageScope ->
+        val titleGap = pageScope.em(ProportionalSteps.COZY)
+        val hPadding = pageScope.w(0.04f)
+        // 标题↔控制栏、控制栏↔底部分割线 两段可见间距统一（用户微调：原 title 下方偏大）。
+        val barGap = pageScope.em(ProportionalSteps.COMPACT)
+        // 顶栏内容高度：状态栏 + 标题行（上 gap + 文字高） + barGap + 控制栏 + barGap
+        val titleRowHeight = titleGap + pageScope.em(ProportionalSteps.BLOCK)
+        val glassBarHeight = topInset + titleRowHeight + barGap + HeaderBarTotalHeight + barGap
+        val listConfig = config.copy(
+            header = HeaderConfig.None,
+            contentPadding = PaddingValues(
+                top = glassBarHeight + pageScope.em(ProportionalSteps.BASE),
+                bottom = config.contentPadding.calculateBottomPadding(),
+                start = config.contentPadding.calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr),
+                end = config.contentPadding.calculateRightPadding(androidx.compose.ui.unit.LayoutDirection.Ltr),
+            ),
+        )
+
         Box(modifier = Modifier.fillMaxSize()) {
-            TabScreen(
-                title = stringResource(Res.string.title_gallery),
-                onSearchClick = { navController.add(Routes.Library.Search) },
+            // ── 列表层（铺满，顶部让出整条栏）──
+            // 顶栏离焦：headerBlurHeight 内的清晰内容不绘制，由 MusicList 内部的只读镜像 + 模糊替代。
+            key(uiState.deleteToken) {
+                MusicList(
+                    musicInfoList = musicInfoList,
+                    config = listConfig,
+                    modifier = Modifier.fillMaxSize(),
+                    listState = scrollState,
+                    isPlaying = isPlaying,
+                    state = musicListState,
+                    headerBlurHeight = glassBarHeight,
+                )
+            }
+
+            // ── 整条玻璃顶栏（从状态栏到列表之上，overlay）──
+            // 全透明、无描边：顶栏下方的内容由列表的模糊镜像替代（离焦在 MusicList 内完成）。
+            Column(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth(),
             ) {
-                Column {
-                    key(uiState.deleteToken) {
-                        MusicList(
-                            musicInfoList = musicInfoList,
-                            config = config,
-                            modifier = Modifier.fillMaxSize(),
-                            isPlaying = isPlaying,
-                        )
-                    }
+                // 状态栏让位区（玻璃覆盖，内容不顶到状态栏图标）
+                Spacer(Modifier.height(topInset))
+                // 标题 + 搜索
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = hPadding)
+                        .padding(top = titleGap, bottom = barGap),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(Res.string.title_gallery),
+                        style = typo.display,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                    Spacer(Modifier.weight(1f))
+                    SearchButton(onClick = { navController.add(Routes.Library.Search) })
                 }
+                // 排序 / 筛选 / 播放（原 MusicList header 内容，上提到玻璃栏）。
+                // 编辑态：同一位置换成 MusicListEditToolbar（全选/退出/批量删除），
+                // 两者高度同为 48dp（Compact.bar），切换不跳。
+                if (musicListState.isEditMode) {
+                    MusicListEditToolbar(
+                        config = config.edit,
+                        state = musicListState,
+                        allIds = musicInfoList.map { it.music.id }.toSet(),
+                        callbacks = config.callbacks,
+                        onExitEditMode = {
+                            musicListState.exitEditMode()
+                            config.callbacks.onExitEditMode()
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else {
+                    MusicListHeader(
+                        config = config.header,
+                        modifier = Modifier.fillMaxWidth(),
+                        showEditButton = config.edit.enabled,
+                        onEditClick = {
+                            musicListState.enterEditMode()
+                            config.callbacks.onEnterEditMode()
+                        },
+                        listCount = musicInfoList.size,
+                    )
+                }
+                // 控制栏 ↔ 底部分割线：与标题↔控制栏用同一个 barGap，两段视觉等距。
+                Spacer(Modifier.height(barGap))
             }
         }
     }

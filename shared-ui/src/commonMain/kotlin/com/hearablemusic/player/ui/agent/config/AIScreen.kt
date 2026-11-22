@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -13,10 +12,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -72,7 +69,7 @@ import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
 import com.hearablemusic.player.ui.common.layout.LocalWindowSizeInfo
 import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.navigation.Routes
-import com.hearablemusic.player.ui.common.pages.base.SubScreen
+import com.hearablemusic.player.ui.common.pages.base.ScrollableSubScreen
 import com.hearablemusic.player.ui.common.text.resolveForEffect
 import com.hearablemusic.player.ui.common.util.activityViewModel
 import com.hearablemusic.player.ui.common.util.fmtTokens
@@ -217,7 +214,7 @@ fun AIScreen(
         }
     }
 
-    SubScreen(
+    ScrollableSubScreen(
         onBackClick = onBackClick,
         title = stringResource(Res.string.title_ai),
     ) {
@@ -226,155 +223,74 @@ fun AIScreen(
         // Compact maxWidth = Dp.Unspecified → 单栏不加约束，与改造前逐像素一致。
         val window = LocalWindowSizeInfo.current
         val isWide = window.isExpanded || window.isMedium
-        val isLandscape = window.isLandscape
         val formMaxWidth = if (isWide) LayoutConstraints.WidthBreakpointMedium else Dp.Unspecified
         Box(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.TopCenter,
         ) {
-            if (isLandscape) {
-                // ── 横屏双栏 ──
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = pBlock, vertical = pCozy),
-                    horizontalArrangement = Arrangement.spacedBy(pBlock),
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(pSection),
-                    ) {
-                        // 分区 1：AI 接入方式
-                        SectionHeader(stringResource(Res.string.agent_ai_access_header))
-                        AiAccessSection(
-                            aiAccessMode = aiAccessMode,
-                            freeQuota = freeQuota,
-                            freeAvailable = freeAvailable,
-                            customConfig = customConfig,
-                            availableModels = availableModels,
-                            isTestingApi = isTestingApi,
-                            form = form,
-                            onModeChange = onModeChange,
-                            onSaveCustomConfigClicked = onSaveCustomConfig,
-                            onFetchModelsClicked = onFetchModelsClicked,
-                            onTestConnectionClicked = onTestConnectionClicked,
-                            onEndpointChange = onEndpointChange,
-                            onApiKeyChange = onApiKeyChange,
-                            onModelChange = onModelChange,
-                            onPresetSelected = onPresetSelected,
-                        )
-                        if (aiAccessMode == AiAccessMode.CUSTOM) {
-                            TokenLimitsCard(
-                                form = form,
-                                onTokenLimitsEnabledChange = onTokenLimitsEnabledChange,
-                                onGlobalDailyLimitChange = onGlobalDailyLimitChange,
-                                onPerAgentLimitChange = onPerAgentLimitChange,
-                                onSaveTokenLimits = onSaveTokenLimits,
-                            )
-                        }
-                        // 分区 3：语言和语音
-                        SectionHeader(stringResource(Res.string.agent_ai_lang_voice_header))
-                        ReplyLanguageSection(
-                            replyLanguage = form.replyLanguage,
-                            onReplyLanguageChange = onReplyLanguageChange,
-                        )
-                        VoiceSection()
-                    }
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(pSection),
-                    ) {
-                        // 分区 2：Agent 管理
-                        SectionHeader(stringResource(Res.string.agent_ai_agent_mgmt_header))
-                        AgentQuickEntries(
-                            onAgentClick = { role -> navController.add(Routes.AI.AgentConfig(role)) },
-                        )
-                        // 分区 4：记忆管理
-                        SectionHeader(stringResource(Res.string.agent_ai_memory_header))
-                        MemoryManagementSection(
-                            form = form,
-                            navController = navController,
-                            onMemoryEnabledChange = onMemoryEnabledChange,
-                            onForgetPortrait = onForgetPortrait,
-                            onClearMemoryRequested = onClearMemoryRequested,
-                            onClearMemoryDismissed = onClearMemoryDismissed,
-                            onClearAllMemory = onClearAllMemory,
-                        )
-                    }
-                }
-            } else {
-                Column(
-                    modifier = Modifier
-                        .widthIn(max = formMaxWidth)
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(pSection),
-                    verticalArrangement = Arrangement.spacedBy(pSection),
-                ) {
-                    // ═══ 分区 1：AI 接入方式（折叠态只显示概要，展开才配细节）═══
-                    SectionHeader(stringResource(Res.string.agent_ai_access_header))
-                    AiAccessSection(
-                        aiAccessMode = aiAccessMode,
-                        freeQuota = freeQuota,
-                        freeAvailable = freeAvailable,
-                        customConfig = customConfig,
-                        availableModels = availableModels,
-                        isTestingApi = isTestingApi,
+            Column(
+                modifier = Modifier
+                    .widthIn(max = formMaxWidth)
+                    .fillMaxWidth()
+                    .padding(pSection),
+                verticalArrangement = Arrangement.spacedBy(pSection),
+            ) {
+                // ═══ 分区 1：AI 接入方式（折叠态只显示概要，展开才配细节）═══
+                SectionHeader(stringResource(Res.string.agent_ai_access_header))
+                AiAccessSection(
+                    aiAccessMode = aiAccessMode,
+                    freeQuota = freeQuota,
+                    freeAvailable = freeAvailable,
+                    customConfig = customConfig,
+                    availableModels = availableModels,
+                    isTestingApi = isTestingApi,
+                    form = form,
+                    onModeChange = onModeChange,
+                    onSaveCustomConfigClicked = onSaveCustomConfig,
+                    onFetchModelsClicked = onFetchModelsClicked,
+                    onTestConnectionClicked = onTestConnectionClicked,
+                    onEndpointChange = onEndpointChange,
+                    onApiKeyChange = onApiKeyChange,
+                    onModelChange = onModelChange,
+                    onPresetSelected = onPresetSelected,
+                )
+                if (aiAccessMode == AiAccessMode.CUSTOM) {
+                    TokenLimitsCard(
                         form = form,
-                        onModeChange = onModeChange,
-                        onSaveCustomConfigClicked = onSaveCustomConfig,
-                        onFetchModelsClicked = onFetchModelsClicked,
-                        onTestConnectionClicked = onTestConnectionClicked,
-                        onEndpointChange = onEndpointChange,
-                        onApiKeyChange = onApiKeyChange,
-                        onModelChange = onModelChange,
-                        onPresetSelected = onPresetSelected,
+                        onTokenLimitsEnabledChange = onTokenLimitsEnabledChange,
+                        onGlobalDailyLimitChange = onGlobalDailyLimitChange,
+                        onPerAgentLimitChange = onPerAgentLimitChange,
+                        onSaveTokenLimits = onSaveTokenLimits,
                     )
-                    if (aiAccessMode == AiAccessMode.CUSTOM) {
-                        TokenLimitsCard(
-                            form = form,
-                            onTokenLimitsEnabledChange = onTokenLimitsEnabledChange,
-                            onGlobalDailyLimitChange = onGlobalDailyLimitChange,
-                            onPerAgentLimitChange = onPerAgentLimitChange,
-                            onSaveTokenLimits = onSaveTokenLimits,
-                        )
-                    }
-
-                    // ═══ 分区 2：Agent 管理 —— 监控看板 + 配置入口 ═══
-                    SectionHeader(stringResource(Res.string.agent_ai_agent_mgmt_header))
-                    AgentQuickEntries(
-                        onAgentClick = { role -> navController.add(Routes.AI.AgentConfig(role)) },
-                    )
-
-                    // ═══ 分区 3：语言和语音 —— 回复语言（可配）+ 语音对话（M7 gate 占位）═══
-                    SectionHeader(stringResource(Res.string.agent_ai_lang_voice_header))
-                    ReplyLanguageSection(
-                        replyLanguage = form.replyLanguage,
-                        onReplyLanguageChange = onReplyLanguageChange,
-                    )
-                    VoiceSection()
-
-                    // ═══ 分区 4：记忆管理 —— 侧写展示 / 重置 / 操作日志 ═══
-                    SectionHeader(stringResource(Res.string.agent_ai_memory_header))
-                    MemoryManagementSection(
-                        form = form,
-                        navController = navController,
-                        onMemoryEnabledChange = onMemoryEnabledChange,
-                        onForgetPortrait = onForgetPortrait,
-                        onClearMemoryRequested = onClearMemoryRequested,
-                        onClearMemoryDismissed = onClearMemoryDismissed,
-                        onClearAllMemory = onClearAllMemory,
-                    )
-
-                    Spacer(modifier = Modifier.height(pRow))
                 }
+
+                // ═══ 分区 2：Agent 管理 —— 监控看板 + 配置入口 ═══
+                SectionHeader(stringResource(Res.string.agent_ai_agent_mgmt_header))
+                AgentQuickEntries(
+                    onAgentClick = { role -> navController.add(Routes.AI.AgentConfig(role)) },
+                )
+
+                // ═══ 分区 3：语言和语音 —— 回复语言（可配）+ 语音对话（M7 gate 占位）═══
+                SectionHeader(stringResource(Res.string.agent_ai_lang_voice_header))
+                ReplyLanguageSection(
+                    replyLanguage = form.replyLanguage,
+                    onReplyLanguageChange = onReplyLanguageChange,
+                )
+                VoiceSection()
+
+                // ═══ 分区 4：记忆管理 —— 侧写展示 / 重置 / 操作日志 ═══
+                SectionHeader(stringResource(Res.string.agent_ai_memory_header))
+                MemoryManagementSection(
+                    form = form,
+                    navController = navController,
+                    onMemoryEnabledChange = onMemoryEnabledChange,
+                    onForgetPortrait = onForgetPortrait,
+                    onClearMemoryRequested = onClearMemoryRequested,
+                    onClearMemoryDismissed = onClearMemoryDismissed,
+                    onClearAllMemory = onClearAllMemory,
+                )
+
+                Spacer(modifier = Modifier.height(pRow))
             }
         }
     }

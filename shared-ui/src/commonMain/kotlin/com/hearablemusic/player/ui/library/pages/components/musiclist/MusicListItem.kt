@@ -21,16 +21,21 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -41,6 +46,7 @@ import com.hearablemusic.player.ui.common.design.metrics.LayoutConstraints
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
 import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.LocalWindowSizeInfo
 import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.util.rememberPlatformHaptics
 import com.hearablemusic.player.ui.generated.resources.*
@@ -80,6 +86,7 @@ private fun RingCheckbox(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     size: Dp = RingCheckboxSize,
+    enabled: Boolean = true,
 ) {
     val density = LocalDensity.current
     val sizePx = with(density) { size.toPx() }
@@ -91,7 +98,7 @@ private fun RingCheckbox(
     Box(
         modifier = modifier
             .size(size)
-            .clickable {
+            .clickable(enabled = enabled) {
                 onCheckedChange(!checked)
             },
         contentAlignment = Alignment.Center,
@@ -129,6 +136,8 @@ internal fun MusicListItem(
     enableLongPressToEnterEdit: Boolean,
     editEnabled: Boolean,
     isEditMode: Boolean,
+    /** 长按进入编辑模式的状态切换：由持有 MusicListState 的一方提供（本组件只负责触发）。 */
+    onLongPressToEdit: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val metrics = LocalHmpMetrics.current
@@ -140,6 +149,16 @@ internal fun MusicListItem(
     val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     val typo = LocalHmpTypo.current
     val haptic = rememberPlatformHaptics()
+    // 7.7 歌词式离焦：顶栏提供的 TopBlurConfig 存在时，本项顶部越过顶栏底边即整项模糊
+    // （Modifier.blur 以组件为单位，类似歌词非聚焦行；背景不被模糊，保留清晰）。
+    val topBlur = LocalTopBlur.current
+    var itemTopY by remember { mutableFloatStateOf(Float.MAX_VALUE) }
+    // 钻入顶栏下方 = 离焦：整项模糊，且不再响应点击（那里已被顶栏覆盖/视觉上不可交互）。
+    val isBlurred = topBlur?.let { itemTopY < it.barBottomY - it.triggerOffsetPx } ?: false
+    val blurModifier = topBlur
+        ?.takeIf { isBlurred }
+        ?.let { Modifier.blur(it.blurRadius.dp) }
+        ?: Modifier
     val height = itemConfig.itemHeight ?: when (itemConfig.variant) {
         ItemVariant.Full -> DefaultFullHeight
         ItemVariant.Compact -> DefaultCompactHeight
@@ -151,17 +170,17 @@ internal fun MusicListItem(
         haptic.perform(HapticEffect.VIRTUAL_KEY)
         callbacks.onItemClick(musicInfo, index)
     }
-    val onLongClick = if (enableLongPressToEnterEdit && editEnabled) {
+    val onLongClick = if (!isBlurred && enableLongPressToEnterEdit && editEnabled) {
         {
             haptic.perform(HapticEffect.VIRTUAL_KEY)
-            callbacks.onEnterEditMode()
+            onLongPressToEdit()
         }
     } else {
         null
     }
 
     // 编辑模式下点击整行切换选中状态，否则播放
-    val onRowClick = if (isEditMode && itemConfig.showCheckbox) {
+    val onRowClick: () -> Unit = if (isEditMode && itemConfig.showCheckbox) {
         {
             haptic.perform(HapticEffect.VIRTUAL_KEY)
             onSelectedChange(!selected)
@@ -170,19 +189,25 @@ internal fun MusicListItem(
         onItemClick
     }
 
-    val rowClickModifier = if (onLongClick != null) {
-        Modifier.combinedClickable(
+    // 离焦项：完全不挂 clickable —— 既无按压 ripple，也不消费点击（点击透传到下方）。
+    val rowClickModifier = when {
+        isBlurred -> Modifier
+
+        onLongClick != null -> Modifier.combinedClickable(
             onClick = onRowClick,
             onLongClick = onLongClick,
         )
-    } else {
-        Modifier.clickable(onClick = onRowClick)
+
+        else -> Modifier.clickable(onClick = onRowClick)
     }
+    // 注意：垂直 padding 刻意不放在这里 —— 它必须落在 blur 图层「内部」（见下方 Row 链）。
+    // Modifier.blur 的图形层只覆盖它右侧（内层）的绘制内容：若 padding 在 blur 外侧，
+    // blur 图层只包住内容区，item 之间的空白带不参与模糊，就会出现「糊—清晰—糊」的断续。
+    // 模糊态用直角，避免圆角在 item 交界处裁出透明缺口；普通态保留原圆角。
     val rowVisualModifier = Modifier
         .fillMaxWidth()
         .height(height)
-        .clip(RoundedCornerShape(pBase))
-        .padding(vertical = pMicro)
+        .clip(RoundedCornerShape(if (isBlurred) 0.dp else pBase))
     val rowModifier = rowVisualModifier.then(rowClickModifier)
 
     // 编辑模式且启用复选框时，复选框取代序号位；否则有序号则显示序号
@@ -190,10 +215,17 @@ internal fun MusicListItem(
     val showIndexAsCheckbox = itemConfig.showCheckbox && isEditMode
 
     Row(
-        modifier = modifier.then(rowModifier).padding(
-            start = if (showIndexSlot) RowStartPaddingWithSlot else RowStartPaddingDefault,
-            end = pMicro,
-        ),
+        modifier = modifier
+            .then(rowModifier)
+            .onGloballyPositioned { itemTopY = it.positionInWindow().y }
+            // blur 在前、padding 在后：模糊图层覆盖整行（含内容区 + 上下留白），
+            // 内容颜色会向空白带扩散，相邻 item 糊块自然接续。
+            .then(blurModifier)
+            .padding(vertical = pMicro)
+            .padding(
+                start = if (showIndexSlot) RowStartPaddingWithSlot else RowStartPaddingDefault,
+                end = pMicro,
+            ),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(pCompact),
     ) {
@@ -206,6 +238,7 @@ internal fun MusicListItem(
                     RingCheckbox(
                         checked = selected,
                         onCheckedChange = { onSelectedChange(it) },
+                        enabled = !isBlurred,
                     )
                 } else {
                     Text(
@@ -227,6 +260,7 @@ internal fun MusicListItem(
                 options = itemConfig.fullOptions,
                 isCurrentPlaying = isCurrentPlaying,
                 callbacks = callbacks,
+                interactionEnabled = !isBlurred,
                 modifier = Modifier.weight(1f),
             )
 
@@ -235,6 +269,7 @@ internal fun MusicListItem(
                 options = itemConfig.compactOptions,
                 isCurrentPlaying = isCurrentPlaying,
                 callbacks = callbacks,
+                interactionEnabled = !isBlurred,
                 modifier = Modifier.weight(1f),
             )
 
@@ -243,6 +278,7 @@ internal fun MusicListItem(
                 options = itemConfig.galleryOptions,
                 isCurrentPlaying = isCurrentPlaying,
                 callbacks = callbacks,
+                interactionEnabled = !isBlurred,
                 modifier = Modifier.weight(1f),
             )
 
@@ -260,6 +296,8 @@ private fun FullRow(
     options: FullItemOptions?,
     isCurrentPlaying: Boolean,
     callbacks: MusicListCallbacks,
+    /** 离焦项禁用内部按钮（无点击、无按压反馈）。 */
+    interactionEnabled: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val metrics = LocalHmpMetrics.current
@@ -318,6 +356,7 @@ private fun FullRow(
         Row(horizontalArrangement = Arrangement.spacedBy(0.dp)) {
             if (opts.showPinButton) {
                 IconButton(
+                    enabled = interactionEnabled,
                     onClick = {
                         haptic.perform(HapticEffect.CONFIRM)
                         callbacks.onPinToTop(musicInfo)
@@ -332,6 +371,7 @@ private fun FullRow(
             }
             if (opts.showRemoveButton) {
                 IconButton(
+                    enabled = interactionEnabled,
                     onClick = {
                         haptic.perform(HapticEffect.TICK)
                         callbacks.onRemove(musicInfo)
@@ -347,6 +387,7 @@ private fun FullRow(
             if (opts.showMenuButton) {
                 if (opts.extraMenuItems.isEmpty() && !opts.showAddToPlaylistInMenu) {
                     IconButton(
+                        enabled = interactionEnabled,
                         onClick = {
                             haptic.perform(HapticEffect.TICK)
                             callbacks.onMenuClick(musicInfo)
@@ -362,6 +403,7 @@ private fun FullRow(
                 } else {
                     Box {
                         IconButton(
+                            enabled = interactionEnabled,
                             onClick = {
                                 haptic.perform(HapticEffect.TICK)
                                 menuExpanded = true
@@ -417,6 +459,8 @@ private fun CompactRow(
     options: CompactItemOptions?,
     isCurrentPlaying: Boolean,
     callbacks: MusicListCallbacks,
+    /** 离焦项禁用内部按钮（无点击、无按压反馈）。 */
+    interactionEnabled: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val metrics = LocalHmpMetrics.current
@@ -472,6 +516,7 @@ private fun CompactRow(
         Row {
             if (opts.showPinButton) {
                 IconButton(
+                    enabled = interactionEnabled,
                     onClick = {
                         haptic.perform(HapticEffect.CONFIRM)
                         callbacks.onPinToTop(musicInfo)
@@ -488,6 +533,7 @@ private fun CompactRow(
             }
             if (opts.showRemoveButton) {
                 IconButton(
+                    enabled = interactionEnabled,
                     onClick = {
                         haptic.perform(HapticEffect.TICK)
                         callbacks.onRemove(musicInfo)
@@ -505,6 +551,7 @@ private fun CompactRow(
             if (opts.showMenuButton) {
                 if (opts.extraMenuItems.isEmpty() && !opts.showAddToPlaylistInMenu) {
                     IconButton(
+                        enabled = interactionEnabled,
                         onClick = {
                             haptic.perform(HapticEffect.TICK)
                             callbacks.onMenuClick(musicInfo)
@@ -522,6 +569,7 @@ private fun CompactRow(
                     var menuExpanded by remember { mutableStateOf(false) }
                     Box {
                         IconButton(
+                            enabled = interactionEnabled,
                             onClick = {
                                 haptic.perform(HapticEffect.TICK)
                                 menuExpanded = true
@@ -578,6 +626,8 @@ private fun GalleryRow(
     options: GalleryItemOptions?,
     isCurrentPlaying: Boolean,
     callbacks: MusicListCallbacks,
+    /** 离焦项禁用内部按钮（无点击、无按压反馈）。 */
+    interactionEnabled: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val metrics = LocalHmpMetrics.current
@@ -592,6 +642,11 @@ private fun GalleryRow(
     val typo = LocalHmpTypo.current
     val opts = options ?: GalleryItemOptions()
     val haptic = rememberPlatformHaptics()
+    // 横屏宽窗：字阶更大，垂直 padding 收紧以把三行文字压进固定 80dp 行高。
+    val isLandscape = LocalWindowSizeInfo.current.isLandscape
+    // 横屏字号收紧系数：字阶随档位放大后，三行（subtitle + caption ×2）会超出固定 80dp 行高，
+    // 末行底部被裁。按系数同比缩字号/行高即可，不降字阶、不动布局。竖屏为 1f。
+    val itemTextScale = if (isLandscape) 0.85f else 1f
     val actionTint = if (isCurrentPlaying) {
         MaterialTheme.colorScheme.primary
     } else {
@@ -619,21 +674,23 @@ private fun GalleryRow(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = musicInfo.music.title,
-                    style = typo.subtitle,
+                    // 横屏宽窗：字阶随档位放大，固定 80dp 行高塞不下三行 → 整体按系数收紧
+                    // （字号与行高同比缩，字阶层级不变），竖屏不缩。
+                    style = typo.subtitle.tightened(itemTextScale),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     color = MaterialTheme.colorScheme.onBackground,
                 )
                 Text(
                     text = musicInfo.music.artist,
-                    style = typo.caption,
+                    style = typo.caption.tightened(itemTextScale),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     color = MaterialTheme.colorScheme.onBackground,
                 )
                 Text(
                     text = musicInfo.music.album,
-                    style = typo.caption,
+                    style = typo.caption.tightened(itemTextScale),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     color = MaterialTheme.colorScheme.onBackground,
@@ -643,6 +700,7 @@ private fun GalleryRow(
         Row(modifier = Modifier.zIndex(1f)) {
             if (opts.showPinButton) {
                 IconButton(
+                    enabled = interactionEnabled,
                     onClick = {
                         haptic.perform(HapticEffect.CONFIRM)
                         callbacks.onPinToTop(musicInfo)
@@ -659,6 +717,7 @@ private fun GalleryRow(
             }
             if (opts.showRemoveButton) {
                 IconButton(
+                    enabled = interactionEnabled,
                     onClick = {
                         haptic.perform(HapticEffect.TICK)
                         callbacks.onRemove(musicInfo)
@@ -676,6 +735,7 @@ private fun GalleryRow(
             if (opts.showMenuButton) {
                 if (opts.extraMenuItems.isEmpty() && !opts.showAddToPlaylistInMenu) {
                     IconButton(
+                        enabled = interactionEnabled,
                         onClick = {
                             haptic.perform(HapticEffect.TICK)
                             callbacks.onMenuClick(musicInfo)
@@ -693,6 +753,7 @@ private fun GalleryRow(
                     var menuExpanded by remember { mutableStateOf(false) }
                     Box {
                         IconButton(
+                            enabled = interactionEnabled,
                             onClick = {
                                 haptic.perform(HapticEffect.TICK)
                                 menuExpanded = true
@@ -741,4 +802,14 @@ private fun GalleryRow(
             }
         }
     }
+}
+
+/**
+ * 字号/行高同比收紧（字阶层级不变）。用于横屏宽窗下把多行文字压进固定行高，
+ * 避免改字阶导致层级丢失、或改布局导致行高跳动。factor=1f 时原样返回。
+ */
+private fun TextStyle.tightened(factor: Float): TextStyle = if (factor == 1f) {
+    this
+} else {
+    copy(fontSize = fontSize * factor, lineHeight = lineHeight * factor)
 }

@@ -48,6 +48,7 @@ import com.hearablemusic.player.ui.generated.resources.radio_card_upcoming
 import com.hearablemusic.player.ui.generated.resources.stop
 import com.hmp.domain.agent.runtime.sub.radio.RadioCardState
 import com.hmp.domain.agent.runtime.sub.radio.RadioState
+import dev.chrisbanes.haze.HazeState
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -75,6 +76,8 @@ fun RadioCard(
     modifier: Modifier = Modifier,
     /** 7.7 比例布局：为 `true` 时卡片填满分到的区块，不再用 `aspectRatio` 由宽度反推高度。 */
     fillContainerHeight: Boolean = false,
+    /** 毛玻璃采样源；传 `LocalAppHazeState.current` 开启，默认 null 保持原样。 */
+    hazeState: HazeState? = null,
     haptic: HapticFeedbackHelper = rememberHapticFeedback(),
 ) {
     val metrics = LocalHmpMetrics.current
@@ -149,6 +152,7 @@ fun RadioCard(
             .clickable { toggle() },
         borderColor = borderColor,
         contentPadding = Modifier.padding(pBase),
+        hazeState = hazeState,
     ) {
         Column(
             modifier = Modifier.fillMaxSize(),

@@ -1,6 +1,7 @@
 package com.hearablemusic.player.ui.agent.cards
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
@@ -28,7 +30,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -43,7 +44,10 @@ import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
 import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
 import com.hearablemusic.player.ui.common.layout.ProportionalSteps
+import com.hearablemusic.player.ui.common.util.LocalAppHazeState
 import com.hearablemusic.player.ui.common.util.activityViewModel
+import com.hearablemusic.player.ui.common.util.hazeStyleForIntensity
+import com.hearablemusic.player.ui.common.util.hazeTintAlpha
 import com.hearablemusic.player.ui.generated.resources.Res
 import com.hearablemusic.player.ui.generated.resources.card_anchor_not_playing
 import com.hearablemusic.player.ui.generated.resources.card_unknown
@@ -58,6 +62,7 @@ import com.hmp.domain.agent.card.SlideType
 import com.hmp.domain.agent.card.TimePhase
 import com.hmp.domain.config.LyricsAlignment
 import com.hmp.domain.music.MusicInfo
+import dev.chrisbanes.haze.hazeEffect
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
@@ -123,24 +128,27 @@ internal fun FamilyAnchorCard(
     val c = card.content as AnchorContent
     val typo = LocalHmpTypo.current
 
-    // 取封面主色做背景渐变（切歌时平滑过渡）
-    val themeVM: com.hearablemusic.player.ui.common.viewmodel.ThemeViewModel =
-        activityViewModel()
-    val palette by themeVM.paletteColors.collectAsState()
-    val defaultPrimary = HelloCardPalette.CoverFallback.Primary
-    val defaultBg = HelloCardPalette.CoverFallback.Background
-    val primaryAnimated by androidx.compose.animation.animateColorAsState(
-        targetValue = if (palette.background != defaultBg) palette.primary else defaultPrimary,
-        label = "anchor-primary",
-    )
-    val bgAnimated by androidx.compose.animation.animateColorAsState(
-        targetValue = if (palette.background != defaultBg) palette.background else defaultBg,
-        label = "anchor-bg",
-    )
+    // 7.7 视觉统一：播放态=纯玻璃（底色全透明，只剩 haze 透出全局动态背景），
+    // 非播放态=固定家族色靛蓝实底（与其它 Hello 卡一致）。判据与 DynamicBackground 相同：
+    // isPlaying && currentMusic != null —— 玻璃底下必须有动态背景才有意义。
+    val pbController = koinInject<PlaybackController>()
+    val isPlaying by pbController.isPlaying.collectAsState()
+    val currentPlayingMusic by pbController.currentPlayingMusic.collectAsState()
+    val glassHaze = LocalAppHazeState.current?.takeIf { isPlaying && currentPlayingMusic != null }
+    // 玻璃态用淡 surface tint + 细描边勾出卡片轮廓（全透明会让卡片融进动态背景、看不出形）。
+    val cardContainerColor = if (glassHaze != null) {
+        MaterialTheme.colorScheme.surface.copy(alpha = hazeTintAlpha())
+    } else {
+        HelloCardPalette.Anchor.Start
+    }
+    val cardBorder = if (glassHaze != null) {
+        Modifier.border(metrics.stroke.hairline, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f), RoundedCornerShape(pSection))
+    } else {
+        Modifier
+    }
 
     // 高频播放进度只把 State 往下传，不在本函数体里读 value：
     // 谁读谁重组。进度条下沉到叶子组件，卡片主体不再以 10Hz 重组。
-    val pbController = koinInject<PlaybackController>()
     val positionState = pbController.currentPosition.collectAsState()
     // 歌词取自应用级 PlayerScreenViewModel：它已用 LyricsTimingGenerator 补全时间轴
     // （lineEnds / 逐字 / 双语都依赖这份数据），卡片不再自己 parse。
@@ -173,14 +181,18 @@ internal fun FamilyAnchorCard(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(
-                    brush = Brush.linearGradient(
-                        colors = listOf(
-                            primaryAnimated.copy(alpha = 0.95f),
-                            bgAnimated.copy(alpha = 0.90f),
-                        ),
-                    ),
+                .then(
+                    if (glassHaze != null) {
+                        Modifier.hazeEffect(
+                            state = glassHaze,
+                            style = hazeStyleForIntensity(),
+                        )
+                    } else {
+                        Modifier
+                    },
                 )
+                .background(cardContainerColor, RoundedCornerShape(pSection))
+                .then(cardBorder)
                 .padding(pCozy),
         ) {
             // 封面边长 = min(卡片高 × 0.78, 可用宽 − 文字保底)；文字列用 weight 吃掉剩余。

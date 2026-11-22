@@ -1,6 +1,7 @@
 package com.hearablemusic.player.ui.agent.cards
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -18,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -25,7 +27,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -38,7 +39,9 @@ import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
 import com.hearablemusic.player.ui.common.design.typography.medium
 import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
 import com.hearablemusic.player.ui.common.layout.ProportionalSteps
-import com.hearablemusic.player.ui.common.util.activityViewModel
+import com.hearablemusic.player.ui.common.util.LocalAppHazeState
+import com.hearablemusic.player.ui.common.util.hazeStyleForIntensity
+import com.hearablemusic.player.ui.common.util.hazeTintAlpha
 import com.hearablemusic.player.ui.generated.resources.Res
 import com.hearablemusic.player.ui.generated.resources.card_radio_candidate
 import com.hearablemusic.player.ui.generated.resources.card_radio_continuing
@@ -51,12 +54,15 @@ import com.hearablemusic.player.ui.generated.resources.card_radio_title_theme
 import com.hearablemusic.player.ui.generated.resources.card_radio_upcoming
 import com.hearablemusic.player.ui.generated.resources.card_radio_why
 import com.hearablemusic.player.ui.generated.resources.unknown
+import com.hearablemusic.player.ui.platform.PlaybackController
 import com.hmp.domain.agent.card.RadioStatusContent
 import com.hmp.domain.agent.card.SlideCard
 import com.hmp.domain.agent.runtime.sub.radio.RadioCardState
 import com.hmp.domain.agent.runtime.sub.radio.RadioMessage
+import dev.chrisbanes.haze.hazeEffect
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
+import org.koin.compose.koinInject
 // ═══════════════════════════════════════════════════════════════════
 // 家族 D：RADIO_STATUS —— 电台运行态（左 ANCHOR + 右 Radio 状态）
 // ═══════════════════════════════════════════════════════════════════
@@ -100,20 +106,23 @@ internal fun FamilyRadioStatusCard(
 
     // 短时消息与队列动态来自 HelloCardsViewModel 快照（数据组装不再在卡内直连 agent）。
 
-    // 取当前播放封面主色做背景渐变（跟 FamilyAnchorCard 一致，切歌时平滑过渡）
-    val themeVM: com.hearablemusic.player.ui.common.viewmodel.ThemeViewModel =
-        activityViewModel()
-    val palette by themeVM.paletteColors.collectAsState()
-    val defaultPrimary = HelloCardPalette.CoverFallback.Primary
-    val defaultBg = HelloCardPalette.CoverFallback.Background
-    val primaryAnimated by androidx.compose.animation.animateColorAsState(
-        targetValue = if (palette.background != defaultBg) palette.primary else defaultPrimary,
-        label = "radio-primary",
-    )
-    val bgAnimated by androidx.compose.animation.animateColorAsState(
-        targetValue = if (palette.background != defaultBg) palette.background else defaultBg,
-        label = "radio-bg",
-    )
+    // 7.7 视觉统一：播放态=纯玻璃（底色全透明，只剩 haze 透出全局动态背景），
+    // 非播放态=固定家族色玫红实底。判据与 DynamicBackground 相同（isPlaying && 有曲目）。
+    val pbController = koinInject<PlaybackController>()
+    val isPlaying by pbController.isPlaying.collectAsState()
+    val currentPlayingMusic by pbController.currentPlayingMusic.collectAsState()
+    val glassHaze = LocalAppHazeState.current?.takeIf { isPlaying && currentPlayingMusic != null }
+    // 玻璃态用淡 surface tint + 细描边勾出卡片轮廓（全透明会让卡片融进动态背景、看不出形）。
+    val cardContainerColor = if (glassHaze != null) {
+        MaterialTheme.colorScheme.surface.copy(alpha = hazeTintAlpha())
+    } else {
+        HelloCardPalette.RadioStatus.Start
+    }
+    val cardBorder = if (glassHaze != null) {
+        Modifier.border(metrics.stroke.hairline, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f), RoundedCornerShape(pSection))
+    } else {
+        Modifier
+    }
 
     Card(
         modifier = clickMod,
@@ -125,14 +134,18 @@ internal fun FamilyRadioStatusCard(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(
-                    brush = Brush.linearGradient(
-                        colors = listOf(
-                            primaryAnimated.copy(alpha = 0.95f),
-                            bgAnimated.copy(alpha = 0.90f),
-                        ),
-                    ),
+                .then(
+                    if (glassHaze != null) {
+                        Modifier.hazeEffect(
+                            state = glassHaze,
+                            style = hazeStyleForIntensity(),
+                        )
+                    } else {
+                        Modifier
+                    },
                 )
+                .background(cardContainerColor, RoundedCornerShape(pSection))
+                .then(cardBorder)
                 .padding(horizontal = pCozy, vertical = pCozy),
         ) {
             Column(modifier = Modifier.fillMaxSize()) {

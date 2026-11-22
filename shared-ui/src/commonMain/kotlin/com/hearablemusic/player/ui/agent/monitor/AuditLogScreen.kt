@@ -5,9 +5,9 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -15,7 +15,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
@@ -32,6 +34,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.navigation3.runtime.NavBackStack
@@ -44,7 +49,9 @@ import com.hearablemusic.player.ui.common.design.typography.medium
 import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
 import com.hearablemusic.player.ui.common.layout.LocalWindowSizeInfo
 import com.hearablemusic.player.ui.common.layout.ProportionalSteps
+import com.hearablemusic.player.ui.common.pages.base.LocalSubScreenHeaderHeight
 import com.hearablemusic.player.ui.common.pages.base.SubScreen
+import com.hearablemusic.player.ui.common.pages.base.SubScreenHeaderBlur
 import com.hearablemusic.player.ui.common.text.UiText
 import com.hearablemusic.player.ui.common.text.asString
 import com.hearablemusic.player.ui.common.text.asUiText
@@ -87,86 +94,81 @@ fun AuditLogScreen(
     val logs = uiState.logs
     val currentFilter = uiState.filter
 
+    val listState = rememberLazyListState()
     SubScreen(
         onBackClick = { navController.removeLastOrNull() },
         title = stringResource(Res.string.agent_audit_title),
+        contentOverlapsHeader = true,
+        // 筛选栏并入顶栏：常驻不滚动，列表从它下方滚过并被离焦。
+        headerExtra = {
+            Box(modifier = Modifier.padding(horizontal = pSection)) {
+                FilterRow(
+                    currentFilter = currentFilter,
+                    onFilterSelected = { viewModel.onFilterSelected(it) },
+                )
+            }
+        },
+        headerBlur = SubScreenHeaderBlur(
+            state = listState,
+            padding = { h ->
+                PaddingValues(top = h, start = pSection, end = pSection, bottom = pCompact)
+            },
+            verticalArrangement = Arrangement.spacedBy(pCompact),
+            content = { auditLogItems(logs, pBlock) },
+        ),
     ) {
-        // F14-T1 自适应：竖屏/窄窗下列表限宽居中（~640dp），避免审计条目（时间/哈希/ID）行长过长；
-        // 横屏改「筛选栏 + 列表」两栏 —— 筛选竖排到左rail，列表吃满剩余宽度（行内有哈希/ID，宽一点更易读）。
-        // Compact maxWidth = Dp.Unspecified → 单栏不加约束，与改造前逐像素一致。
+        val headerHeight = LocalSubScreenHeaderHeight.current
+        val density = LocalDensity.current
         val window = LocalWindowSizeInfo.current
         val isWide = window.isExpanded || window.isMedium
-        val isLandscape = window.isLandscape
         val listMaxWidth = if (isWide) LayoutConstraints.ContentMaxWidthMedium else Dp.Unspecified
         Box(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.TopCenter,
         ) {
-            if (isLandscape) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = pBlock, vertical = pCozy),
-                    horizontalArrangement = Arrangement.spacedBy(pSection),
-                ) {
-                    // 左：筛选 rail（竖排）
-                    FilterRail(
-                        currentFilter = currentFilter,
-                        onFilterSelected = { viewModel.onFilterSelected(it) },
-                        modifier = Modifier.width(LayoutConstraints.CoverHeightSmall).fillMaxHeight(),
+            Column(
+                modifier = Modifier
+                    .widthIn(max = listMaxWidth)
+                    .fillMaxSize(),
+            ) {
+                if (logs.isEmpty()) {
+                    DefaultEmpty(
+                        message = stringResource(Res.string.agent_audit_empty),
+                        detail = stringResource(Res.string.agent_audit_empty_detail),
+                        modifier = Modifier.fillMaxSize(),
                     )
-                    // 右：列表吃满剩余宽度
-                    Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                        if (logs.isEmpty()) {
-                            DefaultEmpty(
-                                message = stringResource(Res.string.agent_audit_empty),
-                                detail = stringResource(Res.string.agent_audit_empty_detail),
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        } else {
-                            LazyColumn(verticalArrangement = Arrangement.spacedBy(pCompact)) {
-                                items(logs, key = { it.id }) { log -> AuditLogRow(log) }
-                                item { Spacer(Modifier.height(pBlock)) }
-                            }
-                        }
-                    }
-                }
-            } else {
-                Column(
-                    modifier = Modifier
-                        .widthIn(max = listMaxWidth)
-                        .fillMaxWidth()
-                        .fillMaxSize()
-                        .padding(horizontal = pSection, vertical = pCompact),
-                ) {
-                    // 筛选 Tab
-                    FilterRow(
-                        currentFilter = currentFilter,
-                        onFilterSelected = { viewModel.onFilterSelected(it) },
-                    )
-
-                    Spacer(Modifier.height(pCompact))
-
-                    if (logs.isEmpty()) {
-                        DefaultEmpty(
-                            message = stringResource(Res.string.agent_audit_empty),
-                            detail = stringResource(Res.string.agent_audit_empty_detail),
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    } else {
-                        LazyColumn(
-                            verticalArrangement = Arrangement.spacedBy(pCompact),
-                        ) {
-                            items(logs, key = { it.id }) { log ->
-                                AuditLogRow(log)
-                            }
-                            item { Spacer(Modifier.height(pBlock)) }
-                        }
+                } else {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .drawWithContent {
+                                clipRect(top = with(density) { headerHeight.toPx() }) {
+                                    this@drawWithContent.drawContent()
+                                }
+                            },
+                        contentPadding = PaddingValues(
+                            top = headerHeight,
+                            start = pSection,
+                            end = pSection,
+                            bottom = pCompact,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(pCompact),
+                    ) {
+                        auditLogItems(logs, pBlock)
                     }
                 }
             }
         }
     }
+}
+
+/** 审计列表项定义：主列表与顶栏模糊镜像共用同一份。 */
+private fun LazyListScope.auditLogItems(logs: List<AgentAuditLog>, pBlock: Dp) {
+    items(logs, key = { it.id }) { log ->
+        AuditLogRow(log)
+    }
+    item { Spacer(Modifier.height(pBlock)) }
 }
 
 // ═══════════════════════════════════════════════════════════════

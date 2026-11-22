@@ -4,8 +4,12 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,17 +19,28 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.hearablemusic.player.ui.common.components.HeaderBlurWindow
 import com.hearablemusic.player.ui.common.design.animation.HmpMotion
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
 import com.hearablemusic.player.ui.common.layout.ProportionalSteps
+import com.hearablemusic.player.ui.common.util.LocalAppHazeState
+import com.hearablemusic.player.ui.common.util.hazeStyleForIntensity
+import com.hearablemusic.player.ui.common.util.hazeTintAlpha
 import com.hmp.domain.music.MusicInfo
+import dev.chrisbanes.haze.hazeEffect
 
 /**
  * 增强版音乐列表根组件。根据 [config] 渲染头部、编辑栏、列表内容；内部持有 [LazyListState] 与 [MusicListState]。
@@ -42,13 +57,18 @@ fun MusicList(
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState(),
     isPlaying: Boolean = false,
+    // 受控模式：调用方持有编辑/多选状态（如 Gallery 自定制顶栏时，需在自己的顶栏渲染编辑入口与工具栏）。
+    // 默认自建，其它页行为不变。
+    state: MusicListState = rememberMusicListState(),
+    // 顶栏离焦：> 0 时该高度内的清晰内容不绘制，改用「只读镜像列表 + 模糊」替代。
+    headerBlurHeight: Dp = 0.dp,
 ) {
     val metrics = LocalHmpMetrics.current
     // 7.7 比例布局：scope 为空时逐项回退旧 token
     val proportional = LocalProportionalScope.current
     val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
     val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
-    val state = rememberMusicListState()
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
     val density = LocalDensity.current
     val currentIndex = config.currentPlaying.index
     val isCurrentPlaying: (Int) -> Boolean = { index -> currentIndex == index }
@@ -68,44 +88,62 @@ fun MusicList(
         }
     }
 
-    Column(modifier = modifier.fillMaxSize()) {
+    // 7.7 Sticky 玻璃顶栏：header 从「同层 Column 上一个」改为 overlay 在列表之上。
+    // 列表项上滑时钻到 header 底下，被 header 的 hazeEffect 模糊（hazeSource 在 AppRoot 根，
+    // 列表项与动态背景都是采样源）。列表用 contentPadding.top 让出 header 高度，初始不遮挡。
+    val hasHeader = config.header !is HeaderConfig.None
+    val headerTop = if (hasHeader) HeaderBarTotalHeight + pBase else 0.dp
+    val hazeState = LocalAppHazeState.current
+    // 离焦高度：自绘顶栏用显式参数；在 SubScreen 内则自动取模板顶栏高度。
+    val subScreenHeaderHeight = com.hearablemusic.player.ui.common.pages.base.LocalSubScreenHeaderHeight.current
+    val effectiveHeaderHeight = if (headerBlurHeight > 0.dp) headerBlurHeight else subScreenHeaderHeight
+    // 自绘顶栏的页已把顶栏高度加进 config.contentPadding，这里不能再补；只有 SubScreen 场景需要。
+    val headerPaddingExtra = if (headerBlurHeight > 0.dp) 0.dp else subScreenHeaderHeight
+    val listContentPadding = PaddingValues(
+        top = config.contentPadding.calculateTopPadding() + headerTop + headerPaddingExtra,
+        bottom = config.contentPadding.calculateBottomPadding(),
+        start = config.contentPadding.calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr),
+        end = config.contentPadding.calculateRightPadding(androidx.compose.ui.unit.LayoutDirection.Ltr),
+    )
+
+    // 在支持离焦的容器内（SubScreen）时，把镜像所需的滚动状态与项定义注册给宿主，
+    // 由宿主负责渲染；调用方不必再手写 headerBlur / contentPadding。
+    val blurHost = com.hearablemusic.player.ui.common.components.LocalHeaderBlurHost.current
+    val latestList by rememberUpdatedState(musicInfoList)
+    val latestConfig by rememberUpdatedState(config)
+    val latestState by rememberUpdatedState(state)
+    val latestPlaying by rememberUpdatedState(isCurrentPlaying)
+    SideEffect {
+        if (blurHost != null && headerBlurHeight <= 0.dp && blurHost.binding == null) {
+            blurHost.register(
+                com.hearablemusic.player.ui.common.components.HeaderBlurBinding(
+                    state = listState,
+                    padding = { h ->
+                        PaddingValues(
+                            top = h + latestConfig.contentPadding.calculateTopPadding() + headerTop,
+                            bottom = latestConfig.contentPadding.calculateBottomPadding(),
+                            start = latestConfig.contentPadding.calculateLeftPadding(LayoutDirection.Ltr),
+                            end = latestConfig.contentPadding.calculateRightPadding(LayoutDirection.Ltr),
+                        )
+                    },
+                    verticalArrangement = Arrangement.Top,
+                    content = {
+                        musicListItems(
+                            musicInfoList = latestList,
+                            config = latestConfig.copy(contentPadding = listContentPadding),
+                            state = latestState,
+                            isCurrentPlaying = latestPlaying,
+                            columnSpacing = pCompact,
+                        )
+                    },
+                ),
+            )
+        }
+    }
+
+    Box(modifier = modifier.fillMaxSize()) {
+        // ── 列表层（铺满，顶部让出 header）──
         val showEditToolbar = config.edit.enabled && state.isEditMode && config.edit.showToolbar
-        AnimatedContent(
-            targetState = showEditToolbar,
-            transitionSpec = {
-                fadeIn(animationSpec = HmpMotion.micro()) togetherWith fadeOut(animationSpec = HmpMotion.micro())
-            },
-            label = "editMode",
-        ) { isEdit ->
-            if (isEdit) {
-                MusicListEditToolbar(
-                    config = config.edit,
-                    state = state,
-                    allIds = musicInfoList.map { it.music.id }.toSet(),
-                    callbacks = config.callbacks,
-                    onExitEditMode = {
-                        state.exitEditMode()
-                        config.callbacks.onExitEditMode()
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            } else {
-                MusicListHeader(
-                    config = config.header,
-                    modifier = Modifier.fillMaxWidth(),
-                    showEditButton = config.edit.enabled,
-                    onEditClick = {
-                        state.enterEditMode()
-                        config.callbacks.onEnterEditMode()
-                    },
-                    listCount = musicInfoList.size.takeIf { config.header !is HeaderConfig.None },
-                )
-            }
-        }
-        if (config.header !is HeaderConfig.None) {
-            Spacer(modifier = Modifier.height(pBase))
-        }
-        // 索引条宽度，与 MusicListIndexStrip 一致，用于为列表预留右侧空间
         val indexStripWidth = pSection
         val showIndexStrip = config.indexJump.enabled && musicInfoList.size > 10
         val showScrollbar = config.scrollbar.enabled && !showIndexStrip
@@ -113,7 +151,7 @@ fun MusicList(
         Box(modifier = Modifier.fillMaxSize()) {
             MusicListContent(
                 musicInfoList = musicInfoList,
-                config = config,
+                config = config.copy(contentPadding = listContentPadding),
                 listState = listState,
                 state = state,
                 isCurrentPlaying = isCurrentPlaying,
@@ -126,6 +164,7 @@ fun MusicList(
                             Modifier
                         },
                     ),
+                clipTop = effectiveHeaderHeight,
             )
             if (showScrollbar) {
                 MusicListScrollbar(
@@ -133,7 +172,11 @@ fun MusicList(
                     config = config.scrollbar,
                     modifier = Modifier
                         .align(Alignment.CenterEnd)
-                        .fillMaxSize(),
+                        .fillMaxSize()
+                        // 与列表内容让位一致：config.contentPadding.top + headerTop。
+                        // Gallery 自定制顶栏时 header=None（headerTop=0），玻璃栏高度在 contentPadding.top，
+                        // 索引条必须跟着让位，否则被玻璃栏盖住。
+                        .padding(top = config.contentPadding.calculateTopPadding() + headerTop),
                 )
             }
             if (showIndexStrip) {
@@ -145,9 +188,94 @@ fun MusicList(
                     modifier = Modifier
                         .align(Alignment.CenterEnd)
                         .width(indexStripWidth)
-                        .fillMaxHeight(),
+                        .fillMaxHeight()
+                        .padding(top = config.contentPadding.calculateTopPadding() + headerTop),
                     columns = config.list.columns,
                 )
+            }
+            // 顶栏离焦：只读镜像列表，联动主列表滚动（item 定义与主列表共用）。
+            if (headerBlurHeight > 0.dp) {
+                val mirrorConfig = config.copy(contentPadding = listContentPadding)
+                val columnSpacing = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+                HeaderBlurWindow(
+                    mainState = listState,
+                    height = headerBlurHeight,
+                    contentPadding = listContentPadding,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                ) {
+                    musicListItems(
+                        musicInfoList = musicInfoList,
+                        config = mirrorConfig,
+                        state = state,
+                        isCurrentPlaying = isCurrentPlaying,
+                        columnSpacing = columnSpacing,
+                    )
+                }
+            }
+        }
+
+        // ── Sticky header / 编辑栏（overlay 在列表上方，带 haze 玻璃）──
+        // 编辑栏独立于 hasHeader：调用方自定制顶栏（header=None）时，进入编辑后仍需要
+        // 全选/退出/批量操作（由 config.edit.showToolbar 控制是否由本组件渲染）。
+        if (hasHeader || showEditToolbar) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .then(
+                        if (hazeState != null) {
+                            Modifier.hazeEffect(
+                                state = hazeState,
+                                style = hazeStyleForIntensity(),
+                            )
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .background(
+                        if (hazeState != null) {
+                            MaterialTheme.colorScheme.surface.copy(alpha = hazeTintAlpha())
+                        } else {
+                            MaterialTheme.colorScheme.background
+                        },
+                    )
+                    .border(
+                        metrics.stroke.hairline,
+                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f),
+                    ),
+            ) {
+                AnimatedContent(
+                    targetState = showEditToolbar,
+                    transitionSpec = {
+                        fadeIn(animationSpec = HmpMotion.micro()) togetherWith fadeOut(animationSpec = HmpMotion.micro())
+                    },
+                    label = "editMode",
+                ) { isEdit ->
+                    if (isEdit) {
+                        MusicListEditToolbar(
+                            config = config.edit,
+                            state = state,
+                            allIds = musicInfoList.map { it.music.id }.toSet(),
+                            callbacks = config.callbacks,
+                            onExitEditMode = {
+                                state.exitEditMode()
+                                config.callbacks.onExitEditMode()
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    } else if (hasHeader) {
+                        MusicListHeader(
+                            config = config.header,
+                            modifier = Modifier.fillMaxWidth(),
+                            showEditButton = config.edit.enabled,
+                            onEditClick = {
+                                state.enterEditMode()
+                                config.callbacks.onEnterEditMode()
+                            },
+                            listCount = musicInfoList.size,
+                        )
+                    }
+                }
             }
         }
     }

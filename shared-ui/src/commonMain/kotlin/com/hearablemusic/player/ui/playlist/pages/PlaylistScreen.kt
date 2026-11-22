@@ -1,24 +1,17 @@
 package com.hearablemusic.player.ui.playlist.pages
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -28,29 +21,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color.Companion.Transparent
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
-import com.hearablemusic.player.ui.common.design.animation.HmpMotion
-import com.hearablemusic.player.ui.common.design.metrics.LayoutConstraints
-import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
+import com.hearablemusic.player.ui.common.components.base.BackButton
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
 import com.hearablemusic.player.ui.common.dialogs.CreatePlaylistDialog
 import com.hearablemusic.player.ui.common.dialogs.MusicPickerDialog
@@ -58,9 +37,9 @@ import com.hearablemusic.player.ui.common.dialogs.PlaylistPickerDialog
 import com.hearablemusic.player.ui.common.dialogs.base.InputDialog
 import com.hearablemusic.player.ui.common.dialogs.viewmodel.DialogManagerViewModel
 import com.hearablemusic.player.ui.common.dialogs.viewmodel.DialogViewModel
-import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.LocalTopInset
+import com.hearablemusic.player.ui.common.layout.ProportionalBox
 import com.hearablemusic.player.ui.common.layout.ProportionalSteps
-import com.hearablemusic.player.ui.common.pages.base.SubScreen
 import com.hearablemusic.player.ui.common.text.resolveForEffect
 import com.hearablemusic.player.ui.common.util.LoadState
 import com.hearablemusic.player.ui.common.util.LocalAppHazeState
@@ -71,24 +50,25 @@ import com.hearablemusic.player.ui.common.util.rememberHapticFeedback
 import com.hearablemusic.player.ui.generated.resources.Res
 import com.hearablemusic.player.ui.generated.resources.add_songs_to_playlist
 import com.hearablemusic.player.ui.generated.resources.added_n_songs_to_playlist
-import com.hearablemusic.player.ui.generated.resources.counts
-import com.hearablemusic.player.ui.generated.resources.duration
 import com.hearablemusic.player.ui.generated.resources.edit_list
 import com.hearablemusic.player.ui.generated.resources.edit_playlist_description
 import com.hearablemusic.player.ui.generated.resources.gearshape
-import com.hearablemusic.player.ui.generated.resources.minutes_format
-import com.hearablemusic.player.ui.generated.resources.play
 import com.hearablemusic.player.ui.generated.resources.playlist_description_hint
 import com.hearablemusic.player.ui.generated.resources.playlist_name_hint
 import com.hearablemusic.player.ui.generated.resources.playlist_updated
 import com.hearablemusic.player.ui.generated.resources.plus
 import com.hearablemusic.player.ui.generated.resources.rename_playlist
 import com.hearablemusic.player.ui.generated.resources.select_playlist
-import com.hearablemusic.player.ui.library.pages.components.AlbumCover
+import com.hearablemusic.player.ui.library.pages.components.musiclist.EditConfig
 import com.hearablemusic.player.ui.library.pages.components.musiclist.FullItemOptions
+import com.hearablemusic.player.ui.library.pages.components.musiclist.HeaderBarTotalHeight
+import com.hearablemusic.player.ui.library.pages.components.musiclist.HeaderConfig
 import com.hearablemusic.player.ui.library.pages.components.musiclist.MusicList
 import com.hearablemusic.player.ui.library.pages.components.musiclist.MusicListCallbacksAdapter
+import com.hearablemusic.player.ui.library.pages.components.musiclist.MusicListEditToolbar
+import com.hearablemusic.player.ui.library.pages.components.musiclist.MusicListHeader
 import com.hearablemusic.player.ui.library.pages.components.musiclist.playlistPresetMusicListConfig
+import com.hearablemusic.player.ui.library.pages.components.musiclist.rememberMusicListState
 import com.hearablemusic.player.ui.platform.PlaybackController
 import com.hearablemusic.player.ui.playlist.viewmodel.PlaylistEditorEffect
 import com.hearablemusic.player.ui.playlist.viewmodel.PlaylistEditorViewModel
@@ -96,7 +76,6 @@ import com.hearablemusic.player.ui.playlist.viewmodel.PlaylistEffect
 import com.hearablemusic.player.ui.playlist.viewmodel.PlaylistScreenViewModel
 import com.hearablemusic.player.ui.playlist.viewmodel.PlaylistViewModel
 import com.hmp.domain.music.MusicInfo
-import com.hmp.domain.playlist.Playlist
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
@@ -118,12 +97,6 @@ fun PlaylistScreen(
     dialogViewModel: DialogViewModel = activityViewModel(),
     dialogManagerViewModel: DialogManagerViewModel = activityViewModel(),
 ) {
-    val metrics = LocalHmpMetrics.current
-    // 7.7 比例布局：scope 为空时逐项回退旧 token
-    val proportional = LocalProportionalScope.current
-    val pBlock = proportional?.em(ProportionalSteps.BLOCK) ?: metrics.block
-    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
-    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     val haptic = rememberHapticFeedback()
     val dialogManager = dialogManagerViewModel.dialogManager
     val addSongsDialogTitle = stringResource(Res.string.add_songs_to_playlist)
@@ -175,55 +148,8 @@ fun PlaylistScreen(
     val selectedPlaylistId = uiState.selectedPlaylistId
     val isCustomPlaylist = uiState.isCustomPlaylist
 
-    // 以下都是 UI 白名单：滚动 / 拖拽测量 / 动画派生值
+    // 列表滚动状态：页面层持有，跨重组稳定（弃用封面折叠后无需 nestedScroll 派生值）。
     val musicListState = rememberLazyListState()
-    val density = LocalDensity.current
-    val maxHeaderCollapsePx = with(density) { LayoutConstraints.CoverHeightSmall.toPx() }
-    val headerExpandDamping = 0.80f
-    var headerCollapseOffsetPx by remember(selectedPlaylistId, uiState.playlistName) { mutableFloatStateOf(0f) }
-    val isMusicListAtTop by remember {
-        derivedStateOf {
-            musicListState.firstVisibleItemIndex == 0 && musicListState.firstVisibleItemScrollOffset == 0
-        }
-    }
-    val shouldCollapseHeader by remember(isCustomPlaylist) {
-        derivedStateOf {
-            isCustomPlaylist && headerCollapseOffsetPx > 1f
-        }
-    }
-
-    LaunchedEffect(
-        isCustomPlaylist,
-        musicListState.firstVisibleItemIndex,
-        musicListState.firstVisibleItemScrollOffset,
-    ) {
-        if (
-            isCustomPlaylist &&
-            (musicListState.firstVisibleItemIndex > 0 || musicListState.firstVisibleItemScrollOffset > 24) &&
-            headerCollapseOffsetPx < maxHeaderCollapsePx
-        ) {
-            headerCollapseOffsetPx = maxHeaderCollapsePx
-        }
-    }
-    val nestedScrollConnection = remember(isCustomPlaylist, maxHeaderCollapsePx) {
-        object : NestedScrollConnection {
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (!isCustomPlaylist || source != NestedScrollSource.UserInput) return Offset.Zero
-                if (available.y < 0f && headerCollapseOffsetPx < maxHeaderCollapsePx) {
-                    val consume = minOf(-available.y, maxHeaderCollapsePx - headerCollapseOffsetPx)
-                    headerCollapseOffsetPx += consume
-                    return Offset(x = 0f, y = -consume)
-                }
-                if (available.y > 0f && isMusicListAtTop && headerCollapseOffsetPx > 0f) {
-                    val damped = available.y * headerExpandDamping
-                    val consume = minOf(damped, headerCollapseOffsetPx)
-                    headerCollapseOffsetPx -= consume
-                    return Offset(x = 0f, y = consume)
-                }
-                return Offset.Zero
-            }
-        }
-    }
 
     // 重命名 / 描述弹窗：可见性与输入初值由 VM 状态与歌单元数据派生
     InputDialog(
@@ -298,245 +224,200 @@ fun PlaylistScreen(
         null
     }
 
-    SubScreen(
-        onBackClick = { navController.removeLastOrNull() },
-        title = uiState.playlistName,
-        trailingContent = if (isCustomPlaylist && playlistMeta != null) {
-            {
-                FilledIconButton(
-                    onClick = {
-                        haptic.performClick()
-                        editorViewModel.onEditRequested(playlistMeta)
-                    },
-                    modifier = Modifier.size(pBlock),
-                    colors = IconButtonDefaults.filledIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                    ),
-                ) {
-                    Icon(
-                        painter = painterResource(Res.drawable.gearshape),
-                        contentDescription = stringResource(Res.string.edit_list),
-                        modifier = Modifier.size(pCozy),
-                    )
-                }
+    // ── 7.7 自定制顶栏（弃用 SubScreen，与 Gallery 同一套骨架）──
+    // 返回 + 歌单名 + 编辑歌单信息 + 控制栏（排序/随机/加歌/进编辑）合成一整条栏，列表在其下方滚动。
+    // 编辑态由本页持有（受控），编辑入口与工具栏都渲染在顶栏。
+    val typo = LocalHmpTypo.current
+    val topInset = LocalTopInset.current
+    val listEditState = rememberMusicListState()
+    // 顶栏底边 y（窗口坐标）：由顶栏 onGloballyPositioned 测得，下发给列表项判断是否钻入栏下。
+    // 初始 Float.MAX_VALUE = 未测得，避免首帧所有项误判为模糊。
+
+    ProportionalBox(modifier = Modifier.fillMaxSize()) { pageScope ->
+        val hPadding = pageScope.w(PLAYLIST_H_PADDING)
+        val titleGap = pageScope.em(ProportionalSteps.COZY)
+        val barGap = pageScope.em(ProportionalSteps.COMPACT)
+        // 顶栏内尺寸统一从 pageScope 取（弃用 SubScreen 后，函数体顶部的 proportional 可能为 null）。
+        val barBlock = pageScope.em(ProportionalSteps.BLOCK)
+        val barSection = pageScope.em(ProportionalSteps.SECTION)
+        val titleRowHeight = titleGap + barBlock
+        val topBarHeight = topInset + titleRowHeight + barGap + HeaderBarTotalHeight + barGap
+
+        val callbacks = object : MusicListCallbacksAdapter() {
+            override fun onItemClick(musicInfo: MusicInfo, index: Int) {
+                haptic.performClick()
+                screenViewModel.onPlay(musicInfo)
             }
-        } else {
-            null
-        },
-    ) {
-        Column(
+            override fun onMenuClick(musicInfo: MusicInfo) {
+                val menuConfig = DialogViewModel.MusicDetailMenuConfig(
+                    showAddToSpecificPlaylist = true,
+                    showShare = true,
+                    showViewDetail = true,
+                    showPlayNext = true,
+                    showRemoveFromCurrentPlaylist = false,
+                    showDelete = false,
+                )
+                dialogViewModel.showMusicDetailDialog(musicInfo, menuConfig)
+            }
+            override fun onRemoveFromPlaylist(musicInfo: MusicInfo) {
+                selectedPlaylistId?.let { pid -> screenViewModel.removeItemFromPlaylist(musicInfo.music.id, pid) }
+            }
+            override fun onRemove(musicInfo: MusicInfo) {
+                selectedPlaylistId?.let { pid -> screenViewModel.removeItemFromPlaylist(musicInfo.music.id, pid) }
+            }
+            override fun onBatchAddToPlaylist(selectedIds: Set<Long>) {
+                screenViewModel.onBatchAddToPlaylistRequested(selectedIds, userCustomPlaylists)
+            }
+            override fun onPinToTop(musicInfo: MusicInfo) {
+                val ids = listOf(musicInfo.music.id) + playlist.map { it.music.id }.filter { it != musicInfo.music.id }
+                selectedPlaylistId?.let { pid -> screenViewModel.reorderPlaylistItems(pid, ids) }
+            }
+        }
+        val baseConfig = playlistPresetMusicListConfig(
+            onOrderPlay = onOrderPlay,
+            onShufflePlay = onShufflePlay,
+            callbacks = callbacks,
+            // 加歌按钮随控制栏上提到顶栏，列表内 header 不再渲染。
+            headerTrailing = null,
+        )
+        val config = baseConfig.copy(
+            // 控制栏与编辑工具栏都由本页顶栏渲染，列表自身不再渲染 header。
+            header = HeaderConfig.None,
+            edit = EditConfig(enabled = true, showToolbar = false),
+            item = baseConfig.item.copy(
+                fullOptions = baseConfig.item.fullOptions?.copy(showRemoveButton = true)
+                    ?: FullItemOptions(showPinButton = true, showRemoveButton = true, showMenuButton = true),
+            ),
+            // 顶部内边距让出整条顶栏（封面区域已移除，列表直接是歌曲）。
+            contentPadding = PaddingValues(
+                top = topBarHeight,
+                bottom = baseConfig.contentPadding.calculateBottomPadding(),
+                start = baseConfig.contentPadding.calculateLeftPadding(LayoutDirection.Ltr),
+                end = baseConfig.contentPadding.calculateRightPadding(LayoutDirection.Ltr),
+            ),
+        )
+        // 顶栏控制栏内容（原 Simple header：排序 / 随机 / 加歌）
+        val controlHeader = HeaderConfig.Simple(
+            onOrderPlay = onOrderPlay,
+            onShufflePlay = onShufflePlay,
+            trailing = if (onAddSongsClick != null) {
+                {
+                    IconButton(
+                        onClick = {
+                            haptic.performClick()
+                            onAddSongsClick()
+                        },
+                        modifier = Modifier.size(barBlock),
+                    ) {
+                        Icon(
+                            painter = painterResource(Res.drawable.plus),
+                            contentDescription = stringResource(Res.string.add_songs_to_playlist),
+                            modifier = Modifier.size(barSection),
+                            tint = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+            } else {
+                null
+            },
+        )
+
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .fillMaxWidth()
-                .nestedScroll(nestedScrollConnection),
+                // 子页需自行补系统导航栏让位（原 SubScreen 基类职责，弃用后在本页补回）。
+                .navigationBarsPadding(),
         ) {
-            if (isCustomPlaylist && playlistMeta != null) {
-                AnimatedVisibility(
-                    visible = !shouldCollapseHeader,
-                    enter = expandVertically(animationSpec = HmpMotion.standard()) + fadeIn(animationSpec = HmpMotion.micro()),
-                    exit = shrinkVertically(animationSpec = HmpMotion.standard()) + fadeOut(animationSpec = HmpMotion.micro()),
-                ) {
-                    PlaylistHeader(meta = playlistMeta)
-                }
-            }
-
-            val callbacks = object : MusicListCallbacksAdapter() {
-                override fun onItemClick(musicInfo: MusicInfo, index: Int) {
-                    haptic.performClick()
-                    screenViewModel.onPlay(musicInfo)
-                }
-                override fun onMenuClick(musicInfo: MusicInfo) {
-                    val menuConfig = DialogViewModel.MusicDetailMenuConfig(
-                        showAddToSpecificPlaylist = true,
-                        showShare = true,
-                        showViewDetail = true,
-                        showPlayNext = true,
-                        showRemoveFromCurrentPlaylist = false,
-                        showDelete = false,
-                    )
-                    dialogViewModel.showMusicDetailDialog(musicInfo, menuConfig)
-                }
-                override fun onRemoveFromPlaylist(musicInfo: MusicInfo) {
-                    selectedPlaylistId?.let { pid -> screenViewModel.removeItemFromPlaylist(musicInfo.music.id, pid) }
-                }
-                override fun onRemove(musicInfo: MusicInfo) {
-                    selectedPlaylistId?.let { pid -> screenViewModel.removeItemFromPlaylist(musicInfo.music.id, pid) }
-                }
-                override fun onBatchAddToPlaylist(selectedIds: Set<Long>) {
-                    screenViewModel.onBatchAddToPlaylistRequested(selectedIds, userCustomPlaylists)
-                }
-                override fun onPinToTop(musicInfo: MusicInfo) {
-                    val ids = listOf(musicInfo.music.id) + playlist.map { it.music.id }.filter { it != musicInfo.music.id }
-                    selectedPlaylistId?.let { pid -> screenViewModel.reorderPlaylistItems(pid, ids) }
-                }
-            }
-            val baseConfig = playlistPresetMusicListConfig(
-                onOrderPlay = onOrderPlay,
-                onShufflePlay = onShufflePlay,
-                callbacks = callbacks,
-                headerTrailing = if (onAddSongsClick != null) {
-                    {
-                        IconButton(
-                            onClick = {
-                                haptic.performClick()
-                                onAddSongsClick()
-                            },
-                            modifier = Modifier.size(pBlock),
-                        ) {
-                            Icon(
-                                painter = painterResource(Res.drawable.plus),
-                                contentDescription = stringResource(Res.string.add_songs_to_playlist),
-                                modifier = Modifier.size(pSection),
-                                tint = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                    }
-                } else {
-                    null
-                },
-            )
-            val config = baseConfig.copy(
-                item = baseConfig.item.copy(
-                    fullOptions = baseConfig.item.fullOptions?.copy(showRemoveButton = true)
-                        ?: FullItemOptions(showPinButton = true, showRemoveButton = true, showMenuButton = true),
-                ),
-            )
+            // ── 列表层：铺满整屏，靠 contentPadding.top 让出顶栏；歌曲项滚入栏下即离焦 ──
             MusicList(
                 musicInfoList = playlist,
                 config = config,
                 listState = musicListState,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
+                modifier = Modifier.fillMaxSize(),
                 isPlaying = isPlaying,
+                state = listEditState,
+                headerBlurHeight = topBarHeight,
             )
-        }
-    }
-}
 
-private const val HEADER_COVER_SIZE_DP = 280
-private const val HEADER_CORNER_RADIUS_DP = 25
-
-@Composable
-private fun PlaylistStatItem(
-    label: String,
-    value: String,
-    modifier: Modifier = Modifier,
-) {
-    val metrics = LocalHmpMetrics.current
-    // 7.7 比例布局：scope 为空时逐项回退旧 token
-    val proportional = LocalProportionalScope.current
-    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
-    val typo = LocalHmpTypo.current
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(pMicro, Alignment.CenterVertically),
-    ) {
-        Text(
-            text = value,
-            style = typo.subtitle.copy(
-                fontWeight = FontWeight.Bold,
-            ),
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Text(
-            text = label,
-            style = typo.caption,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-@Composable
-private fun PlaylistHeader(
-    meta: Playlist,
-) {
-    val metrics = LocalHmpMetrics.current
-    // 7.7 比例布局：scope 为空时逐项回退旧 token
-    val proportional = LocalProportionalScope.current
-    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
-    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
-    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
-    val typo = LocalHmpTypo.current
-    Card(
-        modifier = Modifier
-            .fillMaxWidth(),
-        shape = RoundedCornerShape(pSection),
-        colors = CardDefaults.cardColors(
-            containerColor = Transparent,
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(pCozy),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Box(
+            // ── 顶栏（overlay 在列表之上）──
+            Column(
                 modifier = Modifier
-                    .size(HEADER_COVER_SIZE_DP.dp)
-                    .clip(RoundedCornerShape(HEADER_CORNER_RADIUS_DP.dp)),
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth(),
             ) {
-                AlbumCover(
-                    uri = meta.coverUri,
-                    size = HEADER_COVER_SIZE_DP.dp,
-                    corner = pSection,
-                    shadow = LayoutConstraints.ShadowElevation,
-                )
-            }
-
-            Spacer(modifier = Modifier.height(pCozy))
-
-            val lastPlayedAt = meta.lastPlayedAt
-            if (meta.songCount > 0 || meta.playCount > 0 || meta.totalDurationMs > 0 || lastPlayedAt != null) {
+                // 状态栏让位
+                Spacer(Modifier.height(topInset))
+                // 返回 + 歌单名（左对齐，与返回按钮留出更大间距）+ 编辑歌单信息
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (meta.songCount > 0) {
-                        PlaylistStatItem(
-                            label = stringResource(Res.string.counts),
-                            value = meta.songCount.toString(),
-                        )
-                    }
-                    if (meta.totalDurationMs > 0) {
-                        val minutes = (meta.totalDurationMs / 1000 / 60).toInt()
-                        PlaylistStatItem(
-                            label = stringResource(Res.string.duration),
-                            value = stringResource(Res.string.minutes_format, minutes),
-                        )
-                    }
-                    if (meta.playCount > 0) {
-                        PlaylistStatItem(
-                            label = stringResource(Res.string.play),
-                            value = meta.playCount.toString(),
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(pCozy))
-
-            val description = meta.description
-            if (!description.isNullOrBlank()) {
-                Text(
-                    text = description,
-                    style = typo.body,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = pCompact),
-                    textAlign = TextAlign.Center,
-                )
+                        .padding(horizontal = hPadding)
+                        .padding(top = titleGap, bottom = barGap),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    BackButton(onClick = { navController.removeLastOrNull() })
+                    Text(
+                        text = uiState.playlistName,
+                        style = typo.display,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(start = titleGap + barGap, end = titleGap),
+                    )
+                    if (isCustomPlaylist && playlistMeta != null) {
+                        FilledIconButton(
+                            onClick = {
+                                haptic.performClick()
+                                editorViewModel.onEditRequested(playlistMeta)
+                            },
+                            modifier = Modifier.size(barBlock),
+                            colors = IconButtonDefaults.filledIconButtonColors(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary,
+                            ),
+                        ) {
+                            Icon(
+                                painter = painterResource(Res.drawable.gearshape),
+                                contentDescription = stringResource(Res.string.edit_list),
+                                modifier = Modifier.size(titleGap),
+                            )
+                        }
+                    }
+                }
+                // 控制栏 ↔ 编辑工具栏（两者高度同为 48dp，切换不跳）
+                if (listEditState.isEditMode) {
+                    MusicListEditToolbar(
+                        config = config.edit,
+                        state = listEditState,
+                        allIds = playlist.map { it.music.id }.toSet(),
+                        callbacks = config.callbacks,
+                        onExitEditMode = {
+                            listEditState.exitEditMode()
+                            config.callbacks.onExitEditMode()
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else {
+                    MusicListHeader(
+                        config = controlHeader,
+                        modifier = Modifier.fillMaxWidth(),
+                        showEditButton = config.edit.enabled,
+                        onEditClick = {
+                            listEditState.enterEditMode()
+                            config.callbacks.onEnterEditMode()
+                        },
+                        listCount = playlist.size,
+                    )
+                }
+                Spacer(Modifier.height(barGap))
             }
         }
     }
 }
+
+private const val PLAYLIST_H_PADDING = 0.04f
+
+/** 列表项离焦模糊半径（dp）。经验约束：不超过 item 行高。 */
+private const val PLAYLIST_BLUR_RADIUS_DP = 12f

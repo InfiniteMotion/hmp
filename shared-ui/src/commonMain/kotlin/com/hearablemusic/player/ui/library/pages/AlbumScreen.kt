@@ -11,7 +11,6 @@ import androidx.compose.ui.Modifier
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import com.hearablemusic.player.ui.common.components.base.LoadStateContent
-import com.hearablemusic.player.ui.common.components.base.PlayControlButtonTwo
 import com.hearablemusic.player.ui.common.dialogs.viewmodel.DialogViewModel
 import com.hearablemusic.player.ui.common.navigation.Routes
 import com.hearablemusic.player.ui.common.pages.base.SubScreen
@@ -25,6 +24,7 @@ import com.hearablemusic.player.ui.library.pages.components.musiclist.ItemConfig
 import com.hearablemusic.player.ui.library.pages.components.musiclist.ItemVariant
 import com.hearablemusic.player.ui.library.pages.components.musiclist.MusicList
 import com.hearablemusic.player.ui.library.pages.components.musiclist.MusicListCallbacksAdapter
+import com.hearablemusic.player.ui.library.pages.components.musiclist.MusicListHeader
 import com.hearablemusic.player.ui.library.pages.components.musiclist.defaultMusicListConfig
 import com.hearablemusic.player.ui.platform.PlaybackController
 import com.hearablemusic.player.ui.playlist.viewmodel.ArtistAlbumViewModel
@@ -51,9 +51,34 @@ fun AlbumScreen(
     val isPlaying by playbackController.isPlaying.collectAsState()
     val currentPlayingMusic by playbackController.currentPlayingMusic.collectAsState(null)
 
+    // 顶栏扩展：播放控制（与歌单详情页同构，控制栏归顶栏、列表铺满）。
+    val albumMusicList = (uiState.musicList as? com.hearablemusic.player.ui.common.util.LoadState.Success)?.data.orEmpty()
+    val playControls: (@Composable () -> Unit)? = if (albumMusicList.isEmpty()) {
+        null
+    } else {
+        {
+            MusicListHeader(
+                config = HeaderConfig.Simple(
+                    onOrderPlay = {
+                        playbackController.addAllToPlaylistInOrder(albumMusicList)
+                        navController.add(Routes.Player.Player)
+                    },
+                    onShufflePlay = {
+                        playbackController.addAllToPlaylistByShuffle(albumMusicList)
+                        navController.add(Routes.Player.Player)
+                    },
+                ),
+                modifier = Modifier.fillMaxWidth(),
+                listCount = albumMusicList.size,
+            )
+        }
+    }
+
     SubScreen(
         onBackClick = { navController.removeLastOrNull() },
         title = uiState.title,
+        contentOverlapsHeader = true,
+        headerExtra = playControls,
     ) {
         Column(
             modifier = Modifier
@@ -94,16 +119,6 @@ fun AlbumScreen(
                         index = currentPlayingIndex,
                         autoScrollToCurrent = false,
                     ),
-                )
-                PlayControlButtonTwo(
-                    onShufflePlay = {
-                        playbackController.addAllToPlaylistByShuffle(albumMusicList)
-                        navController.add(Routes.Player.Player)
-                    },
-                    onOrderPlay = {
-                        playbackController.addAllToPlaylistInOrder(albumMusicList)
-                        navController.add(Routes.Player.Player)
-                    },
                 )
                 MusicList(
                     musicInfoList = albumMusicList,

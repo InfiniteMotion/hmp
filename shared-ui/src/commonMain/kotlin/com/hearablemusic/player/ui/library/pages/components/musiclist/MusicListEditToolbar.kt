@@ -1,13 +1,12 @@
 package com.hearablemusic.player.ui.library.pages.components.musiclist
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -30,8 +29,8 @@ private val EditToolbarTotalHeight = HMPMetricTokens.Compact.bar
 private val EditToolbarButtonSize = HMPMetricTokens.Compact.block
 private val EditToolbarIconSize = HMPMetricTokens.Compact.section
 
-/** 数字 label 固定宽度，与头部一致 */
-private val EditToolbarCountLabelWidth = HMPMetricTokens.Compact.section
+/** 数字 label 宽度：与 MusicListHeader.CountLabelWidth 保持一致（Compact.block）。 */
+private val EditToolbarCountLabelWidth = HMPMetricTokens.Compact.block
 
 /**
  * 编辑栏：左侧显示选中数量，右侧四个按钮（全选、添加、删除、确认）。高度与头部一致。
@@ -57,13 +56,16 @@ internal fun MusicListEditToolbar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceEvenly,
     ) {
-        Box(modifier = Modifier.width(EditToolbarCountLabelWidth)) {
-            Text(
-                text = config.selectedCountFormat(state.selectedIds.size),
-                style = typo.footnote,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
-            )
-        }
+        // 与常态歌曲数量（MusicListHeader）样式一致：subtitle / 单行；
+        // 仅颜色用主题色强调「已选中数」。
+        Text(
+            text = config.selectedCountFormat(state.selectedIds.size),
+            style = typo.subtitle,
+            color = MaterialTheme.colorScheme.primary,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.widthIn(min = EditToolbarCountLabelWidth),
+        )
         IconButton(
             onClick = {
                 if (allSelected) {

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,15 +17,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -35,19 +35,26 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Color.Companion.Transparent
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import coil3.compose.AsyncImage
 import com.hearablemusic.player.ui.common.components.Capsule
+import com.hearablemusic.player.ui.common.components.HeaderBlurWindow
 import com.hearablemusic.player.ui.common.components.SharedLabelIcon
 import com.hearablemusic.player.ui.common.components.base.NewPlaylistButton
 import com.hearablemusic.player.ui.common.design.colors.ColorTokens
@@ -58,11 +65,11 @@ import com.hearablemusic.player.ui.common.dialogs.CreatePlaylistDialog
 import com.hearablemusic.player.ui.common.dialogs.MusicPickerDialog
 import com.hearablemusic.player.ui.common.dialogs.viewmodel.DialogManagerViewModel
 import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.LocalTopInset
 import com.hearablemusic.player.ui.common.layout.LocalWindowSizeInfo
 import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.layout.WindowWidthSizeClass
 import com.hearablemusic.player.ui.common.navigation.Routes
-import com.hearablemusic.player.ui.common.pages.base.TabScreen
 import com.hearablemusic.player.ui.common.text.resolveForEffect
 import com.hearablemusic.player.ui.common.util.LoadState
 import com.hearablemusic.player.ui.common.util.LocalAppHazeState
@@ -162,16 +169,18 @@ fun ListScreen(
         sortedForManagement(userCustomPlaylists)
     }
 
-    TabScreen(
-        title = stringResource(Res.string.title_playlist),
-        trailing = {
-            NewPlaylistButton(onClick = editorViewModel::onCreateRequested)
-        },
-    ) {
+    // 脱离 TabScreen：自绘 overlay 顶栏 + 列表铺满整屏，滚动时内容钻入栏下被离焦。
+    val listState = rememberLazyListState()
+    val density = LocalDensity.current
+    val topInset = LocalTopInset.current
+    val headerGap = pCozy
+    // 顶栏高度实测：display 字号的行高不等同于 em(BLOCK)，写死会裁字。
+    var headerPx by remember { mutableIntStateOf(0) }
+    val headerHeight = with(density) { headerPx.toDp() }
+    val headerHeightPx = headerPx.toFloat()
+    val pageContent: @Composable () -> Unit = {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(pSection),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -328,6 +337,51 @@ fun ListScreen(
                 }
             }
             Spacer(modifier = Modifier.height(pRow))
+        }
+    }
+    Box(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .drawWithContent {
+                    clipRect(top = headerHeightPx) { this@drawWithContent.drawContent() }
+                },
+            contentPadding = PaddingValues(top = headerHeight, bottom = pRow),
+            verticalArrangement = Arrangement.spacedBy(pSection),
+        ) {
+            item(key = "list-content") { pageContent() }
+        }
+        HeaderBlurWindow(
+            mainState = listState,
+            height = headerHeight,
+            contentPadding = PaddingValues(top = headerHeight, bottom = pRow),
+            modifier = Modifier.align(Alignment.TopCenter),
+        ) {
+            item(key = "list-content") { pageContent() }
+        }
+        // 顶栏 overlay（标题 + 新建按钮）
+        Column(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .onSizeChanged { headerPx = it.height },
+        ) {
+            Spacer(Modifier.height(topInset))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = contentHorizontalPadding, vertical = headerGap),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(Res.string.title_playlist),
+                    style = typo.display,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+                Spacer(Modifier.weight(1f))
+                NewPlaylistButton(onClick = editorViewModel::onCreateRequested)
+            }
         }
     }
 

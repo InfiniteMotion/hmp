@@ -17,6 +17,10 @@ import com.hearablemusic.player.ui.common.design.metrics.HMPMetricTokens
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
 import com.hearablemusic.player.ui.common.layout.ProportionalSteps
+import com.hearablemusic.player.ui.common.util.hazeStyleForIntensity
+import com.hearablemusic.player.ui.common.util.hazeTintAlpha
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeEffect
 
 /**
  * 应用标准卡片容器。
@@ -36,6 +40,13 @@ fun HMPCard(
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.15f),
     /** `null` = 用默认：比例作用域内取 `em(COZY)` 内边距，否则沿用旧 `Compact.cozy`。 */
     contentPadding: Modifier? = null,
+    /**
+     * 毛玻璃采样源。传 `LocalAppHazeState.current` 时本卡走毛玻璃（与底栏同一套
+     * `hazeStyleForIntensity()` / `hazeTintAlpha()`），底色改用半透明 surface；
+     * 默认 `null` 保持原有纯色底，其它页面零影响。规范 §7.1 默认「内容区卡片不用玻璃」，
+     * 由调用方按统一视觉决策逐处开启。
+     */
+    hazeState: HazeState? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val metrics = LocalHmpMetrics.current
@@ -46,12 +57,27 @@ fun HMPCard(
     val resolvedPadding = contentPadding
         ?: proportional?.let { Modifier.padding(it.em(ProportionalSteps.COZY)) }
         ?: Modifier.padding(HMPMetricTokens.Compact.cozy)
+    val resolvedContainerColor = if (hazeState != null) {
+        MaterialTheme.colorScheme.surface.copy(alpha = hazeTintAlpha())
+    } else {
+        containerColor
+    }
     Box(
         modifier = Modifier
             .clip(resolvedShape)
             .then(modifier)
+            .then(
+                if (hazeState != null) {
+                    Modifier.hazeEffect(
+                        state = hazeState,
+                        style = hazeStyleForIntensity(),
+                    )
+                } else {
+                    Modifier
+                },
+            )
             .border(metrics.stroke.thin, borderColor, resolvedShape)
-            .background(containerColor, resolvedShape),
+            .background(resolvedContainerColor, resolvedShape),
     ) {
         Column(
             modifier = Modifier

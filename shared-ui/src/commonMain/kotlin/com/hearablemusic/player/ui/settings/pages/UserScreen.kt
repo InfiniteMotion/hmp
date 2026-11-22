@@ -2,8 +2,10 @@ package com.hearablemusic.player.ui.settings.pages
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -12,9 +14,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -27,21 +29,25 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import com.hearablemusic.player.ui.common.components.Avatar
+import com.hearablemusic.player.ui.common.components.HeaderBlurWindow
 import com.hearablemusic.player.ui.common.components.base.HMPCard
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
 import com.hearablemusic.player.ui.common.design.typography.medium
 import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.LocalTopInset
 import com.hearablemusic.player.ui.common.layout.LocalWindowSizeInfo
 import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.layout.WindowWidthSizeClass
 import com.hearablemusic.player.ui.common.navigation.Routes
-import com.hearablemusic.player.ui.common.pages.base.TabScreen
 import com.hearablemusic.player.ui.common.text.UiText
 import com.hearablemusic.player.ui.common.text.asString
 import com.hearablemusic.player.ui.common.text.asUiText
@@ -198,7 +204,11 @@ fun UserScreen(
     val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
     val pPanel = proportional?.em(ProportionalSteps.PANEL) ?: metrics.panel
     val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
-    TabScreen {
+    // 抛弃 TabScreen：内容铺满整屏，顶部让出状态栏；滚进状态栏区的部分由镜像做失焦。
+    val topInset = LocalTopInset.current
+    val userListState = rememberLazyListState()
+    val userDensity = LocalDensity.current
+    val userContent: @Composable () -> Unit = {
         val sizeClass = LocalWindowSizeInfo.current.widthSizeClass
         val isLandscape = LocalWindowSizeInfo.current.isLandscape
         val typo = LocalHmpTypo.current
@@ -247,7 +257,7 @@ fun UserScreen(
 
         if (isLandscape) {
             Column(
-                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = pSection),
+                modifier = Modifier.fillMaxSize().padding(top = pSection),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Row(
@@ -339,7 +349,7 @@ fun UserScreen(
             }
         } else {
             Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()).fillMaxSize(),
+                modifier = Modifier.fillMaxSize(),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Column(
@@ -383,6 +393,29 @@ fun UserScreen(
                 // 给全局悬浮音乐胶囊预留底部空间
                 MiniPlayerSafeSpacer(height = pBar)
             }
+        }
+    }
+    Box(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            state = userListState,
+            modifier = Modifier
+                .fillMaxSize()
+                .drawWithContent {
+                    clipRect(top = with(userDensity) { topInset.toPx() }) {
+                        this@drawWithContent.drawContent()
+                    }
+                },
+            contentPadding = PaddingValues(top = topInset),
+        ) {
+            item(key = "user-content") { userContent() }
+        }
+        HeaderBlurWindow(
+            mainState = userListState,
+            height = topInset,
+            contentPadding = PaddingValues(top = topInset),
+            modifier = Modifier.align(Alignment.TopCenter),
+        ) {
+            item(key = "user-content") { userContent() }
         }
     }
 }

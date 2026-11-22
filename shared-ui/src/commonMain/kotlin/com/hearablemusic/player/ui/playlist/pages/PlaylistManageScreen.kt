@@ -13,7 +13,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledIconButton
@@ -29,10 +31,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
@@ -46,7 +52,9 @@ import com.hearablemusic.player.ui.common.dialogs.viewmodel.DialogManagerViewMod
 import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
 import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.navigation.Routes
+import com.hearablemusic.player.ui.common.pages.base.LocalSubScreenHeaderHeight
 import com.hearablemusic.player.ui.common.pages.base.SubScreen
+import com.hearablemusic.player.ui.common.pages.base.SubScreenHeaderBlur
 import com.hearablemusic.player.ui.common.text.resolveForEffect
 import com.hearablemusic.player.ui.common.util.LoadState
 import com.hearablemusic.player.ui.common.util.LocalAppHazeState
@@ -197,6 +205,27 @@ fun PlaylistManageScreen(
         )
     }
 
+    // 主列表与顶栏镜像共用同一份 item 定义与内边距，保证行高/间距逐像素一致。
+    val listState = rememberLazyListState()
+    val listContent: LazyListScope.() -> Unit = {
+        items(sortedList, key = { it.id }) { playlist ->
+            UserPlaylistRow(
+                playlist = playlist,
+                isEditMode = uiState.isEditMode,
+                onClick = {
+                    haptic.performClick()
+                    navController.add(Routes.Playlist.CustomPlaylist(playlist.id))
+                },
+                onDelete = { screenViewModel.onDeleteRequested(playlist) },
+                onRename = { screenViewModel.onRenameRequested(playlist) },
+                onSetPinned = { pinned ->
+                    haptic.performClick()
+                    screenViewModel.onSetPinned(playlist.id, pinned)
+                },
+            )
+        }
+    }
+
     SubScreen(
         onBackClick = { navController.removeLastOrNull() },
         title = stringResource(Res.string.title_manage_user_playlists),
@@ -219,11 +248,21 @@ fun PlaylistManageScreen(
                 )
             }
         },
+        // 内容铺满：列表首项让位，滚动后条目钻入栏下，由顶栏镜像做失焦。
+        contentOverlapsHeader = true,
+        headerBlur = SubScreenHeaderBlur(
+            state = listState,
+            padding = { h ->
+                PaddingValues(top = h + pCompact, bottom = pCompact, start = pCozy, end = pCozy)
+            },
+            verticalArrangement = Arrangement.spacedBy(pMicro),
+            content = listContent,
+        ),
     ) {
+        val headerHeight = LocalSubScreenHeaderHeight.current
+        val density = LocalDensity.current
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(pCozy),
+            modifier = Modifier.fillMaxSize(),
         ) {
             // 系统歌单不再列出后，只有系统歌单时这里会空 —— 给一句提示，别让页面看起来像坏了
             if (sortedList.isEmpty()) {
@@ -239,27 +278,24 @@ fun PlaylistManageScreen(
                 }
             }
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(vertical = pCompact),
+                state = listState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    // 顶栏区域不画清晰内容：该区域由模糊镜像替代（否则半透明的雾会透出下面的清晰字）。
+                    .drawWithContent {
+                        clipRect(top = with(density) { headerHeight.toPx() }) {
+                            this@drawWithContent.drawContent()
+                        }
+                    },
+                contentPadding = PaddingValues(
+                    top = headerHeight + pCompact,
+                    bottom = pCompact,
+                    start = pCozy,
+                    end = pCozy,
+                ),
                 verticalArrangement = Arrangement.spacedBy(pMicro),
-            ) {
-                items(sortedList, key = { it.id }) { playlist ->
-                    UserPlaylistRow(
-                        playlist = playlist,
-                        isEditMode = uiState.isEditMode,
-                        onClick = {
-                            haptic.performClick()
-                            navController.add(Routes.Playlist.CustomPlaylist(playlist.id))
-                        },
-                        onDelete = { screenViewModel.onDeleteRequested(playlist) },
-                        onRename = { screenViewModel.onRenameRequested(playlist) },
-                        onSetPinned = { pinned ->
-                            haptic.performClick()
-                            screenViewModel.onSetPinned(playlist.id, pinned)
-                        },
-                    )
-                }
-            }
+                content = listContent,
+            )
 
             FilledIconButton(
                 onClick = {

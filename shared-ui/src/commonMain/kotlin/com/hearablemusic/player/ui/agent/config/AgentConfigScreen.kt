@@ -5,16 +5,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -45,7 +42,7 @@ import com.hearablemusic.player.ui.common.design.typography.medium
 import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
 import com.hearablemusic.player.ui.common.layout.LocalWindowSizeInfo
 import com.hearablemusic.player.ui.common.layout.ProportionalSteps
-import com.hearablemusic.player.ui.common.pages.base.SubScreen
+import com.hearablemusic.player.ui.common.pages.base.ScrollableSubScreen
 import com.hearablemusic.player.ui.common.text.asString
 import com.hearablemusic.player.ui.generated.resources.Res
 import com.hearablemusic.player.ui.generated.resources.agent_ai_collapse
@@ -185,7 +182,7 @@ fun AgentConfigScreen(
         expandedPromptKey = null
     }
 
-    SubScreen(
+    ScrollableSubScreen(
         onBackClick = { navController.removeLastOrNull() },
         title = agentLabelFor(agentRole) + stringResource(Res.string.agent_cfg_config_suffix),
     ) {
@@ -202,174 +199,78 @@ fun AgentConfigScreen(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.TopCenter,
         ) {
-            if (isLandscape) {
-                // ── 横屏双栏 ──
+            Column(
+                modifier = Modifier
+                    .widthIn(max = formMaxWidth)
+                    .fillMaxWidth()
+                    .padding(pSection),
+                verticalArrangement = Arrangement.spacedBy(pSection),
+            ) {
+                // ①-⑥ 与横屏分支共用同一组卡片：单双栏只差外层容器，不再各写一遍。
+                ConfigFormLeftColumn(
+                    agentRole = agentRole,
+                    agentEnabled = agentEnabled,
+                    onAgentEnabledChange = viewModel::onAgentEnabledChange,
+                    preferredLang = preferredLang,
+                    onPreferredLangSelected = viewModel::onPreferredLangChange,
+                    temperature = temperature,
+                    onTemperatureChange = viewModel::onTemperatureChange,
+                    useCustomEndpoint = useCustomEndpoint,
+                    onUseCustomEndpointChange = viewModel::onUseCustomEndpointChange,
+                    customEndpoint = customEndpoint,
+                    onCustomEndpointChange = viewModel::onCustomEndpointChange,
+                    customApiKey = customApiKey,
+                    onCustomApiKeyChange = viewModel::onCustomApiKeyChange,
+                    customModel = customModel,
+                    onCustomModelChange = viewModel::onCustomModelChange,
+                    endpointLoaded = endpointLoaded,
+                    globalEndpoint = globalEndpoint,
+                    trustLevel = trustLevel,
+                    onTrustLevelChange = viewModel::onTrustLevelChange,
+                    alwaysAllowCount = policyConfig.alwaysAllow.size,
+                    dailyRecommendCount = dailyRecommendCount,
+                    onDailyRecommendCountChange = viewModel::onDailyRecommendCountChange,
+                    recommendListSize = recommendListSize,
+                    onRecommendListSizeChange = viewModel::onRecommendListSizeChange,
+                    targetCoverage = targetCoverage,
+                    onTargetCoverageChange = viewModel::onTargetCoverageChange,
+                    targetCount = targetCount,
+                    onTargetCountChange = viewModel::onTargetCountChange,
+                    autoRenew = autoRenew,
+                    onAutoRenewChange = viewModel::onAutoRenewChange,
+                )
+                SystemPromptSection(
+                    multiPrompt = multiPrompt,
+                    helloEntries = helloEntries,
+                    resolvedOverrides = resolved.promptOverrides,
+                    expandedPromptKey = expandedPromptKey,
+                    onExpandedPromptKeyChange = { expandedPromptKey = it },
+                    multiPromptTexts = multiPromptTexts,
+                    multiPromptDirty = multiPromptDirty,
+                    onMultiPromptEntryChange = viewModel::onMultiPromptEntryChange,
+                    onMultiPromptRestoreFactory = viewModel::onMultiPromptRestoreFactory,
+                    onMultiPromptRevert = viewModel::onMultiPromptRevert,
+                    preferredLang = preferredLang,
+                    globalReplyLang = globalReplyLang,
+                    systemPrompt = systemPrompt,
+                    onSystemPromptChange = viewModel::onSystemPromptChange,
+                    onRestoreFactoryPrompt = viewModel::onRestoreFactoryPrompt,
+                    onDiscardPromptChanges = viewModel::onDiscardPromptChanges,
+                    promptDirty = promptDirty,
+                    hasOverride = hasOverride,
+                    placeholderCheck = placeholderCheck,
+                    wideRowMaxWidth = wideRowMaxWidth,
+                )
+                // ═══ ⑦ 底部操作（随内容滚动到底，不悬浮）═══
                 Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = pSection, vertical = pSection),
-                    horizontalArrangement = Arrangement.spacedBy(pSection),
-                    verticalAlignment = Alignment.Top,
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(pCompact),
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .weight(0.85f)
-                            .fillMaxHeight()
-                            .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(pCozy),
-                    ) {
-                        ConfigFormLeftColumn(
-                            agentRole = agentRole,
-                            agentEnabled = agentEnabled,
-                            onAgentEnabledChange = viewModel::onAgentEnabledChange,
-                            preferredLang = preferredLang,
-                            onPreferredLangSelected = viewModel::onPreferredLangChange,
-                            temperature = temperature,
-                            onTemperatureChange = viewModel::onTemperatureChange,
-                            useCustomEndpoint = useCustomEndpoint,
-                            onUseCustomEndpointChange = viewModel::onUseCustomEndpointChange,
-                            customEndpoint = customEndpoint,
-                            onCustomEndpointChange = viewModel::onCustomEndpointChange,
-                            customApiKey = customApiKey,
-                            onCustomApiKeyChange = viewModel::onCustomApiKeyChange,
-                            customModel = customModel,
-                            onCustomModelChange = viewModel::onCustomModelChange,
-                            endpointLoaded = endpointLoaded,
-                            globalEndpoint = globalEndpoint,
-                            trustLevel = trustLevel,
-                            onTrustLevelChange = viewModel::onTrustLevelChange,
-                            alwaysAllowCount = policyConfig.alwaysAllow.size,
-                            dailyRecommendCount = dailyRecommendCount,
-                            onDailyRecommendCountChange = viewModel::onDailyRecommendCountChange,
-                            recommendListSize = recommendListSize,
-                            onRecommendListSizeChange = viewModel::onRecommendListSizeChange,
-                            targetCoverage = targetCoverage,
-                            onTargetCoverageChange = viewModel::onTargetCoverageChange,
-                            targetCount = targetCount,
-                            onTargetCountChange = viewModel::onTargetCountChange,
-                            autoRenew = autoRenew,
-                            onAutoRenewChange = viewModel::onAutoRenewChange,
-                        )
-                    }
-                    Column(
-                        modifier = Modifier
-                            .weight(1.15f)
-                            .fillMaxHeight(),
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxWidth()
-                                .verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(pCozy),
-                        ) {
-                            SystemPromptSection(
-                                multiPrompt = multiPrompt,
-                                helloEntries = helloEntries,
-                                resolvedOverrides = resolved.promptOverrides,
-                                expandedPromptKey = expandedPromptKey,
-                                onExpandedPromptKeyChange = { expandedPromptKey = it },
-                                multiPromptTexts = multiPromptTexts,
-                                multiPromptDirty = multiPromptDirty,
-                                onMultiPromptEntryChange = viewModel::onMultiPromptEntryChange,
-                                onMultiPromptRestoreFactory = viewModel::onMultiPromptRestoreFactory,
-                                onMultiPromptRevert = viewModel::onMultiPromptRevert,
-                                preferredLang = preferredLang,
-                                globalReplyLang = globalReplyLang,
-                                systemPrompt = systemPrompt,
-                                onSystemPromptChange = viewModel::onSystemPromptChange,
-                                onRestoreFactoryPrompt = viewModel::onRestoreFactoryPrompt,
-                                onDiscardPromptChanges = viewModel::onDiscardPromptChanges,
-                                promptDirty = promptDirty,
-                                hasOverride = hasOverride,
-                                placeholderCheck = placeholderCheck,
-                            )
-                        }
-                        Spacer(Modifier.height(pCozy))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(pCompact),
-                        ) {
-                            Button(onClick = reset, modifier = Modifier.weight(1f)) { Text(stringResource(Res.string.agent_cfg_restore_default)) }
-                            Button(onClick = save, modifier = Modifier.weight(1f)) { Text(stringResource(Res.string.agent_cfg_save)) }
-                        }
-                    }
+                    Button(onClick = reset, modifier = Modifier.weight(1f)) { Text(stringResource(Res.string.agent_cfg_restore_default)) }
+                    Button(onClick = save, modifier = Modifier.weight(1f)) { Text(stringResource(Res.string.agent_cfg_save)) }
                 }
-            } else {
-                Column(
-                    modifier = Modifier
-                        .widthIn(max = formMaxWidth)
-                        .verticalScroll(rememberScrollState())
-                        .fillMaxWidth()
-                        .padding(pSection),
-                    verticalArrangement = Arrangement.spacedBy(pSection),
-                ) {
-                    // ①-⑥ 与横屏分支共用同一组卡片：单双栏只差外层容器，不再各写一遍。
-                    ConfigFormLeftColumn(
-                        agentRole = agentRole,
-                        agentEnabled = agentEnabled,
-                        onAgentEnabledChange = viewModel::onAgentEnabledChange,
-                        preferredLang = preferredLang,
-                        onPreferredLangSelected = viewModel::onPreferredLangChange,
-                        temperature = temperature,
-                        onTemperatureChange = viewModel::onTemperatureChange,
-                        useCustomEndpoint = useCustomEndpoint,
-                        onUseCustomEndpointChange = viewModel::onUseCustomEndpointChange,
-                        customEndpoint = customEndpoint,
-                        onCustomEndpointChange = viewModel::onCustomEndpointChange,
-                        customApiKey = customApiKey,
-                        onCustomApiKeyChange = viewModel::onCustomApiKeyChange,
-                        customModel = customModel,
-                        onCustomModelChange = viewModel::onCustomModelChange,
-                        endpointLoaded = endpointLoaded,
-                        globalEndpoint = globalEndpoint,
-                        trustLevel = trustLevel,
-                        onTrustLevelChange = viewModel::onTrustLevelChange,
-                        alwaysAllowCount = policyConfig.alwaysAllow.size,
-                        dailyRecommendCount = dailyRecommendCount,
-                        onDailyRecommendCountChange = viewModel::onDailyRecommendCountChange,
-                        recommendListSize = recommendListSize,
-                        onRecommendListSizeChange = viewModel::onRecommendListSizeChange,
-                        targetCoverage = targetCoverage,
-                        onTargetCoverageChange = viewModel::onTargetCoverageChange,
-                        targetCount = targetCount,
-                        onTargetCountChange = viewModel::onTargetCountChange,
-                        autoRenew = autoRenew,
-                        onAutoRenewChange = viewModel::onAutoRenewChange,
-                    )
-                    SystemPromptSection(
-                        multiPrompt = multiPrompt,
-                        helloEntries = helloEntries,
-                        resolvedOverrides = resolved.promptOverrides,
-                        expandedPromptKey = expandedPromptKey,
-                        onExpandedPromptKeyChange = { expandedPromptKey = it },
-                        multiPromptTexts = multiPromptTexts,
-                        multiPromptDirty = multiPromptDirty,
-                        onMultiPromptEntryChange = viewModel::onMultiPromptEntryChange,
-                        onMultiPromptRestoreFactory = viewModel::onMultiPromptRestoreFactory,
-                        onMultiPromptRevert = viewModel::onMultiPromptRevert,
-                        preferredLang = preferredLang,
-                        globalReplyLang = globalReplyLang,
-                        systemPrompt = systemPrompt,
-                        onSystemPromptChange = viewModel::onSystemPromptChange,
-                        onRestoreFactoryPrompt = viewModel::onRestoreFactoryPrompt,
-                        onDiscardPromptChanges = viewModel::onDiscardPromptChanges,
-                        promptDirty = promptDirty,
-                        hasOverride = hasOverride,
-                        placeholderCheck = placeholderCheck,
-                        wideRowMaxWidth = wideRowMaxWidth,
-                    )
-                    // ═══ ⑦ 底部操作（随内容滚动到底，不悬浮）═══
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(pCompact),
-                    ) {
-                        Button(onClick = reset, modifier = Modifier.weight(1f)) { Text(stringResource(Res.string.agent_cfg_restore_default)) }
-                        Button(onClick = save, modifier = Modifier.weight(1f)) { Text(stringResource(Res.string.agent_cfg_save)) }
-                    }
-                    // 给全局悬浮音乐胶囊预留底部空间
-                    MiniPlayerSafeSpacer(height = pBar)
-                }
+                // 给全局悬浮音乐胶囊预留底部空间
+                MiniPlayerSafeSpacer(height = pBar)
             }
         }
     }

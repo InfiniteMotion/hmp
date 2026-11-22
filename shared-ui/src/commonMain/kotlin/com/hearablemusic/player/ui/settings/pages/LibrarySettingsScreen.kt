@@ -46,7 +46,7 @@ import com.hearablemusic.player.ui.common.design.typography.medium
 import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
 import com.hearablemusic.player.ui.common.layout.LocalWindowSizeInfo
 import com.hearablemusic.player.ui.common.layout.ProportionalSteps
-import com.hearablemusic.player.ui.common.pages.base.SubScreen
+import com.hearablemusic.player.ui.common.pages.base.ScrollableSubScreen
 import com.hearablemusic.player.ui.generated.resources.Res
 import com.hearablemusic.player.ui.generated.resources.add_directory
 import com.hearablemusic.player.ui.generated.resources.analyzed_songs
@@ -145,14 +145,13 @@ fun LibrarySettingsScreen(
         }
     }
 
-    SubScreen(
+    ScrollableSubScreen(
         onBackClick = { navController.removeLastOrNull() },
         title = stringResource(Res.string.library_settings),
     ) {
         val isLandscape = LocalWindowSizeInfo.current.isLandscape
         Column(
             modifier = Modifier
-                .verticalScroll(rememberScrollState())
                 .fillMaxWidth()
                 .padding(pSection),
             verticalArrangement = Arrangement.spacedBy(pSection),

@@ -2,6 +2,7 @@ package com.hearablemusic.player.ui.library.pages.components.musiclist
 
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import com.hearablemusic.player.ui.common.design.metrics.HMPMetricTokens
@@ -664,3 +665,18 @@ fun libraryPresetMusicListConfig(
     indexJump = IndexJumpConfig(enabled = true, letterToIndex = ::defaultLetterToIndex),
     scrollbar = ScrollbarConfig(enabled = true),
 )
+
+/**
+ * 7.7 列表项「溢出顶栏即模糊」的局部配置（歌词式离焦，替代 haze）。
+ *
+ * [barBottomY]：顶栏底边在窗口坐标的 y；列表项顶部越过它即视为钻入顶栏、需模糊。
+ * [blurRadius]：模糊半径（dp）。null 表示未启用（其它列表页不受影响）。
+ */
+data class TopBlurConfig(
+    val barBottomY: Float,
+    val blurRadius: Float,
+    /** 触发缓冲（px）：item 顶部越过顶栏底边这么多后才开始模糊，避免刚碰到就糊。 */
+    val triggerOffsetPx: Float = 0f,
+)
+
+val LocalTopBlur = compositionLocalOf<TopBlurConfig?> { null }

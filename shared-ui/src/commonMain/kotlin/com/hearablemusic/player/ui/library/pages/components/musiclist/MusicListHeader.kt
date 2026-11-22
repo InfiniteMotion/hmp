@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -52,7 +52,7 @@ private val HeaderRowBottomPadding = HMPMetricTokens.Compact.micro
 
 /** 头部行内容高度（与 IconButton 一致），总高度 = VerticalPadding + ContentHeight + BottomPadding */
 private val HeaderRowContentHeight = HMPMetricTokens.Compact.block
-private val HeaderBarTotalHeight = HeaderRowVerticalPadding + HeaderRowContentHeight + HeaderRowBottomPadding
+internal val HeaderBarTotalHeight = HeaderRowVerticalPadding + HeaderRowContentHeight + HeaderRowBottomPadding
 
 /** 数字 label 固定宽度，避免数量变化时布局偏移 */
 private val CountLabelWidth = HMPMetricTokens.Compact.block
@@ -131,7 +131,10 @@ private fun SimpleHeader(
                 text = "$listCount",
                 style = typo.subtitle,
                 color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.width(CountLabelWidth),
+                // 单行硬约束：数字位数多/字号大时不换行，宽度按内容自然增长（保底 CountLabelWidth 对齐）。
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.widthIn(min = CountLabelWidth),
             )
         }
         if (trailing != null) trailing()
@@ -224,7 +227,9 @@ private fun FullHeader(
                     text = "$listCount",
                     style = typo.subtitle,
                     color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.width(CountLabelWidth),
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.widthIn(min = CountLabelWidth),
                 )
             }
             IconButton(

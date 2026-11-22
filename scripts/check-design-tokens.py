@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """设计 token 守门（D8-03 三-4 建立；2026-11-04 升级为全量禁止，无基线概念）。
 
-规则表驱动：**一次遍历**所有源文件，把每行交给 `RULES` 里的 7 条规则；
+规则表驱动：**一次遍历**所有源文件，把每行交给 `RULES` 里的 8 条规则；
 命中产结构化 `Finding`，按文件分组报告。无存量容忍，例外逐行申报。
 
-四组禁令（对应 hmp-design.md §9.1）：
+四组禁令（对应 hmp-design.md §9.1）+ 一条 7.7 防回归门禁（R6）：
 - 尺寸：非 0 裸 `.dp/.sp` → `LocalHmpMetrics` 12 档 / `HMPMetricTokens.Compact` /
   `LayoutConstraints` 具名常量。
 - 色值：硬编码 `Color(0x…)` → `ColorTokens` / `AgentStatusColors` / `HelloCardPalette`；
@@ -12,6 +12,8 @@
 - 排版：`MaterialTheme.typography` / `m3ComponentTypography` → `LocalHmpTypo` 9 角色。
 - 动效：`tween(数字)` / `durationMillis = 数字` / `spring(dampingRatio=…)` → `HmpMotion`；
   `AnimatedVisibility` / `AnimatedContent` / `Crossfade` 必须显式带 spec。
+- 场景值进尺寸（R6，2026-11-15 新增）：`widthDp` / `widthSizeClass` 等场景判据不得同行
+  落入 `.dp` / `padding` / `size` 等尺寸表达式（7.7 比例布局防回归）。
 
 豁免（逐文件列名，不整目录放行）：
 - `TOKEN_FILES`：五类 token 定义文件；

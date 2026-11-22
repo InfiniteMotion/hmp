@@ -220,13 +220,14 @@ internal fun FamilyAnniversaryCard(
                         modifier = Modifier.padding(top = pHair),
                     )
 
-                    // 分割线
+                    // 分割线：padding 必须在 height/background 之前 —— 顺序颠倒时 padding
+                    // 作用在 1dp 的线内部，撑不出任何上下间距，标题与文案会贴线（原 bug）。
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .padding(vertical = pCompact)
                             .height(metrics.stroke.thin)
-                            .background(Color.White.copy(alpha = 0.2f))
-                            .padding(vertical = pCompact),
+                            .background(Color.White.copy(alpha = 0.2f)),
                     )
 
                     // 情感文案（Llm 生成的那句话）
