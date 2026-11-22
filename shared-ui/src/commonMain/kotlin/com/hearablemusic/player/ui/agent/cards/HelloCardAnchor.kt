@@ -3,19 +3,20 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
@@ -32,21 +33,30 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.hearablemusic.player.ui.common.design.colors.HelloCardPalette
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.util.activityViewModel
 import com.hearablemusic.player.ui.generated.resources.Res
 import com.hearablemusic.player.ui.generated.resources.card_anchor_not_playing
 import com.hearablemusic.player.ui.generated.resources.card_unknown
 import com.hearablemusic.player.ui.generated.resources.none
 import com.hearablemusic.player.ui.platform.PlaybackController
+import com.hearablemusic.player.ui.player.pages.AdvancedLyrics
+import com.hearablemusic.player.ui.player.viewmodel.LyricsPresentation
+import com.hearablemusic.player.ui.player.viewmodel.PlayerScreenViewModel
 import com.hmp.domain.agent.card.AnchorContent
 import com.hmp.domain.agent.card.SlideCard
 import com.hmp.domain.agent.card.SlideType
 import com.hmp.domain.agent.card.TimePhase
+import com.hmp.domain.config.LyricsAlignment
 import com.hmp.domain.music.MusicInfo
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
@@ -102,10 +112,14 @@ internal fun FamilyAnchorCard(
     onCardClick: ((SlideCard) -> Unit)? = null,
     onLongClick: ((SlideCard) -> Unit)? = null,
     isCurrentPage: Boolean = true,
-    /** 当前行歌词：由 HelloCardsViewModel 解析并去重后下发。 */
-    currentLyricLine: String? = null,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     val c = card.content as AnchorContent
     val typo = LocalHmpTypo.current
 
@@ -128,8 +142,13 @@ internal fun FamilyAnchorCard(
     // 谁读谁重组。进度条下沉到叶子组件，卡片主体不再以 10Hz 重组。
     val pbController = koinInject<PlaybackController>()
     val positionState = pbController.currentPosition.collectAsState()
+    // 歌词取自应用级 PlayerScreenViewModel：它已用 LyricsTimingGenerator 补全时间轴
+    // （lineEnds / 逐字 / 双语都依赖这份数据），卡片不再自己 parse。
+    val playerViewModel: PlayerScreenViewModel = activityViewModel()
+    val playerUiState by playerViewModel.uiState.collectAsState()
+    val lyrics by remember { derivedStateOf { playerUiState.player.lyrics } }
 
-    val clickMod = modifier.clip(RoundedCornerShape(metrics.section)).let { m ->
+    val clickMod = modifier.clip(RoundedCornerShape(pSection)).let { m ->
         when {
             onLongClick != null -> m.pointerInput(card.cardId) {
                 detectTapGestures(
@@ -146,8 +165,10 @@ internal fun FamilyAnchorCard(
 
     Card(
         modifier = clickMod,
-        shape = RoundedCornerShape(metrics.section),
+        shape = RoundedCornerShape(pSection),
         colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+        // 与全项目其它 Card 一致：关闭 Material3 默认 1dp 阴影（深底上会在圆角边缘显出一圈假描边）
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Box(
             modifier = Modifier
@@ -160,119 +181,132 @@ internal fun FamilyAnchorCard(
                         ),
                     ),
                 )
-                .padding(metrics.cozy),
+                .padding(pCozy),
         ) {
-            Row(
-                modifier = Modifier.fillMaxSize(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(
-                    modifier = Modifier.weight(2f),
-                ) {
-                    when {
-                        c.albumArtUri != null -> AsyncImage(
-                            model = c.albumArtUri,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.clip(RoundedCornerShape(metrics.section)),
-                        )
-
-                        else -> Image(
-                            painter = painterResource(Res.drawable.none),
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.clip(RoundedCornerShape(metrics.section)),
-                        )
-                    }
-                }
-
-                // 右侧：歌名 + 艺术家 + 当前歌词 + 元数据
-                Column(
-                    modifier = Modifier.weight(1f).padding(metrics.compact),
-                ) {
-                    Text(
-                        text = c.trackTitle ?: stringResource(Res.string.card_anchor_not_playing),
-                        style = typo.footnote.copy(fontWeight = FontWeight.Bold),
-                        color = Color.White,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Spacer(Modifier.height(metrics.micro))
-                    Text(
-                        text = c.artistName ?: stringResource(Res.string.card_unknown),
-                        style = typo.caption,
-                        color = Color.White.copy(alpha = 0.75f),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    // 当前行歌词（有歌词才显示）：解析与去重都在 VM
-                    currentLyricLine?.let { lyric ->
-                        Spacer(Modifier.height(metrics.compact))
-                        Text(
-                            text = lyric,
-                            style = typo.micro,
-                            color = Color.White.copy(alpha = 0.65f),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    Spacer(Modifier.height(metrics.cozy))
-                    if (c.durationSec > 0) {
-                        Column {
-                            AnchorProgressBar(
-                                positionState = positionState,
-                                durationSec = c.durationSec,
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                AnchorElapsedText(positionState = positionState)
-                                Text(
-                                    text = formatDurationSec(c.durationSec),
-                                    style = typo.micro,
-                                    color = Color.White.copy(alpha = 0.45f),
-                                )
-                            }
-                        }
-                    }
-                }
+            // 封面边长 = min(卡片高 × 0.78, 可用宽 − 文字保底)；文字列用 weight 吃掉剩余。
+            // 封面恒为正方形，宽度富余时长到高度上限，紧张时让位保证文字可读（此前无尺寸约束，
+            // 平板左列变宽后图片被 Crop 切成横条）。
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                // 两栏（手机同样适用）：左栏静态信息竖排，右栏整块歌词。
+                // 左栏按可用宽的 44% 定，封面再受卡片高的 0.78 限制，避免左栏过高。
+                AnchorTwoColumnLayout(
+                    albumArtUri = c.albumArtUri,
+                    title = c.trackTitle ?: stringResource(Res.string.card_anchor_not_playing),
+                    artist = c.artistName ?: stringResource(Res.string.card_unknown),
+                    lyrics = lyrics,
+                    isActive = isCurrentPage,
+                    positionState = positionState,
+                    columnWidth = maxWidth * LEFT_COLUMN_FRACTION,
+                    coverSide = minOf(
+                        maxWidth * LEFT_COLUMN_FRACTION,
+                        maxHeight * COVER_HEIGHT_FRACTION,
+                    ),
+                    modifier = Modifier.fillMaxSize(),
+                )
             }
         }
     }
 }
 
-/** 进度条：进度 lambda 里读 State，只触发绘制阶段更新，不重组卡片。 */
+/** 封面不超过卡片高度的比例：宽度富余时封面长到的高度上限。 */
+private const val COVER_HEIGHT_FRACTION = 0.78f
+
+/**
+ * Anchor 卡两栏布局：左栏竖排静态信息（封面 / 歌名 / 艺人 / 进度），右栏整块给歌词。
+ *
+ * 所有场景统一使用（2026-11-15 用户定）；左栏宽由调用方按可用宽比例给出。
+ * 目前歌词只显示当前行（放大居中）—— 后续接 `LyricsPresentation` 换滚动列表时，
+ * 只需替换右栏内容，左栏与整体结构不动。
+ */
 @Composable
-private fun AnchorProgressBar(
+private fun AnchorTwoColumnLayout(
+    albumArtUri: String?,
+    title: String,
+    artist: String,
+    lyrics: LyricsPresentation?,
+    isActive: Boolean,
     positionState: State<Long>,
-    durationSec: Int,
+    columnWidth: Dp,
+    coverSide: Dp,
+    modifier: Modifier = Modifier,
 ) {
     val metrics = LocalHmpMetrics.current
-    LinearProgressIndicator(
-        progress = {
-            if (durationSec > 0) {
-                (positionState.value / 1000f / durationSec).coerceIn(0f, 1f)
-            } else {
-                0f
+    val typo = LocalHmpTypo.current
+    val proportional = LocalProportionalScope.current
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // ── 左栏：封面 + 静态信息（竖排）──
+        Column(
+            modifier = Modifier.width(columnWidth),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(coverSide)
+                    // 封面是卡片内子元素，圆角比卡片本身（pSection）小一档
+                    .clip(RoundedCornerShape(pBase)),
+            ) {
+                if (albumArtUri != null) {
+                    AsyncImage(
+                        model = albumArtUri,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    Image(
+                        painter = painterResource(Res.drawable.none),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
             }
-        },
-        modifier = Modifier.fillMaxWidth().height(metrics.hair),
-        color = Color.White.copy(alpha = 0.8f),
-        trackColor = Color.White.copy(alpha = 0.15f),
-    )
+            Spacer(Modifier.height(pCompact))
+            Text(
+                text = title,
+                style = typo.subtitle.copy(fontWeight = FontWeight.Bold),
+                color = Color.White,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(pMicro))
+            Text(
+                text = artist,
+                style = typo.footnote,
+                color = Color.White.copy(alpha = 0.72f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+            )
+        }
+
+        Spacer(Modifier.width(pCozy))
+
+        // ── 右栏：复用高级歌词组件（逐字关闭，卡片内不需要卡拉 OK）──
+        AdvancedLyrics(
+            modifier = Modifier.weight(1f).fillMaxHeight(),
+            lyricsPresentation = lyrics,
+            currentPosition = positionState.value,
+            originalTextSize = 12,
+            translatedTextSize = 10,
+            lineSpacing = 2,
+            karaokeEnabled = false,
+            isPlaying = isActive,
+            alignment = LyricsAlignment.CENTER,
+            // 卡片右栏只有 150–330dp，默认 pBlock 行内边距会吃掉近半宽度
+            lineHorizontalPadding = pMicro,
+        )
+    }
 }
 
-/** 已播时间：按秒派生，1Hz 更新且只重组这一个 Text。 */
-@Composable
-private fun AnchorElapsedText(positionState: State<Long>) {
-    val typo = LocalHmpTypo.current
-    val elapsedSec by remember(positionState) {
-        derivedStateOf { (positionState.value / 1000L).toInt() }
-    }
-    Text(
-        text = formatDurationSec(elapsedSec),
-        style = typo.micro,
-        color = Color.White.copy(alpha = 0.45f),
-    )
-}
+/** 左栏占可用宽的比例：手机上保证右栏仍能放下 7–8 个中文字/行。 */
+private const val LEFT_COLUMN_FRACTION = 0.44f

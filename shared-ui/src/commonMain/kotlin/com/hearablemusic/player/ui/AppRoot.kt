@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.pager.rememberPagerState
@@ -41,6 +42,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalDensity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -68,8 +70,11 @@ import com.hearablemusic.player.ui.common.dialogs.base.MessageToast
 import com.hearablemusic.player.ui.common.dialogs.viewmodel.DialogEvent
 import com.hearablemusic.player.ui.common.dialogs.viewmodel.DialogManagerViewModel
 import com.hearablemusic.player.ui.common.dialogs.viewmodel.DialogViewModel
+import com.hearablemusic.player.ui.common.layout.LocalShellInsets
 import com.hearablemusic.player.ui.common.layout.LocalTitleBarInset
 import com.hearablemusic.player.ui.common.layout.LocalWindowSizeInfo
+import com.hearablemusic.player.ui.common.layout.ProportionalBox
+import com.hearablemusic.player.ui.common.layout.ShellInsets
 import com.hearablemusic.player.ui.common.layout.WindowWidthSizeClass
 import com.hearablemusic.player.ui.common.layout.rememberAppWindowSizeInfo
 import com.hearablemusic.player.ui.common.navigation.Routes
@@ -279,11 +284,39 @@ fun AppRoot(darkTheme: Boolean) {
         ProvideHazeRenderSettings(
             settings = hazeRenderSettings,
         ) {
+            // 7.7 底部留空契约按「当前场景是否真的渲染底部悬浮壳层」计算。
+            // 手机横屏（融合侧栏）+ Tab 页、以及播放/歌词/对话子页都不渲染底栏；
+            // 若仍按 metrics.row 留 6–18%，会凭空吃掉一块屏幕（Android 手机横屏实测）。
+            // 刻意不按「播放条显隐」算：那会让播放开始/结束时整页重排。
+            val onTabPage = navController.size == 1 && navController.lastOrNull() is Routes.Main.Tabs
+            val bottomBarHostPage = navController.none {
+                it is Routes.Player.Player || it is Routes.Player.Lyrics || it is Routes.Companion.Chat
+            }
+            val hasBottomBar = (!windowSizeInfo.useFusionSidebar || !onTabPage) && bottomBarHostPage
+            // 系统导航栏 / 手势区高度：底栏已 navigationBarsPadding，内容留空必须同步加上，
+            // 否则底栏上移后仍按 80dp 留空 → 内容被压（Android 平板竖屏实测）。
+            val navBarDp = with(LocalDensity.current) {
+                WindowInsets.navigationBars.getBottom(this).toDp().value
+            }
             CompositionLocalProvider(
                 LocalWindowSizeInfo provides windowSizeInfo,
                 LocalHmpTypo provides typo,
                 LocalHmpMetrics provides metrics,
                 LocalAppHazeState provides hazeState,
+                // 7.7 比例布局：壳层把底栏让位声明为「视口高度比例」，页面只读契约，
+                // 不读底栏实现。底栏后续按布局自适应时，只需改这里的换算来源。
+                LocalShellInsets provides ShellInsets(
+                    bottomFraction = if (hasBottomBar) {
+                        // 底栏是「全局恒定 48dp 体系」（用户决策 2026-08-27），实际高度 =
+                        // 内容 48 + 上下 padding 8×2 + 底 padding 16 = 80dp，**不随窗口档变化**。
+                        // 不能拿 metrics.row（80/96/112）估算 —— 平板横屏会多留 16–19dp 空白。
+                        ((BOTTOM_FUSION_BAR_HEIGHT + navBarDp) / windowSizeInfo.heightDp.coerceAtLeast(1f))
+                            .coerceIn(0.06f, 0.22f)
+                    } else {
+                        // 无底栏场景只留最小呼吸区，避免内容贴到手势区
+                        0.02f
+                    },
+                ),
             ) {
                 CompositionLocalProvider(
                     LocalTabHeaderContent provides tabHeader,
@@ -464,7 +497,14 @@ fun AppRoot(darkTheme: Boolean) {
                                             )
                                         }
                                         Box(Modifier.weight(1f).fillMaxSize()) {
-                                            navContent()
+                                            // 7.7 兜底比例作用域：覆盖不在 SubScreen / TabScreen 内的页面
+                                            // （播放 / 歌词 / 启动 / 推荐列表 / 用户）。字号仍由各页面容器决定。
+                                            ProportionalBox(
+                                                modifier = Modifier.fillMaxSize(),
+                                                scaleTypography = false,
+                                            ) {
+                                                navContent()
+                                            }
                                         }
                                     }
                                 } else {
@@ -474,7 +514,13 @@ fun AppRoot(darkTheme: Boolean) {
                                             if (windowSizeInfo.isLandscape) Modifier.displayCutoutPadding() else Modifier,
                                         ),
                                     ) {
-                                        navContent()
+                                        // 7.7 兜底比例作用域（同 Medium 分支，字号仍由页面容器决定）
+                                        ProportionalBox(
+                                            modifier = Modifier.fillMaxSize(),
+                                            scaleTypography = false,
+                                        ) {
+                                            navContent()
+                                        }
                                     }
                                 }
                             }
@@ -624,3 +670,9 @@ fun AppRoot(darkTheme: Boolean) {
         }
     }
 }
+
+/**
+ * 底部融合栏的实际高度（dp）：内容区 48 + 上下 padding 8×2 + 底 padding 16 = 80。
+ * 与 `BottomFusionBar` 的「全局恒定 48dp 体系」一致；改底栏结构时**必须同步这个数**。
+ */
+private const val BOTTOM_FUSION_BAR_HEIGHT = 80f

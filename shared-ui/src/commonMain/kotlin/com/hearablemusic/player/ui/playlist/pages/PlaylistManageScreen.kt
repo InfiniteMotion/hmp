@@ -43,6 +43,8 @@ import com.hearablemusic.player.ui.common.design.typography.medium
 import com.hearablemusic.player.ui.common.dialogs.CreatePlaylistDialog
 import com.hearablemusic.player.ui.common.dialogs.MusicPickerDialog
 import com.hearablemusic.player.ui.common.dialogs.viewmodel.DialogManagerViewModel
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.navigation.Routes
 import com.hearablemusic.player.ui.common.pages.base.SubScreen
 import com.hearablemusic.player.ui.common.text.resolveForEffect
@@ -102,6 +104,15 @@ fun PlaylistManageScreen(
     val dialogManager = dialogManagerViewModel.dialogManager
     val playlistCreatedMessage = stringResource(Res.string.playlist_created)
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBar = proportional?.em(ProportionalSteps.BAR) ?: metrics.bar
+    val pBlock = proportional?.em(ProportionalSteps.BLOCK) ?: metrics.block
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
+    val pRow = proportional?.em(ProportionalSteps.ROW) ?: metrics.row
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
 
     // 弹窗归屏：新建后跳到新歌单，结果不再经应用级 VM 的回调字段
     LaunchedEffect(Unit) {
@@ -195,7 +206,7 @@ fun PlaylistManageScreen(
                     haptic.performClick()
                     screenViewModel.onToggleEditMode()
                 },
-                modifier = Modifier.size(metrics.block),
+                modifier = Modifier.size(pBlock),
                 colors = IconButtonDefaults.filledIconButtonColors(
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -204,7 +215,7 @@ fun PlaylistManageScreen(
                 Icon(
                     painter = painterResource(if (uiState.isEditMode) Res.drawable.ic_gallery_material_select_checkbox else Res.drawable.gearshape),
                     contentDescription = stringResource(Res.string.edit_list),
-                    modifier = Modifier.size(metrics.cozy),
+                    modifier = Modifier.size(pCozy),
                 )
             }
         },
@@ -212,7 +223,7 @@ fun PlaylistManageScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(metrics.cozy),
+                .padding(pCozy),
         ) {
             // 系统歌单不再列出后，只有系统歌单时这里会空 —— 给一句提示，别让页面看起来像坏了
             if (sortedList.isEmpty()) {
@@ -229,8 +240,8 @@ fun PlaylistManageScreen(
             }
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(vertical = metrics.compact),
-                verticalArrangement = Arrangement.spacedBy(metrics.micro),
+                contentPadding = PaddingValues(vertical = pCompact),
+                verticalArrangement = Arrangement.spacedBy(pMicro),
             ) {
                 items(sortedList, key = { it.id }) { playlist ->
                     UserPlaylistRow(
@@ -258,8 +269,8 @@ fun PlaylistManageScreen(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
-                    .padding(bottom = metrics.row)
-                    .size(metrics.bar),
+                    .padding(bottom = pRow)
+                    .size(pBar),
                 colors = IconButtonDefaults.filledIconButtonColors(
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -268,7 +279,7 @@ fun PlaylistManageScreen(
                 Icon(
                     painter = painterResource(Res.drawable.plus),
                     contentDescription = stringResource(Res.string.edit_list),
-                    modifier = Modifier.size(metrics.section),
+                    modifier = Modifier.size(pSection),
                 )
             }
         }
@@ -310,21 +321,31 @@ private fun UserPlaylistRow(
     onSetPinned: (Boolean) -> Unit,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBar = proportional?.em(ProportionalSteps.BAR) ?: metrics.bar
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pBlock = proportional?.em(ProportionalSteps.BLOCK) ?: metrics.block
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pHair = proportional?.em(ProportionalSteps.HAIR) ?: metrics.hair
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     val typo = LocalHmpTypo.current
     val haptic = rememberHapticFeedback()
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(metrics.base))
+            .clip(RoundedCornerShape(pBase))
             .clickable(onClick = onClick)
-            .padding(vertical = metrics.compact, horizontal = metrics.micro),
+            .padding(vertical = pCompact, horizontal = pMicro),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(metrics.cozy),
+        horizontalArrangement = Arrangement.spacedBy(pCozy),
     ) {
         Box(
             modifier = Modifier
-                .size(metrics.bar)
-                .clip(RoundedCornerShape(metrics.compact)),
+                .size(pBar)
+                .clip(RoundedCornerShape(pCompact)),
         ) {
             if (playlist.coverUri != null && playlist.coverUri!!.isNotBlank()) {
                 AsyncImage(
@@ -343,7 +364,7 @@ private fun UserPlaylistRow(
                     Icon(
                         painter = painterResource(Res.drawable.music_note_list),
                         contentDescription = null,
-                        modifier = Modifier.size(metrics.block),
+                        modifier = Modifier.size(pBlock),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                     )
                 }
@@ -376,7 +397,7 @@ private fun UserPlaylistRow(
                         color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = metrics.hair),
+                        modifier = Modifier.padding(top = pHair),
                     )
                 }
             }
@@ -385,11 +406,11 @@ private fun UserPlaylistRow(
             Icon(
                 painter = painterResource(Res.drawable.chevron_right),
                 contentDescription = null,
-                modifier = Modifier.size(metrics.cozy),
+                modifier = Modifier.size(pCozy),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(metrics.micro)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(pMicro)) {
                 IconButton(
                     onClick = {
                         haptic.performClick()
@@ -403,7 +424,7 @@ private fun UserPlaylistRow(
                         contentDescription = stringResource(
                             if (playlist.isPinned) Res.string.unpin_playlist else Res.string.pin_playlist,
                         ),
-                        modifier = Modifier.size(metrics.section),
+                        modifier = Modifier.size(pSection),
                         tint = MaterialTheme.colorScheme.primary,
                     )
                 }
@@ -422,7 +443,7 @@ private fun UserPlaylistRow(
                     Icon(
                         painter = painterResource(Res.drawable.trash),
                         contentDescription = stringResource(Res.string.delete_playlist),
-                        modifier = Modifier.size(metrics.section),
+                        modifier = Modifier.size(pSection),
                         tint = MaterialTheme.colorScheme.error,
                     )
                 }

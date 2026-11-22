@@ -18,6 +18,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import com.hearablemusic.player.ui.common.design.animation.HmpMotion
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 
 @Composable
 fun TabPageIndicator(
@@ -28,9 +30,15 @@ fun TabPageIndicator(
     inactiveColor: Color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.3f),
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBlock = proportional?.em(ProportionalSteps.BLOCK) ?: metrics.block
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pHair = proportional?.em(ProportionalSteps.HAIR) ?: metrics.hair
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
     Row(
         modifier = modifier.fillMaxWidth()
-            .padding(top = metrics.cozy),
+            .padding(top = pCozy),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -40,17 +48,17 @@ fun TabPageIndicator(
                 targetValue = if (isSelected) activeColor else inactiveColor,
                 animationSpec = HmpMotion.micro(),
             )
-            val barWidth = metrics.block
-            val barHeight = metrics.hair
+            val barWidth = pBlock
+            val barHeight = pHair
 
             Box(
                 modifier = Modifier
                     .width(barWidth)
                     .height(barHeight)
-                    .padding(horizontal = metrics.micro)
+                    .padding(horizontal = pMicro)
                     .background(
                         color = barColor,
-                        shape = RoundedCornerShape(metrics.hair),
+                        shape = RoundedCornerShape(pHair),
                     ),
             )
         }

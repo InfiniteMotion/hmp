@@ -15,6 +15,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hmp.domain.music.MusicInfo
 
 /**
@@ -31,6 +33,9 @@ internal fun MusicListContent(
     modifier: Modifier = Modifier,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
     if (musicInfoList.isEmpty() && config.emptyContent != null) {
         Box(
             modifier = modifier
@@ -59,7 +64,7 @@ internal fun MusicListContent(
             ) { rowIndex, row ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(metrics.compact),
+                    horizontalArrangement = Arrangement.spacedBy(pCompact),
                 ) {
                     row.forEachIndexed { colIndex, musicInfo ->
                         val flatIndex = rowIndex * columns + colIndex

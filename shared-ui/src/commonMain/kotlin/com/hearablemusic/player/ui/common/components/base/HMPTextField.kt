@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -24,6 +25,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 
 /**
  * HMP 基础搜索/输入框组件。
@@ -37,8 +40,8 @@ import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
  * 统一样式：
  *   - 背景 surfaceVariant 60% 半透明（不遮挡动态背景）
  *   - 边框 1dp outlineVariant
- *   - 圆角 corner.lg（响应式 token）
- *   - 高度 44dp
+ *   - 圆角 corner.lg（响应式 token；比例作用域内改为相对容器高）
+ *   - 高度：默认 `em(BAR)`（回退 `metrics.bar`）；`fillContainerHeight = true` 时由父容器比例分配
  */
 @Composable
 fun HMPTextField(
@@ -50,6 +53,11 @@ fun HMPTextField(
     onClick: (() -> Unit)? = null,
     leadingContent: (@Composable () -> Unit)? = null,
     trailingContent: (@Composable () -> Unit)? = null,
+    /**
+     * 7.7 比例布局：为 `true` 时高度由父容器分配（`fillMaxHeight`），不再自己钉死一个
+     * 档位高度；默认 `false` 保持旧行为，其它页面可逐屏迁移。
+     */
+    fillContainerHeight: Boolean = false,
     onFocusChanged: (Boolean) -> Unit = {},
     singleLine: Boolean = true,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
@@ -59,17 +67,30 @@ fun HMPTextField(
 ) {
     val metrics = LocalHmpMetrics.current
     val typo = LocalHmpTypo.current
-    val shape = RoundedCornerShape(metrics.cozy)
+    val proportional = LocalProportionalScope.current
+    // 比例作用域内：圆角相对容器高、内边距相对容器宽；未接入的页面回退旧 token。
+    // 圆角用「相对自身尺寸的百分比」，不写绝对 Dp：矮横窗下输入框可能只有 30dp 高，
+    // 若用固定 18dp 会变成胶囊、与卡片圆角割裂；percentage 随框高一起收敛。
+    val shape = proportional
+        ?.let { RoundedCornerShape(percent = 36) }
+        ?: RoundedCornerShape(metrics.cozy)
+    val contentPadding = proportional?.w(0.014f) ?: metrics.base
     val bgColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.15f)
     val borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
     val placeholderColor = MaterialTheme.colorScheme.onSurfaceVariant
     val placeholderStyle = typo.footnote
 
     val innerBox = Modifier
-        .height(metrics.bar)
+        .then(
+            if (fillContainerHeight) {
+                Modifier.fillMaxHeight()
+            } else {
+                Modifier.height(proportional?.em(ProportionalSteps.BAR) ?: metrics.bar)
+            },
+        )
         .background(bgColor, shape)
         .border(metrics.stroke.thin, borderColor, shape)
-        .padding(horizontal = metrics.base)
+        .padding(horizontal = contentPadding)
 
     Box(
         modifier = modifier

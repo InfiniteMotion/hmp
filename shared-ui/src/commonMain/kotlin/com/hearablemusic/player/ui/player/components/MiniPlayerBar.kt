@@ -38,6 +38,8 @@ import com.hearablemusic.player.ui.common.design.metrics.LayoutConstraints
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
 import com.hearablemusic.player.ui.common.design.typography.medium
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.util.hazeStyleForIntensity
 import com.hearablemusic.player.ui.common.util.hazeTintAlpha
 import com.hearablemusic.player.ui.common.util.rememberHapticFeedback
@@ -79,10 +81,18 @@ fun MiniPlayerBar(
     onOpenPlayer: () -> Unit,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBar = proportional?.em(ProportionalSteps.BAR) ?: metrics.bar
+    val pBlock = proportional?.em(ProportionalSteps.BLOCK) ?: metrics.block
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     val typo = LocalHmpTypo.current
     val haptic = rememberHapticFeedback()
     val normalizedProgress = progress.coerceIn(0f, 1f)
-    val barShape = RoundedCornerShape(metrics.block)
+    val barShape = RoundedCornerShape(pBlock)
     val musicTitle = musicInfo?.music?.title ?: stringResource(Res.string.music_title_placeholder)
     val artistName = musicInfo?.music?.artist ?: stringResource(Res.string.artist_placeholder)
     val albumArtUri = musicInfo?.music?.albumArtUri ?: ""
@@ -105,7 +115,7 @@ fun MiniPlayerBar(
     Card(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = metrics.section, end = metrics.section, top = metrics.compact, bottom = metrics.cozy)
+            .padding(start = pSection, end = pSection, top = pCompact, bottom = pCozy)
             .clip(barShape)
             .then(
                 if (hazeState != null) {
@@ -144,22 +154,22 @@ fun MiniPlayerBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = metrics.compact, vertical = metrics.compact),
+                .padding(horizontal = pCompact, vertical = pCompact),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             // 专辑封面
             AlbumCover(
                 uri = albumArtUri,
-                size = metrics.bar,
-                corner = metrics.section,
-                shadow = metrics.micro,
+                size = pBar,
+                corner = pSection,
+                shadow = pMicro,
                 modifier = Modifier.graphicsLayer {
                     rotationZ = coverRotation.value
                 },
             )
 
-            Spacer(modifier = Modifier.width(metrics.cozy))
+            Spacer(modifier = Modifier.width(pCozy))
 
             // 音乐信息
             Column(modifier = Modifier.weight(1f)) {
@@ -171,7 +181,7 @@ fun MiniPlayerBar(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(modifier = Modifier.height(metrics.compact))
+                Spacer(modifier = Modifier.height(pCompact))
                 Text(
                     text = artistName,
                     style = typo.footnote,
@@ -181,7 +191,7 @@ fun MiniPlayerBar(
                 )
             }
 
-            Spacer(modifier = Modifier.width(metrics.compact))
+            Spacer(modifier = Modifier.width(pCompact))
 
             // 控制按钮组
             Row(
@@ -194,13 +204,13 @@ fun MiniPlayerBar(
                         haptic.performLightClick()
                         onPrev()
                     },
-                    modifier = Modifier.size(metrics.block),
+                    modifier = Modifier.size(pBlock),
                 ) {
                     Icon(
                         painter = painterResource(Res.drawable.backward_end_fill),
                         contentDescription = stringResource(Res.string.previous),
                         tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(metrics.section),
+                        modifier = Modifier.size(pSection),
                     )
                 }
 
@@ -210,7 +220,7 @@ fun MiniPlayerBar(
                         haptic.performLightClick()
                         onPlayPause()
                     },
-                    modifier = Modifier.size(metrics.bar),
+                    modifier = Modifier.size(pBar),
                 ) {
                     Icon(
                         painter = if (isPlaying) {
@@ -230,13 +240,13 @@ fun MiniPlayerBar(
                         haptic.performLightClick()
                         onNext()
                     },
-                    modifier = Modifier.size(metrics.block),
+                    modifier = Modifier.size(pBlock),
                 ) {
                     Icon(
                         painter = painterResource(Res.drawable.forward_end_fill),
                         contentDescription = stringResource(Res.string.next_desc),
                         tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(metrics.section),
+                        modifier = Modifier.size(pSection),
                     )
                 }
             }

@@ -17,25 +17,32 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 
 @Composable
 fun SectionHeader(title: String) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pHair = proportional?.em(ProportionalSteps.HAIR) ?: metrics.hair
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
     val typo = LocalHmpTypo.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = metrics.micro),
+            .padding(vertical = pMicro),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
-                .width(metrics.micro)
-                .height(metrics.cozy)
-                .clip(RoundedCornerShape(metrics.hair))
+                .width(pMicro)
+                .height(pCozy)
+                .clip(RoundedCornerShape(pHair))
                 .background(MaterialTheme.colorScheme.primary),
         )
-        Spacer(modifier = Modifier.width(metrics.cozy))
+        Spacer(modifier = Modifier.width(pCozy))
         Text(
             text = title,
             style = typo.subtitle,

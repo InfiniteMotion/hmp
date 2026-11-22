@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -62,9 +63,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.hearablemusic.player.ui.common.design.animation.HmpMotion
 import com.hearablemusic.player.ui.common.design.metrics.HMPMetricTokens
-import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
 import com.hearablemusic.player.ui.common.design.typography.medium
+import com.hearablemusic.player.ui.common.layout.LocalWindowSizeInfo
+import com.hearablemusic.player.ui.common.layout.WindowWidthSizeClass
 import com.hearablemusic.player.ui.common.text.UiText
 import com.hearablemusic.player.ui.common.text.asString
 import com.hearablemusic.player.ui.common.text.asUiText
@@ -105,6 +107,9 @@ enum class FusionBarState {
 
     /** 左侧导航折叠（单图标），右侧播放展开（封面 + 信息 + 控制） */
     PlaybackExpanded,
+
+    /** 宽屏（平板横屏 / 桌面）：导航与播放**同时完整展开**，不随播放态或定时器切换 */
+    BothExpanded,
 }
 
 private data class BottomTabItem(
@@ -152,14 +157,27 @@ fun BottomFusionBar(
     onOpenRadioConsole: () -> Unit = {},
 ) {
     val haptic = rememberPlatformHaptics()
+    // 非手机场景（平板横竖屏 / 桌面）两胶囊都完整展开，不参与折叠切换（用户 2026-11-15 定）。
+    // 平板竖屏同样展开，只是导航标签文字不显示（showNavText 由壳层按 isLandscape 给）。
+    val windowSize = LocalWindowSizeInfo.current
+    val wideBothExpanded = !windowSize.isPhoneLandscape &&
+        windowSize.widthSizeClass != WindowWidthSizeClass.Compact
     // 初始态取首次组合值，后续由 LaunchedEffect 校正（review 2026-08-28：var→val，该值不参与赋值）
-    val initialFusionState = if (showNavCapsule) FusionBarState.NavigationExpanded else FusionBarState.PlaybackExpanded
+    val initialFusionState = when {
+        wideBothExpanded -> FusionBarState.BothExpanded
+        showNavCapsule -> FusionBarState.NavigationExpanded
+        else -> FusionBarState.PlaybackExpanded
+    }
     var fusionState by remember { mutableStateOf(initialFusionState) }
     var timerKey by remember { mutableIntStateOf(0) }
     val hasMusic = musicInfo != null
 
     // 胶囊数量或播放状态变化时立即切换
-    LaunchedEffect(showNavCapsule, hasMusic, isPlaying) {
+    LaunchedEffect(showNavCapsule, hasMusic, isPlaying, wideBothExpanded) {
+        if (wideBothExpanded) {
+            fusionState = FusionBarState.BothExpanded
+            return@LaunchedEffect
+        }
         fusionState = if (!showNavCapsule || (hasMusic && isPlaying)) {
             FusionBarState.PlaybackExpanded
         } else {
@@ -170,6 +188,7 @@ fun BottomFusionBar(
 
     // 切换 Tab 页面时展开导航胶囊（仅双胶囊模式）
     LaunchedEffect(selectedTabIndex) {
+        if (wideBothExpanded) return@LaunchedEffect
         if (showNavCapsule) {
             fusionState = FusionBarState.NavigationExpanded
         }
@@ -177,6 +196,7 @@ fun BottomFusionBar(
 
     // 用户手动交互后 5 秒无操作回到默认态（仅双胶囊模式）
     LaunchedEffect(fusionState, timerKey) {
+        if (wideBothExpanded) return@LaunchedEffect
         if (!showNavCapsule) return@LaunchedEffect
         delay(5_000)
         fusionState = if (hasMusic && isPlaying) {
@@ -203,7 +223,9 @@ fun BottomFusionBar(
             .fillMaxWidth()
             .then(if (maxWidth != null) Modifier.widthIn(max = maxWidth) else Modifier)
             .padding(horizontal = HMPMetricTokens.Compact.base) // 宽度压缩（设计总纲 2.2.1：外边距 16→12dp）
-            .padding(bottom = HMPMetricTokens.Compact.cozy),
+            .padding(bottom = HMPMetricTokens.Compact.cozy)
+            // 避让系统导航栏 / 手势区：此前缺失，Android 平板竖屏下底栏会贴屏底
+            .navigationBarsPadding(),
         horizontalArrangement = Arrangement.spacedBy(HMPMetricTokens.Compact.compact, Alignment.CenterHorizontally), // 压缩：间距 12→8dp
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -283,8 +305,9 @@ fun BottomFusionBar(
                     label = "NavCapsule",
                 ) { state ->
                     when (state) {
-                        FusionBarState.NavigationExpanded ->
-                            NavigationExpandedContent(tabIndexForPage(selectedTabIndex), onTabSelected, haptic, showNavText)
+                        FusionBarState.NavigationExpanded,
+                        FusionBarState.BothExpanded,
+                        -> NavigationExpandedContent(tabIndexForPage(selectedTabIndex), onTabSelected, haptic, showNavText)
 
                         FusionBarState.PlaybackExpanded ->
                             NavigationCollapsedContent(
@@ -351,29 +374,30 @@ fun BottomFusionBar(
                                 isPlaying = isPlaying,
                             )
 
-                        FusionBarState.PlaybackExpanded ->
-                            PlaybackExpandedContent(
-                                musicInfo = musicInfo,
-                                isPlaying = isPlaying,
-                                onPlayPause = {
-                                    resetTimer()
-                                    onPlayPause()
-                                },
-                                onPrev = {
-                                    resetTimer()
-                                    onPrev()
-                                },
-                                onNext = {
-                                    resetTimer()
-                                    onNext()
-                                },
-                                onOpenPlayer = {
-                                    resetTimer()
-                                    onOpenPlayer()
-                                },
-                                onResetTimer = { resetTimer() },
-                                haptic = haptic,
-                            )
+                        FusionBarState.PlaybackExpanded,
+                        FusionBarState.BothExpanded,
+                        -> PlaybackExpandedContent(
+                            musicInfo = musicInfo,
+                            isPlaying = isPlaying,
+                            onPlayPause = {
+                                resetTimer()
+                                onPlayPause()
+                            },
+                            onPrev = {
+                                resetTimer()
+                                onPrev()
+                            },
+                            onNext = {
+                                resetTimer()
+                                onNext()
+                            },
+                            onOpenPlayer = {
+                                resetTimer()
+                                onOpenPlayer()
+                            },
+                            onResetTimer = { resetTimer() },
+                            haptic = haptic,
+                        )
                     }
                 }
             }
@@ -390,13 +414,12 @@ private fun NavigationExpandedContent(
     haptic: HapticService,
     showNavText: Boolean = true,
 ) {
-    val metrics = LocalHmpMetrics.current
     val typo = LocalHmpTypo.current
     Row(
         modifier = Modifier
-            .padding(metrics.compact) // 与其他胶囊一致的围绕 padding：总高 8+48+8=64dp，与其他胶囊严格等高
-            .height(metrics.bar), // 内容区恒定 48dp，图标 24dp 垂直居中（上下各 12dp 空隙）
-        horizontalArrangement = Arrangement.spacedBy(metrics.compact),
+            .padding(HMPMetricTokens.Compact.compact) // 与其他胶囊一致的围绕 padding：总高 8+48+8=64dp，与其他胶囊严格等高
+            .height(HMPMetricTokens.Compact.bar), // 内容区恒定 48dp，图标 24dp 垂直居中（上下各 12dp 空隙）
+        horizontalArrangement = Arrangement.spacedBy(HMPMetricTokens.Compact.compact),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         bottomTabs.forEachIndexed { index, tab ->
@@ -417,17 +440,17 @@ private fun NavigationExpandedContent(
                         onTabSelected(index)
                     }
                     .fillMaxHeight() // 点击区占满 48dp 行高（原 vertical padding 由行高接管）
-                    .padding(horizontal = metrics.compact),
+                    .padding(horizontal = HMPMetricTokens.Compact.compact),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
                     painter = painterResource(if (isSelected) tab.selectedIcon else tab.unselectedIcon),
                     contentDescription = tab.label.asString(),
                     tint = contentColor,
-                    modifier = Modifier.size(metrics.section), // 宽度压缩：图标 28→24dp
+                    modifier = Modifier.size(HMPMetricTokens.Compact.section), // 宽度压缩：图标 28→24dp
                 )
                 if (showNavText) {
-                    Spacer(modifier = Modifier.width(metrics.micro))
+                    Spacer(modifier = Modifier.width(HMPMetricTokens.Compact.micro))
                     Text(
                         text = tab.label.asString(),
                         style = typo.body.medium(),
@@ -443,7 +466,6 @@ private fun NavigationExpandedContent(
 
 @Composable
 private fun NavigationCollapsedContent(tabIndex: Int) {
-    val metrics = LocalHmpMetrics.current
     // 门面页（tabIndex < 0，第 0 页无对应 Tab）：显示「音乐库」图标且不高亮（常态 onSurface）；
     // 其余页：显示当前 Tab 选中图标并高亮（primary）
     val isFacePage = tabIndex < 0
@@ -464,15 +486,15 @@ private fun NavigationCollapsedContent(tabIndex: Int) {
     }
     Box(
         modifier = Modifier
-            .padding(metrics.compact)
-            .size(metrics.bar), // 全局 48dp 体系：折叠图标区恒定
+            .padding(HMPMetricTokens.Compact.compact)
+            .size(HMPMetricTokens.Compact.bar), // 全局 48dp 体系：折叠图标区恒定
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             painter = painterResource(iconRes),
             contentDescription = iconDesc.asString(),
             tint = tint,
-            modifier = Modifier.size(metrics.section),
+            modifier = Modifier.size(HMPMetricTokens.Compact.section),
         )
     }
 }
@@ -484,7 +506,6 @@ private fun PlaybackCollapsedContent(
     musicInfo: MusicInfo,
     isPlaying: Boolean,
 ) {
-    val metrics = LocalHmpMetrics.current
     val coverRotation = remember { Animatable(0f) }
 
     LaunchedEffect(isPlaying) {
@@ -503,15 +524,15 @@ private fun PlaybackCollapsedContent(
 
     Box(
         modifier = Modifier
-            .padding(metrics.compact)
+            .padding(HMPMetricTokens.Compact.compact)
             .clip(CircleShape),
         contentAlignment = Alignment.Center,
     ) {
         AlbumCover(
             uri = musicInfo.music.albumArtUri,
-            size = metrics.bar, // 全局恒定 48dp 体系：播放折叠封面与其余胶囊一致
-            corner = metrics.section,
-            shadow = metrics.hair,
+            size = HMPMetricTokens.Compact.bar, // 全局恒定 48dp 体系：播放折叠封面与其余胶囊一致
+            corner = HMPMetricTokens.Compact.section,
+            shadow = HMPMetricTokens.Compact.hair,
             modifier = Modifier.graphicsLayer {
                 rotationZ = coverRotation.value
             },
@@ -532,7 +553,6 @@ private fun PlaybackExpandedContent(
     onResetTimer: () -> Unit,
     haptic: HapticService,
 ) {
-    val metrics = LocalHmpMetrics.current
     val typo = LocalHmpTypo.current
     val coverRotation = remember { Animatable(0f) }
     var dragOffset by remember { mutableFloatStateOf(0f) }
@@ -559,7 +579,7 @@ private fun PlaybackExpandedContent(
     Box(
         modifier = Modifier
             .onSizeChanged { capsuleWidth = it.width }
-            .clip(RoundedCornerShape(metrics.block))
+            .clip(RoundedCornerShape(HMPMetricTokens.Compact.block))
             .pointerInput(thresholdPx) {
                 var wasPastThreshold = false
                 detectHorizontalDragGestures(
@@ -632,7 +652,7 @@ private fun PlaybackExpandedContent(
         // 主内容层
         Row(
             modifier = Modifier
-                .padding(metrics.compact),
+                .padding(HMPMetricTokens.Compact.compact),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // 封面 + 播放暂停叠加
@@ -650,9 +670,9 @@ private fun PlaybackExpandedContent(
             ) {
                 AlbumCover(
                     uri = musicInfo.music.albumArtUri,
-                    size = metrics.bar, // 播放展开（三胶囊共存）紧凑体系：封面统一 48dp，与伙伴/导航协调
-                    corner = metrics.section,
-                    shadow = metrics.micro,
+                    size = HMPMetricTokens.Compact.bar, // 播放展开（三胶囊共存）紧凑体系：封面统一 48dp，与伙伴/导航协调
+                    corner = HMPMetricTokens.Compact.section,
+                    shadow = HMPMetricTokens.Compact.micro,
                     modifier = Modifier.graphicsLayer {
                         rotationZ = coverRotation.value
                     },
@@ -663,17 +683,17 @@ private fun PlaybackExpandedContent(
                     ),
                     contentDescription = if (isPlaying) stringResource(Res.string.pause_desc) else stringResource(Res.string.play_desc),
                     tint = Color.White,
-                    modifier = Modifier.size(metrics.section), // 宽度压缩：控制图标 28→24dp
+                    modifier = Modifier.size(HMPMetricTokens.Compact.section), // 宽度压缩：控制图标 28→24dp
                 )
             }
 
-            Spacer(modifier = Modifier.width(metrics.base))
+            Spacer(modifier = Modifier.width(HMPMetricTokens.Compact.base))
 
             // 歌名 + 歌手（点击进入播放器）
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
-                    .padding(horizontal = metrics.base) // 宽度压缩：歌名列左右留白 16→12dp
+                    .padding(horizontal = HMPMetricTokens.Compact.base) // 宽度压缩：歌名列左右留白 16→12dp
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -690,7 +710,7 @@ private fun PlaybackExpandedContent(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(modifier = Modifier.height(metrics.hair))
+                Spacer(modifier = Modifier.height(HMPMetricTokens.Compact.hair))
                 Text(
                     text = musicInfo.music.artist,
                     style = typo.footnote,

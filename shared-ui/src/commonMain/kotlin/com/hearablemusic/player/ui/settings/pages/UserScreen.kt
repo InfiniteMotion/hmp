@@ -36,7 +36,9 @@ import com.hearablemusic.player.ui.common.components.base.HMPCard
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
 import com.hearablemusic.player.ui.common.design.typography.medium
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
 import com.hearablemusic.player.ui.common.layout.LocalWindowSizeInfo
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.layout.WindowWidthSizeClass
 import com.hearablemusic.player.ui.common.navigation.Routes
 import com.hearablemusic.player.ui.common.pages.base.TabScreen
@@ -111,13 +113,18 @@ private fun SettingsListCard(
     modifier: Modifier = Modifier,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     val haptic = rememberHapticFeedback()
     val typo = LocalHmpTypo.current
     val playbackController: PlaybackController = koinInject()
     val entries = visibleSettingsEntries(playbackController.audioEffectsSupported)
     HMPCard(
         modifier = modifier,
-        contentPadding = Modifier.padding(vertical = metrics.compact),
+        contentPadding = Modifier.padding(vertical = pCompact),
     ) {
         entries.forEachIndexed { index, (title, icon, route) ->
             if (index > 0) {
@@ -132,13 +139,13 @@ private fun SettingsListCard(
                         haptic.performClick()
                         navController.add(route)
                     }
-                    .padding(horizontal = metrics.section, vertical = metrics.section),
+                    .padding(horizontal = pSection, vertical = pSection),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
                     painter = painterResource(icon),
                     contentDescription = null,
-                    modifier = Modifier.size(metrics.section),
+                    modifier = Modifier.size(pSection),
                     tint = MaterialTheme.colorScheme.primary,
                 )
                 Spacer(modifier = Modifier.weight(1f))
@@ -151,7 +158,7 @@ private fun SettingsListCard(
                 Icon(
                     painter = painterResource(Res.drawable.chevron_right),
                     contentDescription = null,
-                    modifier = Modifier.size(metrics.cozy),
+                    modifier = Modifier.size(pCozy),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -183,14 +190,22 @@ fun UserScreen(
     val rangeLabel = usageUiState.timeRange.zhName()
 
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBar = proportional?.em(ProportionalSteps.BAR) ?: metrics.bar
+    val pBlock = proportional?.em(ProportionalSteps.BLOCK) ?: metrics.block
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pPanel = proportional?.em(ProportionalSteps.PANEL) ?: metrics.panel
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     TabScreen {
         val sizeClass = LocalWindowSizeInfo.current.widthSizeClass
         val isLandscape = LocalWindowSizeInfo.current.isLandscape
         val typo = LocalHmpTypo.current
         val horizontalPadding = when (sizeClass) {
-            WindowWidthSizeClass.Expanded -> metrics.bar
-            WindowWidthSizeClass.Medium -> metrics.block
-            WindowWidthSizeClass.Compact -> metrics.cozy
+            WindowWidthSizeClass.Expanded -> pBar
+            WindowWidthSizeClass.Medium -> pBlock
+            WindowWidthSizeClass.Compact -> pCozy
         }
         // D5-08：窗口是连续日历日、缺听歌的日子补零、列按真实星期对齐 —— 全在纯函数里做；
         // 毫秒 → 分钟的换算也收在同一层，UI 不再写业务换算。
@@ -206,13 +221,13 @@ fun UserScreen(
                         haptic.performClick()
                         navController.add(Routes.Settings.ProfileSettings)
                     },
-                contentPadding = Modifier.padding(metrics.cozy),
+                contentPadding = Modifier.padding(pCozy),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Avatar(aSize = metrics.panel.value.toInt(), imageUri = avatarUri)
+                    Avatar(aSize = pPanel.value.toInt(), imageUri = avatarUri)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -232,20 +247,20 @@ fun UserScreen(
 
         if (isLandscape) {
             Column(
-                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = metrics.section),
+                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = pSection),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = metrics.block)
+                        .padding(horizontal = pBlock)
                         .height(IntrinsicSize.Min),
-                    horizontalArrangement = Arrangement.spacedBy(metrics.section),
+                    horizontalArrangement = Arrangement.spacedBy(pSection),
                 ) {
                     Column(
                         modifier = Modifier.weight(1f).fillMaxHeight(),
                     ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(metrics.section)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(pSection)) {
                             profileCard()
                             SettingsListCard(navController = navController)
                         }
@@ -261,7 +276,7 @@ fun UserScreen(
                                     haptic.performClick()
                                     navController.add(Routes.UserData.UserUsageData)
                                 },
-                            contentPadding = Modifier.padding(metrics.section),
+                            contentPadding = Modifier.padding(pSection),
                         ) {
                             Column(
                                 verticalArrangement = Arrangement.SpaceEvenly,
@@ -285,7 +300,7 @@ fun UserScreen(
                                 }
 
                                 windowed.analytics?.let { a ->
-                                    Column(verticalArrangement = Arrangement.spacedBy(metrics.compact)) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(pCompact)) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -307,7 +322,7 @@ fun UserScreen(
 
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(metrics.compact),
+                                            horizontalArrangement = Arrangement.spacedBy(pCompact),
                                         ) {
                                             InsightPill(Modifier.weight(1f), stringResource(Res.string.sort_play_count), "${a.totalPlayCount}")
                                             InsightPill(Modifier.weight(1f), stringResource(Res.string.skipped_count), "${a.totalSkipCount}")
@@ -320,7 +335,7 @@ fun UserScreen(
                         }
                     }
                 }
-                Spacer(modifier = Modifier.height(metrics.bar))
+                Spacer(modifier = Modifier.height(pBar))
             }
         } else {
             Column(
@@ -330,7 +345,7 @@ fun UserScreen(
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = horizontalPadding),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(metrics.section),
+                    verticalArrangement = Arrangement.spacedBy(pSection),
                 ) {
                     profileCard()
 
@@ -340,10 +355,10 @@ fun UserScreen(
                                 haptic.performClick()
                                 navController.add(Routes.UserData.UserUsageData)
                             },
-                        contentPadding = Modifier.padding(vertical = metrics.cozy),
+                        contentPadding = Modifier.padding(vertical = pCozy),
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = metrics.cozy),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = pCozy),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -355,18 +370,18 @@ fun UserScreen(
                             Icon(
                                 painter = painterResource(Res.drawable.square_fill_grid_2x2),
                                 contentDescription = null,
-                                modifier = Modifier.size(metrics.cozy),
+                                modifier = Modifier.size(pCozy),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        Spacer(modifier = Modifier.height(metrics.compact))
+                        Spacer(modifier = Modifier.height(pCompact))
                         ListeningChart(grid = heatmapGrid)
                     }
 
                     SettingsListCard(navController = navController)
                 }
                 // 给全局悬浮音乐胶囊预留底部空间
-                MiniPlayerSafeSpacer(height = metrics.bar)
+                MiniPlayerSafeSpacer(height = pBar)
             }
         }
     }
@@ -375,10 +390,15 @@ fun UserScreen(
 @Composable
 private fun InsightPill(modifier: Modifier, label: String, value: String) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
     val typo = LocalHmpTypo.current
     Card(
         modifier = modifier,
-        shape = RoundedCornerShape(metrics.base),
+        shape = RoundedCornerShape(pBase),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f),
         ),
@@ -386,7 +406,7 @@ private fun InsightPill(modifier: Modifier, label: String, value: String) {
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = metrics.cozy, vertical = metrics.compact),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = pCozy, vertical = pCompact),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(

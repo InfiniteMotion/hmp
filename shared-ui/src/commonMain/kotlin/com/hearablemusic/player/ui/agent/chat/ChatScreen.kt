@@ -46,7 +46,9 @@ import com.hearablemusic.player.ui.common.design.metrics.LayoutConstraints
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
 import com.hearablemusic.player.ui.common.dialogs.viewmodel.DialogViewModel
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
 import com.hearablemusic.player.ui.common.layout.LocalWindowSizeInfo
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.navigation.Routes
 import com.hearablemusic.player.ui.common.pages.base.SubScreen
 import com.hearablemusic.player.ui.common.text.UiText
@@ -134,6 +136,11 @@ fun ChatScreen(
     val onBackClick: () -> Unit = { navController.removeLastOrNull() }
 
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
     val typo = LocalHmpTypo.current
     var inputFocused by remember { mutableStateOf(false) }
     val callbacks = CompanionCallbacks(
@@ -181,7 +188,7 @@ fun ChatScreen(
 
                 AnimatedVisibility(
                     visible = uiState.pendingConfirm != null,
-                    modifier = Modifier.padding(horizontal = metrics.base),
+                    modifier = Modifier.padding(horizontal = pBase),
                     enter = fadeIn(HmpMotion.enter()) + expandIn(HmpMotion.enter()),
                     exit = fadeOut(HmpMotion.exit()) + shrinkOut(HmpMotion.exit()),
                 ) {
@@ -200,7 +207,7 @@ fun ChatScreen(
                         text = stringResource(Res.string.ai_quota_exhausted_hint),
                         style = typo.caption,
                         color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(horizontal = metrics.cozy, vertical = metrics.micro),
+                        modifier = Modifier.padding(horizontal = pCozy, vertical = pMicro),
                     )
                 }
                 // 底部输入栏（自绘紧凑输入框 + 圆形发送）
@@ -227,6 +234,10 @@ private fun ChatMessageList(
     modifier: Modifier = Modifier,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
     val listState = rememberLazyListState()
 
     // 新增任何消息（用户/伙伴）→ 自动滚到最底部显示最新一条
@@ -258,8 +269,8 @@ private fun ChatMessageList(
                     scrollScope.launch { listState.scrollToItem(messages.lastIndex) }
                 }
             },
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = metrics.base, vertical = metrics.base),
-        verticalArrangement = Arrangement.spacedBy(metrics.compact),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = pBase, vertical = pBase),
+        verticalArrangement = Arrangement.spacedBy(pCompact),
     ) {
         items(messages, key = { it.id }) { message ->
             CompanionBubble(message = message, callbacks = callbacks)
@@ -275,13 +286,19 @@ private fun ChatMessageList(
 @Composable
 private fun RunningHint(hint: UiText) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pHair = proportional?.em(ProportionalSteps.HAIR) ?: metrics.hair
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
     val typo = LocalHmpTypo.current
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.padding(vertical = metrics.micro),
+        modifier = Modifier.padding(vertical = pMicro),
     ) {
-        CircularProgressIndicator(modifier = Modifier.size(metrics.base), strokeWidth = metrics.hair)
-        Spacer(Modifier.width(metrics.compact))
+        CircularProgressIndicator(modifier = Modifier.size(pBase), strokeWidth = pHair)
+        Spacer(Modifier.width(pCompact))
         Text(
             text = hint.asString(),
             style = typo.footnote,
@@ -300,12 +317,17 @@ private fun ChatInputBar(
     onFocusChanged: (Boolean) -> Unit = {},
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
     val canSend = input.isNotBlank() && !running && !quotaBlocked
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = metrics.base)
-            .padding(top = metrics.compact, bottom = metrics.cozy),
+            .padding(horizontal = pBase)
+            .padding(top = pCompact, bottom = pCozy),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         HMPTextField(
@@ -316,7 +338,7 @@ private fun ChatInputBar(
             enabled = !running && !quotaBlocked,
             onFocusChanged = onFocusChanged,
         )
-        Spacer(Modifier.width(metrics.compact))
+        Spacer(Modifier.width(pCompact))
         FilledIconButton(
             onClick = onSend,
             enabled = canSend,
@@ -337,7 +359,7 @@ private fun ChatInputBar(
             Icon(
                 painter = painterResource(Res.drawable.chevron_up),
                 contentDescription = stringResource(Res.string.agent_chat_send),
-                modifier = Modifier.size(metrics.cozy),
+                modifier = Modifier.size(pCozy),
             )
         }
     }

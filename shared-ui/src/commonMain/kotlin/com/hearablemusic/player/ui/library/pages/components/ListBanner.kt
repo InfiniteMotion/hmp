@@ -20,6 +20,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 
 /**
  * 列表页分组标题。
@@ -32,17 +34,21 @@ fun ListGroupName(
     trailing: @Composable (() -> Unit)? = null,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
     val typo = LocalHmpTypo.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(bottom = metrics.cozy),
+            .padding(bottom = pCozy),
     ) {
         // 标题部分
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = metrics.cozy, end = metrics.cozy, top = metrics.cozy, bottom = metrics.compact),
+                .padding(start = pCozy, end = pCozy, top = pCozy, bottom = pCompact),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -52,14 +58,14 @@ fun ListGroupName(
                     style = typo.headline,
                     color = MaterialTheme.colorScheme.onBackground,
                 )
-                Spacer(modifier = Modifier.width(metrics.compact))
+                Spacer(modifier = Modifier.width(pCompact))
                 Box(
                     modifier = Modifier
-                        .size(metrics.compact)
+                        .size(pCompact)
                         .clip(CircleShape)
                         .background(themeColor),
                 )
-                Spacer(modifier = Modifier.width(metrics.compact))
+                Spacer(modifier = Modifier.width(pCompact))
                 Text(
                     text = bannerNameS,
                     style = typo.headline,

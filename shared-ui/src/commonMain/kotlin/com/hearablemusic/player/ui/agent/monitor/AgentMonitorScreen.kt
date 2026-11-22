@@ -56,7 +56,9 @@ import com.hearablemusic.player.ui.common.design.metrics.LayoutConstraints
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
 import com.hearablemusic.player.ui.common.dialogs.base.ScrimDialog
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
 import com.hearablemusic.player.ui.common.layout.LocalWindowSizeInfo
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.navigation.Routes
 import com.hearablemusic.player.ui.common.pages.base.SubScreen
 import com.hearablemusic.player.ui.common.util.fmtTokens
@@ -104,6 +106,11 @@ fun AgentMonitorScreen(
     navController: NavBackStack<NavKey>,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
     val viewModel: AgentMonitorViewModel = koinViewModel()
     val uiState by viewModel.uiState.collectAsState()
     LaunchedEffect(Unit) { viewModel.refreshCapabilities() }
@@ -138,8 +145,8 @@ fun AgentMonitorScreen(
                     .fillMaxHeight()
                     .hazeSource(state = hazeState)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = metrics.cozy, vertical = metrics.cozy),
-                verticalArrangement = Arrangement.spacedBy(metrics.base),
+                    .padding(horizontal = pCozy, vertical = pCozy),
+                verticalArrangement = Arrangement.spacedBy(pBase),
             ) {
                 TokenMonitorCard(
                     snap = uiState.tokenUsage,
@@ -204,11 +211,11 @@ fun AgentMonitorScreen(
                 )
                 val groups = cards.chunked(columns)
 
-                Column(verticalArrangement = Arrangement.spacedBy(metrics.compact)) {
+                Column(verticalArrangement = Arrangement.spacedBy(pCompact)) {
                     groups.forEach { group ->
                         Row(
                             modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
-                            horizontalArrangement = Arrangement.spacedBy(metrics.compact),
+                            horizontalArrangement = Arrangement.spacedBy(pCompact),
                         ) {
                             group.forEach { card ->
                                 card(Modifier.weight(1f))
@@ -240,6 +247,14 @@ private fun TokenMonitorCard(
     onClearConfirmed: () -> Unit,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pHair = proportional?.em(ProportionalSteps.HAIR) ?: metrics.hair
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     val typo = LocalHmpTypo.current
 
     val total = snapshot?.totalTokens ?: 0L
@@ -247,7 +262,7 @@ private fun TokenMonitorCard(
     val earliestText = snapshot?.earliestMs?.let { localDateString(it) } ?: "—"
 
     HMPCard {
-        Column(modifier = Modifier.padding(metrics.cozy)) {
+        Column(modifier = Modifier.padding(pCozy)) {
             // 标题 + 清空（仅在有记录时可用）+ 刷新
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -265,11 +280,11 @@ private fun TokenMonitorCard(
                             MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
                         },
                         modifier = Modifier
-                            .clip(RoundedCornerShape(metrics.micro))
+                            .clip(RoundedCornerShape(pMicro))
                             .clickable(enabled = totalRows > 0) { onClearRequested() }
-                            .padding(horizontal = metrics.compact, vertical = metrics.micro),
+                            .padding(horizontal = pCompact, vertical = pMicro),
                     )
-                    IconButton(onClick = onReload, modifier = Modifier.size(metrics.section)) {
+                    IconButton(onClick = onReload, modifier = Modifier.size(pSection)) {
                         Text(
                             "↻",
                             style = typo.subtitle,
@@ -278,14 +293,14 @@ private fun TokenMonitorCard(
                     }
                 }
             }
-            Spacer(Modifier.height(metrics.micro))
+            Spacer(Modifier.height(pMicro))
             // 窗口内总用量（近 30 天）——数字是这张卡的视觉焦点
             Text(
                 fmtTokens(total),
                 style = typo.subtitle,
                 color = MaterialTheme.colorScheme.primary,
             )
-            Spacer(Modifier.height(metrics.hair))
+            Spacer(Modifier.height(pHair))
             Text(
                 stringResource(Res.string.agent_monitor_total_usage),
                 style = typo.caption,
@@ -294,9 +309,9 @@ private fun TokenMonitorCard(
             // 配额进度：只有真的存在上限时才画。
             // CUSTOM 且用户没开限额时 quota=0 —— 画一条 0% 的进度条 +「剩余 0」是在骗人。
             if (snap.quota > 0L) {
-                Spacer(Modifier.height(metrics.base))
+                Spacer(Modifier.height(pBase))
                 SlimProgress(snap.rate)
-                Spacer(Modifier.height(metrics.micro))
+                Spacer(Modifier.height(pMicro))
                 Text(
                     stringResource(Res.string.agent_monitor_quota_line, snap.used, snap.remaining, (snap.rate * 100).toInt()),
                     style = typo.caption,
@@ -306,13 +321,13 @@ private fun TokenMonitorCard(
 
             // 免费模式：四桶明细（哪桶用完了标红）。用户要能看出是谁把额度吃掉的。
             if (mode == com.hmp.domain.setting.model.AiAccessMode.FREE) {
-                Spacer(Modifier.height(metrics.base))
+                Spacer(Modifier.height(pBase))
                 com.hmp.domain.agent.quota.QuotaBucket.entries.forEach { bucket ->
                     val used = bucketUsage[bucket] ?: 0L
                     val cap = com.hmp.domain.agent.quota.TokenQuotaGate.FREE_BUCKET_CAPS[bucket] ?: 0L
                     val drained = bucket in exhaustedBuckets
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = metrics.hair),
+                        modifier = Modifier.fillMaxWidth().padding(vertical = pHair),
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
@@ -342,14 +357,14 @@ private fun TokenMonitorCard(
     // 清空确认：正文带「将删除多少条、自哪天起」，避免用户点一下就抹掉全部诊断数据。
     if (showClearConfirm) {
         ScrimDialog(onDismissRequest = onClearDismissed) {
-            HMPCard(modifier = Modifier.fillMaxWidth(0.92f), shape = RoundedCornerShape(metrics.section)) {
-                Column(modifier = Modifier.padding(metrics.cozy)) {
+            HMPCard(modifier = Modifier.fillMaxWidth(0.92f), shape = RoundedCornerShape(pSection)) {
+                Column(modifier = Modifier.padding(pCozy)) {
                     Text(
                         stringResource(Res.string.agent_monitor_token_clear_confirm, totalRows.toString(), earliestText),
                         style = typo.footnote,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
-                    Spacer(Modifier.height(metrics.base))
+                    Spacer(Modifier.height(pBase))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.End,
@@ -378,17 +393,21 @@ private fun CardLogSection(
     hazeState: HazeState,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
     val typo = LocalHmpTypo.current
     var showDetail by remember { mutableStateOf(false) }
 
-    Spacer(Modifier.height(metrics.compact))
+    Spacer(Modifier.height(pCompact))
     // 紧凑一行：左「📝 运行日志」/ 右「N 条 ›」，整体可点（› 暗示可展开）
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(metrics.compact))
+            .clip(RoundedCornerShape(pCompact))
             .clickable { showDetail = true }
-            .padding(horizontal = metrics.compact, vertical = metrics.micro),
+            .padding(horizontal = pCompact, vertical = pMicro),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -426,6 +445,12 @@ private fun LogDetailDialog(
     onDismiss: () -> Unit,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pHair = proportional?.em(ProportionalSteps.HAIR) ?: metrics.hair
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     val typo = LocalHmpTypo.current
     ScrimDialog(onDismissRequest = onDismiss) {
         // 式样对齐 MusicDetailDialog：hazeEffect + surface 半透明底色 + 圆角 28dp + 无描边 + elevation 0。
@@ -435,7 +460,7 @@ private fun LogDetailDialog(
             modifier = Modifier
                 .fillMaxWidth(0.92f)
                 .hazeEffect(state = hazeState, style = hazeStyleForIntensity()),
-            shape = RoundedCornerShape(metrics.section),
+            shape = RoundedCornerShape(pSection),
             borderColor = Color.Transparent,
             containerColor = MaterialTheme.colorScheme.surface.copy(alpha = hazeTintAlpha()),
         ) {
@@ -445,13 +470,13 @@ private fun LogDetailDialog(
                     style = typo.body.copy(letterSpacing = 0.4.sp), // design-token-exception: 字距，非字号
                     color = MaterialTheme.colorScheme.onBackground,
                 )
-                Spacer(Modifier.height(metrics.hair))
+                Spacer(Modifier.height(pHair))
                 Text(
                     stringResource(Res.string.agent_monitor_log_meta, entries.size),
                     style = typo.caption,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Spacer(Modifier.height(metrics.compact))
+                Spacer(Modifier.height(pCompact))
                 // 极浅分隔线：弹窗内只留这一条，起锚定作用
                 Box(
                     modifier = Modifier
@@ -459,7 +484,7 @@ private fun LogDetailDialog(
                         .height(metrics.stroke.thin)
                         .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
                 )
-                Spacer(Modifier.height(metrics.compact))
+                Spacer(Modifier.height(pCompact))
                 if (entries.isEmpty()) {
                     Text(
                         stringResource(Res.string.agent_monitor_no_logs),
@@ -469,7 +494,7 @@ private fun LogDetailDialog(
                 } else {
                     LazyColumn(
                         modifier = Modifier.fillMaxWidth().weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(metrics.micro),
+                        verticalArrangement = Arrangement.spacedBy(pMicro),
                     ) {
                         // 最新在上
                         items(entries.reversed()) { LogLine(it) }
@@ -664,6 +689,9 @@ private fun CardRow(text: String?) {
 @Composable
 private fun CardIcon(icon: DrawableResource?) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBar = proportional?.em(ProportionalSteps.BAR) ?: metrics.bar
     Box(
         modifier = Modifier.fillMaxWidth(),
         contentAlignment = Alignment.Center,
@@ -672,11 +700,11 @@ private fun CardIcon(icon: DrawableResource?) {
             Icon(
                 painter = painterResource(icon),
                 contentDescription = null,
-                modifier = Modifier.size(metrics.bar),
+                modifier = Modifier.size(pBar),
                 tint = MaterialTheme.colorScheme.onBackground,
             )
         } else {
-            Spacer(Modifier.size(metrics.bar))
+            Spacer(Modifier.size(pBar))
         }
     }
 }
@@ -705,17 +733,21 @@ private fun AgentStatusCard(
     modifier: Modifier = Modifier,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
     val typo = LocalHmpTypo.current
     HMPCard(modifier.then(Modifier.clickable { onClick() })) {
         Column(modifier = Modifier.fillMaxHeight()) {
-            Spacer(Modifier.height(metrics.cozy))
+            Spacer(Modifier.height(pCozy))
             CardIcon(icon)
-            Spacer(Modifier.height(metrics.cozy))
+            Spacer(Modifier.height(pCozy))
             CardTitle(title)
-            Spacer(Modifier.height(metrics.cozy))
+            Spacer(Modifier.height(pCozy))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 StatusDot(status)
-                Spacer(Modifier.width(metrics.micro))
+                Spacer(Modifier.width(pMicro))
                 Text(
                     statusText,
                     style = typo.caption,
@@ -728,9 +760,9 @@ private fun AgentStatusCard(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Spacer(Modifier.height(metrics.micro))
+            Spacer(Modifier.height(pMicro))
             CardRow(detailText)
-            Spacer(Modifier.height(metrics.micro))
+            Spacer(Modifier.height(pMicro))
             CardRow(tokenText)
             CardLogSection(title = logTitle, entries = logEntries, hazeState = hazeState)
         }
@@ -741,12 +773,16 @@ private fun AgentStatusCard(
 @Composable
 private fun SlimProgress(progress: Float) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pHair = proportional?.em(ProportionalSteps.HAIR) ?: metrics.hair
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
     LinearProgressIndicator(
         progress = { progress },
         modifier = Modifier
             .fillMaxWidth()
-            .height(metrics.micro)
-            .clip(RoundedCornerShape(metrics.hair)),
+            .height(pMicro)
+            .clip(RoundedCornerShape(pHair)),
     )
 }
 

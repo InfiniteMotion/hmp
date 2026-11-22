@@ -23,8 +23,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.generated.resources.Res
 import com.hearablemusic.player.ui.generated.resources.card_enrich_chunk
 import com.hearablemusic.player.ui.generated.resources.card_enrich_mixed_group
@@ -47,6 +50,11 @@ internal fun FamilyEnrichTrackingCard(
     onLongClick: ((SlideCard) -> Unit)? = null,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     val c = card.content as EnrichTrackingContent
     val pct = if (c.currentUnitSize > 0) (c.processed * 100 / c.currentUnitSize) else 0
     val isRunning = c.active
@@ -59,7 +67,7 @@ internal fun FamilyEnrichTrackingCard(
     val typo = LocalHmpTypo.current
 
     // 点击手势统一处理（RadioStatus 同款）
-    val clickMod = modifier.clip(RoundedCornerShape(metrics.section)).let { m ->
+    val clickMod = modifier.clip(RoundedCornerShape(pSection)).let { m ->
         when {
             onLongClick != null -> m.pointerInput(card.cardId) {
                 detectTapGestures(
@@ -76,8 +84,10 @@ internal fun FamilyEnrichTrackingCard(
 
     Card(
         modifier = clickMod,
-        shape = RoundedCornerShape(metrics.section),
+        shape = RoundedCornerShape(pSection),
         colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+        // 与全项目其它 Card 一致：关闭 Material3 默认 1dp 阴影（深底上会在圆角边缘显出一圈假描边）
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Box(
             modifier = Modifier
@@ -97,7 +107,7 @@ internal fun FamilyEnrichTrackingCard(
                         },
                     ),
                 )
-                .padding(horizontal = metrics.cozy, vertical = metrics.cozy),
+                .padding(horizontal = pCozy, vertical = pCozy),
         ) {
             // 本卡是"信息块 + 进度块"两段式。用 SpaceBetween 在大卡里同样会把两块推到
             // 上下两端、中间空出一条 → 改为 Center 分组，两段之间只留固定间隔。
@@ -105,7 +115,7 @@ internal fun FamilyEnrichTrackingCard(
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.Center,
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(metrics.compact)) {
+                Column(verticalArrangement = Arrangement.spacedBy(pCompact)) {
                     // 标题
                     Text(
                         text = if (isRunning) stringResource(Res.string.card_enrich_running) else stringResource(Res.string.card_enrich_paused),
@@ -129,15 +139,15 @@ internal fun FamilyEnrichTrackingCard(
                         color = if (isRunning) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
                     )
                 }
-                Spacer(Modifier.height(metrics.section))
+                Spacer(Modifier.height(pSection))
                 Column {
                     LinearProgressIndicator(
                         progress = { pct / 100f },
-                        modifier = Modifier.fillMaxWidth().height(metrics.compact),
+                        modifier = Modifier.fillMaxWidth().height(pCompact),
                         color = if (isRunning) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
                         trackColor = MaterialTheme.colorScheme.surfaceVariant,
                     )
-                    Spacer(Modifier.height(metrics.compact))
+                    Spacer(Modifier.height(pCompact))
                     Text(
                         text = stringResource(Res.string.card_enrich_progress, c.processed, c.success, c.failed, pct),
                         style = typo.footnote,

@@ -25,6 +25,8 @@ import com.hearablemusic.player.ui.common.design.animation.HmpMotion
 import com.hearablemusic.player.ui.common.design.metrics.LayoutConstraints
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.util.rememberHapticFeedback
 import com.hearablemusic.player.ui.generated.resources.Res
 import com.hearablemusic.player.ui.generated.resources.clear
@@ -57,6 +59,12 @@ fun PlaylistArea(
     onRemoveFromPlaylist: (MusicInfo) -> Unit,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pBlock = proportional?.em(ProportionalSteps.BLOCK) ?: metrics.block
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
     val typo = LocalHmpTypo.current
     val haptic = rememberHapticFeedback()
     val density = LocalDensity.current
@@ -103,7 +111,7 @@ fun PlaylistArea(
             index = currentIndex.takeIf { it in playlist.indices },
             autoScrollToCurrent = true,
         ),
-        contentPadding = PaddingValues(horizontal = metrics.cozy),
+        contentPadding = PaddingValues(horizontal = pCozy),
     )
 
     AnimatedVisibility(
@@ -115,7 +123,7 @@ fun PlaylistArea(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = metrics.cozy, end = metrics.block, top = metrics.base, bottom = metrics.micro),
+                    .padding(start = pCozy, end = pBlock, top = pBase, bottom = pMicro),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {

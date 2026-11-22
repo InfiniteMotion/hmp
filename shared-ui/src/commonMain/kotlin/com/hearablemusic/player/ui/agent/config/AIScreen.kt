@@ -68,7 +68,9 @@ import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
 import com.hearablemusic.player.ui.common.design.typography.medium
 import com.hearablemusic.player.ui.common.dialogs.viewmodel.DialogManagerViewModel
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
 import com.hearablemusic.player.ui.common.layout.LocalWindowSizeInfo
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.navigation.Routes
 import com.hearablemusic.player.ui.common.pages.base.SubScreen
 import com.hearablemusic.player.ui.common.text.resolveForEffect
@@ -160,6 +162,12 @@ fun AIScreen(
 ) {
     val dialogManager = activityViewModel<DialogManagerViewModel>().dialogManager
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBlock = proportional?.em(ProportionalSteps.BLOCK) ?: metrics.block
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pRow = proportional?.em(ProportionalSteps.ROW) ?: metrics.row
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
 
     LaunchedEffect(Unit) {
         aiSettingsViewModel.loadCustomAiConfig()
@@ -229,8 +237,8 @@ fun AIScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = metrics.block, vertical = metrics.cozy),
-                    horizontalArrangement = Arrangement.spacedBy(metrics.block),
+                        .padding(horizontal = pBlock, vertical = pCozy),
+                    horizontalArrangement = Arrangement.spacedBy(pBlock),
                     verticalAlignment = Alignment.Top,
                 ) {
                     Column(
@@ -238,7 +246,7 @@ fun AIScreen(
                             .weight(1f)
                             .fillMaxHeight()
                             .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(metrics.section),
+                        verticalArrangement = Arrangement.spacedBy(pSection),
                     ) {
                         // 分区 1：AI 接入方式
                         SectionHeader(stringResource(Res.string.agent_ai_access_header))
@@ -281,7 +289,7 @@ fun AIScreen(
                             .weight(1f)
                             .fillMaxHeight()
                             .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(metrics.section),
+                        verticalArrangement = Arrangement.spacedBy(pSection),
                     ) {
                         // 分区 2：Agent 管理
                         SectionHeader(stringResource(Res.string.agent_ai_agent_mgmt_header))
@@ -307,8 +315,8 @@ fun AIScreen(
                         .widthIn(max = formMaxWidth)
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
-                        .padding(metrics.section),
-                    verticalArrangement = Arrangement.spacedBy(metrics.section),
+                        .padding(pSection),
+                    verticalArrangement = Arrangement.spacedBy(pSection),
                 ) {
                     // ═══ 分区 1：AI 接入方式（折叠态只显示概要，展开才配细节）═══
                     SectionHeader(stringResource(Res.string.agent_ai_access_header))
@@ -365,7 +373,7 @@ fun AIScreen(
                         onClearAllMemory = onClearAllMemory,
                     )
 
-                    Spacer(modifier = Modifier.height(metrics.row))
+                    Spacer(modifier = Modifier.height(pRow))
                 }
             }
         }
@@ -429,11 +437,15 @@ private fun AiAccessSection(
     onPresetSelected: (String, String) -> Unit,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
     val typo = LocalHmpTypo.current
     var expanded by remember { mutableStateOf(false) }
     val summary = accessSummary(aiAccessMode, customConfig, freeQuota, freeAvailable)
 
-    Column(verticalArrangement = Arrangement.spacedBy(metrics.base)) {
+    Column(verticalArrangement = Arrangement.spacedBy(pBase)) {
         // 概要行：始终可见，点击切换展开/折叠
         HMPCard(
             modifier = Modifier.clickable { expanded = !expanded },
@@ -458,7 +470,7 @@ private fun AiAccessSection(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Spacer(Modifier.width(metrics.compact))
+                Spacer(Modifier.width(pCompact))
                 Text(
                     if (expanded) stringResource(Res.string.agent_ai_collapse) else stringResource(Res.string.agent_ai_expand),
                     style = typo.footnote.medium(),
@@ -520,14 +532,19 @@ private fun FreeTrialContent(
     freeAvailable: Boolean,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pHair = proportional?.em(ProportionalSteps.HAIR) ?: metrics.hair
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
     val typo = LocalHmpTypo.current
     TitleWidget(title = stringResource(Res.string.ai_tab_free)) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(metrics.cozy),
+                .padding(pCozy),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(metrics.cozy),
+            verticalArrangement = Arrangement.spacedBy(pCozy),
         ) {
             // 免费入口的显示条件是「有没有可用的内置端点」，不是平台
             if (!freeAvailable) {
@@ -548,8 +565,8 @@ private fun FreeTrialContent(
                     progress = { freeQuota.rate },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(metrics.micro)
-                        .clip(RoundedCornerShape(metrics.hair)),
+                        .height(pMicro)
+                        .clip(RoundedCornerShape(pHair)),
                     color = if (remaining > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
                     trackColor = MaterialTheme.colorScheme.surfaceVariant,
                 )
@@ -596,6 +613,12 @@ private fun CustomConfigContent(
     onPresetSelected: (String, String) -> Unit,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pHair = proportional?.em(ProportionalSteps.HAIR) ?: metrics.hair
     val typo = LocalHmpTypo.current
     val endpointValue = form.endpoint
     // D7-04：密钥不能走 rememberSaveable —— 它会把值写进 SavedStateHandle / Bundle，
@@ -613,8 +636,8 @@ private fun CustomConfigContent(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(metrics.cozy),
-            verticalArrangement = Arrangement.spacedBy(metrics.base),
+                .padding(pCozy),
+            verticalArrangement = Arrangement.spacedBy(pBase),
         ) {
             // D7-01：Android 换机 / 云备份恢复后，DataStore 里的密文回来了、KeyStore 密钥没回来，
             // 解密必然失败。以前这条路会直接抛到 viewModelScope 上（打开 AI 页即崩溃），
@@ -633,7 +656,7 @@ private fun CustomConfigContent(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Row(
-                horizontalArrangement = Arrangement.spacedBy(metrics.compact),
+                horizontalArrangement = Arrangement.spacedBy(pCompact),
             ) {
                 AiPresetEndpoints.ALL.forEach { preset ->
                     Button(
@@ -658,7 +681,7 @@ private fun CustomConfigContent(
                 placeholder = { Text("https://api.example.com/v1") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(metrics.base),
+                shape = RoundedCornerShape(pBase),
             )
 
             // F12-T3：端点窗口前提声明（无法配置时探测，故显式告知用户前提是 ≥64K）
@@ -693,8 +716,8 @@ private fun CustomConfigContent(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 if (isTestingApi) {
-                    CircularProgressIndicator(modifier = Modifier.size(metrics.cozy), strokeWidth = metrics.hair, color = MaterialTheme.colorScheme.onPrimary)
-                    Spacer(Modifier.width(metrics.compact))
+                    CircularProgressIndicator(modifier = Modifier.size(pCozy), strokeWidth = pHair, color = MaterialTheme.colorScheme.onPrimary)
+                    Spacer(Modifier.width(pCompact))
                 }
                 Text(stringResource(Res.string.ai_fetch_models), color = MaterialTheme.colorScheme.onPrimary)
             }
@@ -719,7 +742,7 @@ private fun CustomConfigContent(
                             unfocusedIndicatorColor = Transparent,
                             disabledIndicatorColor = Transparent,
                         ),
-                        shape = RoundedCornerShape(metrics.base),
+                        shape = RoundedCornerShape(pBase),
                     )
                     ExposedDropdownMenu(
                         expanded = modelExpanded,
@@ -743,14 +766,14 @@ private fun CustomConfigContent(
                     label = { Text(stringResource(Res.string.model_name)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(metrics.base),
+                    shape = RoundedCornerShape(pBase),
                 )
             }
 
             // 测试 + 保存按钮
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(metrics.cozy),
+                horizontalArrangement = Arrangement.spacedBy(pCozy),
             ) {
                 Button(
                     onClick = onTestConnectionClicked,
@@ -758,7 +781,7 @@ private fun CustomConfigContent(
                     modifier = Modifier.weight(1f),
                 ) {
                     if (isTestingApi) {
-                        CircularProgressIndicator(modifier = Modifier.size(metrics.cozy), strokeWidth = metrics.hair, color = MaterialTheme.colorScheme.onPrimary)
+                        CircularProgressIndicator(modifier = Modifier.size(pCozy), strokeWidth = pHair, color = MaterialTheme.colorScheme.onPrimary)
                     } else {
                         Text(stringResource(Res.string.test), color = MaterialTheme.colorScheme.onPrimary)
                     }
@@ -799,13 +822,16 @@ private fun TokenLimitsCard(
     onSaveTokenLimits: () -> Unit,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
     val typo = LocalHmpTypo.current
     val enabled = form.tokenLimitsEnabled
     val globalLimit = form.globalDailyLimit
     val perAgent = form.perAgentLimits
     val saved = form.tokenLimitsSaved
 
-    Column(verticalArrangement = Arrangement.spacedBy(metrics.compact)) {
+    Column(verticalArrangement = Arrangement.spacedBy(pCompact)) {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Text(
             text = stringResource(Res.string.agent_token_limits_title),
@@ -870,14 +896,18 @@ private fun TokenLimitsCard(
 @Composable
 private fun PaidModeContent() {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBlock = proportional?.em(ProportionalSteps.BLOCK) ?: metrics.block
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
     val typo = LocalHmpTypo.current
     TitleWidget(title = stringResource(Res.string.ai_tab_paid)) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(metrics.block),
+                .padding(pBlock),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(metrics.cozy),
+            verticalArrangement = Arrangement.spacedBy(pCozy),
         ) {
             Text(
                 text = stringResource(Res.string.ai_paid_coming_soon),
@@ -910,9 +940,12 @@ private fun ReplyLanguageSection(
     onReplyLanguageChange: (String) -> Unit,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
     val typo = LocalHmpTypo.current
 
-    Column(verticalArrangement = Arrangement.spacedBy(metrics.compact)) {
+    Column(verticalArrangement = Arrangement.spacedBy(pCompact)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth(),
@@ -941,9 +974,13 @@ private fun ReplyLanguageSection(
 @Composable
 private fun VoiceSection() {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
     val typo = LocalHmpTypo.current
-    HMPCard(contentPadding = Modifier.padding(metrics.cozy)) {
-        Column(verticalArrangement = Arrangement.spacedBy(metrics.compact)) {
+    HMPCard(contentPadding = Modifier.padding(pCozy)) {
+        Column(verticalArrangement = Arrangement.spacedBy(pCompact)) {
             Text(
                 text = stringResource(Res.string.agent_ai_voice_title),
                 style = typo.body,
@@ -985,13 +1022,19 @@ private fun MemoryManagementSection(
     onClearAllMemory: () -> Unit,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
     val typo = LocalHmpTypo.current
     val portraits = form.portraits
     val showConfirmClear = form.showConfirmClear
     val memoryEnabled = form.memoryEnabled
 
-    HMPCard(contentPadding = Modifier.padding(metrics.cozy)) {
-        Column(verticalArrangement = Arrangement.spacedBy(metrics.base)) {
+    HMPCard(contentPadding = Modifier.padding(pCozy)) {
+        Column(verticalArrangement = Arrangement.spacedBy(pBase)) {
             // 总开关：记忆功能（关闭后伙伴不再记住你，已记住内容被清空）
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1072,7 +1115,7 @@ private fun MemoryManagementSection(
                                 color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier
                                     .clickable { onForgetPortrait(p.type.id) }
-                                    .padding(metrics.compact),
+                                    .padding(pCompact),
                             )
                         }
                     }
@@ -1121,9 +1164,9 @@ private fun MemoryManagementSection(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(metrics.compact))
+                        .clip(RoundedCornerShape(pCompact))
                         .clickable { navController.add(Routes.Settings.AuditLog) }
-                        .padding(vertical = metrics.compact, horizontal = metrics.micro),
+                        .padding(vertical = pCompact, horizontal = pMicro),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -1177,6 +1220,11 @@ private fun AgentQuickEntries(
     onAgentClick: (String) -> Unit,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBlock = proportional?.em(ProportionalSteps.BLOCK) ?: metrics.block
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
     val typo = LocalHmpTypo.current
     val agents = listOf(
         AgentEntry("master", "Master"),
@@ -1186,7 +1234,7 @@ private fun AgentQuickEntries(
     )
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(metrics.compact),
+        horizontalArrangement = Arrangement.spacedBy(pCompact),
     ) {
         agents.forEach { entry ->
             HMPCard(
@@ -1197,14 +1245,14 @@ private fun AgentQuickEntries(
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(metrics.micro),
+                    verticalArrangement = Arrangement.spacedBy(pMicro),
                 ) {
                     val icon = agentIcon(entry.role)
                     if (icon != null) {
                         Icon(
                             painter = painterResource(icon),
                             contentDescription = null,
-                            modifier = Modifier.size(metrics.block),
+                            modifier = Modifier.size(pBlock),
                             tint = MaterialTheme.colorScheme.onBackground,
                         )
                     }

@@ -43,7 +43,9 @@ import com.hearablemusic.player.ui.common.components.base.TitleWidget
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
 import com.hearablemusic.player.ui.common.design.typography.medium
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
 import com.hearablemusic.player.ui.common.layout.LocalWindowSizeInfo
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.pages.base.SubScreen
 import com.hearablemusic.player.ui.generated.resources.Res
 import com.hearablemusic.player.ui.generated.resources.add_directory
@@ -104,6 +106,10 @@ fun LibrarySettingsScreen(
     settingsViewModel: LibrarySettingsViewModel = koinViewModel(),
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBar = proportional?.em(ProportionalSteps.BAR) ?: metrics.bar
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     // 单一状态出口：交互态 + 本屏数据投影（总量 / 扫描进度 / 目录 / 隐藏文件夹）
     val uiState by settingsViewModel.uiState.collectAsState()
     // 已知文件夹列表被横竖屏两处复用，转换只做一次
@@ -148,8 +154,8 @@ fun LibrarySettingsScreen(
             modifier = Modifier
                 .verticalScroll(rememberScrollState())
                 .fillMaxWidth()
-                .padding(metrics.section),
-            verticalArrangement = Arrangement.spacedBy(metrics.section),
+                .padding(pSection),
+            verticalArrangement = Arrangement.spacedBy(pSection),
         ) {
             if (uiState.hasMusicReadAccess == false && uiState.musicCount == 0) {
                 PermissionNoticeBanner(onOpenSettings = platformServices.permission::openAppSettings)
@@ -157,9 +163,9 @@ fun LibrarySettingsScreen(
             if (isLandscape) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(metrics.section),
+                    horizontalArrangement = Arrangement.spacedBy(pSection),
                 ) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(metrics.section)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(pSection)) {
                         // 1. 音乐库统计
                         LibraryStatsSection(
                             musicCount = uiState.musicCount,
@@ -176,7 +182,7 @@ fun LibrarySettingsScreen(
                             onFullRescanDismissed = settingsViewModel::onFullRescanDismissed,
                         )
                     }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(metrics.section)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(pSection)) {
                         LibraryManagementSection(
                             folders = uiState.scannedFolders,
                             hiddenFolders = uiState.hiddenFolders,
@@ -232,7 +238,7 @@ fun LibrarySettingsScreen(
                     onPickerDismiss = settingsViewModel::onKnownFolderDismissed,
                 )
             }
-            MiniPlayerSafeSpacer(height = metrics.bar)
+            MiniPlayerSafeSpacer(height = pBar)
         }
     }
 }
@@ -248,12 +254,17 @@ private fun LibraryManagementSection(
     onUnhideFolder: (List<Long>) -> Unit,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
     val typo = LocalHmpTypo.current
     TitleWidget(title = stringResource(Res.string.library_management)) {
         val isLandscape = LocalWindowSizeInfo.current.isLandscape
         Column(
-            modifier = Modifier.fillMaxWidth().padding(metrics.cozy),
-            verticalArrangement = Arrangement.spacedBy(metrics.base),
+            modifier = Modifier.fillMaxWidth().padding(pCozy),
+            verticalArrangement = Arrangement.spacedBy(pBase),
         ) {
             Text(
                 text = stringResource(Res.string.scanned_folders),
@@ -265,7 +276,7 @@ private fun LibraryManagementSection(
                     text = stringResource(Res.string.no_scanned_folders),
                     style = typo.body,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.align(Alignment.CenterHorizontally).padding(metrics.cozy),
+                    modifier = Modifier.align(Alignment.CenterHorizontally).padding(pCozy),
                 )
             } else {
                 folders.forEach { folder ->
@@ -276,7 +287,7 @@ private fun LibraryManagementSection(
                 }
             }
             if (hiddenFolders.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(metrics.compact))
+                Spacer(modifier = Modifier.height(pCompact))
                 Text(
                     text = stringResource(Res.string.hidden_folders),
                     style = typo.body.medium(),
@@ -318,22 +329,26 @@ private fun FolderItem(
     onHideClick: () -> Unit,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     val typo = LocalHmpTypo.current
     Surface(
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-        shape = RoundedCornerShape(metrics.base),
+        shape = RoundedCornerShape(pBase),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
-            modifier = Modifier.padding(metrics.base),
+            modifier = Modifier.padding(pBase),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(metrics.base),
+            horizontalArrangement = Arrangement.spacedBy(pBase),
         ) {
             Icon(
                 painter = painterResource(Res.drawable.rectangle_on_rectangle),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.secondary,
-                modifier = Modifier.size(metrics.section),
+                modifier = Modifier.size(pSection),
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -362,22 +377,26 @@ private fun HiddenFolderItem(
     onUnhideClick: () -> Unit,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     val typo = LocalHmpTypo.current
     Surface(
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-        shape = RoundedCornerShape(metrics.base),
+        shape = RoundedCornerShape(pBase),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
-            modifier = Modifier.padding(metrics.base),
+            modifier = Modifier.padding(pBase),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(metrics.base),
+            horizontalArrangement = Arrangement.spacedBy(pBase),
         ) {
             Icon(
                 painter = painterResource(Res.drawable.rectangle_on_rectangle),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                modifier = Modifier.size(metrics.section),
+                modifier = Modifier.size(pSection),
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -406,10 +425,13 @@ private fun LibraryStatsSection(
     analyzedCount: Int,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
     TitleWidget(title = stringResource(Res.string.library_stats)) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(metrics.cozy),
-            horizontalArrangement = Arrangement.spacedBy(metrics.cozy),
+            modifier = Modifier.fillMaxWidth().padding(pCozy),
+            horizontalArrangement = Arrangement.spacedBy(pCozy),
         ) {
             StatsCard(
                 title = stringResource(Res.string.total_songs),
@@ -435,15 +457,20 @@ private fun StatsCard(
     modifier: Modifier = Modifier,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     val typo = LocalHmpTypo.current
     Surface(
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-        shape = RoundedCornerShape(metrics.cozy),
+        shape = RoundedCornerShape(pCozy),
         modifier = modifier,
     ) {
         val isLandscape = LocalWindowSizeInfo.current.isLandscape
         Column(
-            modifier = Modifier.padding(metrics.cozy),
+            modifier = Modifier.padding(pCozy),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
@@ -451,9 +478,9 @@ private fun StatsCard(
                 painter = painterResource(icon),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(metrics.section),
+                modifier = Modifier.size(pSection),
             )
-            Spacer(modifier = Modifier.height(metrics.compact))
+            Spacer(modifier = Modifier.height(pCompact))
             Text(
                 text = value,
                 style = typo.title,
@@ -479,16 +506,22 @@ private fun ScanOptionsSection(
     onFullRescanDismissed: () -> Unit,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pHair = proportional?.em(ProportionalSteps.HAIR) ?: metrics.hair
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     val typo = LocalHmpTypo.current
     TitleWidget(title = stringResource(Res.string.scan_options)) {
         val isLandscape = LocalWindowSizeInfo.current.isLandscape
         Column(
-            modifier = Modifier.fillMaxWidth().padding(metrics.cozy),
-            verticalArrangement = Arrangement.spacedBy(metrics.cozy),
+            modifier = Modifier.fillMaxWidth().padding(pCozy),
+            verticalArrangement = Arrangement.spacedBy(pCozy),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(metrics.cozy),
+                horizontalArrangement = Arrangement.spacedBy(pCozy),
             ) {
                 // 增量扫描选项
                 ScanOptionCard(
@@ -519,10 +552,10 @@ private fun ScanOptionsSection(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     CircularProgressIndicator(
-                        modifier = Modifier.size(metrics.section),
-                        strokeWidth = metrics.hair,
+                        modifier = Modifier.size(pSection),
+                        strokeWidth = pHair,
                     )
-                    Spacer(modifier = Modifier.width(metrics.compact))
+                    Spacer(modifier = Modifier.width(pCompact))
                     Text(
                         text = stringResource(Res.string.scanning),
                         style = typo.body,
@@ -568,11 +601,16 @@ private fun ScanOptionCard(
     isDestructive: Boolean = false,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBlock = proportional?.em(ProportionalSteps.BLOCK) ?: metrics.block
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
     val typo = LocalHmpTypo.current
     Card(
         modifier = modifier
             .clickable(enabled = enabled, onClick = onClick),
-        shape = RoundedCornerShape(metrics.cozy),
+        shape = RoundedCornerShape(pCozy),
         colors = CardDefaults.cardColors(
             MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
         ),
@@ -580,15 +618,15 @@ private fun ScanOptionCard(
         val isLandscape = LocalWindowSizeInfo.current.isLandscape
         Column(
             modifier = Modifier
-                .padding(metrics.cozy)
+                .padding(pCozy)
                 .fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(metrics.compact),
+            verticalArrangement = Arrangement.spacedBy(pCompact),
         ) {
             Icon(
                 painter = painterResource(icon),
                 contentDescription = null,
-                modifier = Modifier.size(metrics.block),
+                modifier = Modifier.size(pBlock),
                 tint = when {
                     !enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
                     isDestructive -> MaterialTheme.colorScheme.error
@@ -688,21 +726,25 @@ private fun DirectorySection(
     onPickerDismiss: () -> Unit,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
     val platformServices: PlatformServices = koinInject()
     val mode = platformServices.filePicker.directorySelectionMode
     val typo = LocalHmpTypo.current
 
     TitleWidget(title = title) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(metrics.cozy),
-            verticalArrangement = Arrangement.spacedBy(metrics.base),
+            modifier = Modifier.fillMaxWidth().padding(pCozy),
+            verticalArrangement = Arrangement.spacedBy(pBase),
         ) {
             if (directories.isEmpty()) {
                 Text(
                     text = emptyText,
                     style = typo.body,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.align(Alignment.CenterHorizontally).padding(metrics.base),
+                    modifier = Modifier.align(Alignment.CenterHorizontally).padding(pBase),
                 )
             } else {
                 directories.forEach { path ->
@@ -758,7 +800,7 @@ private fun DirectorySection(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable { onFolderPicked(path) }
-                                    .padding(vertical = metrics.base),
+                                    .padding(vertical = pBase),
                             )
                         }
                     }
@@ -776,14 +818,19 @@ private fun DirectorySection(
 @Composable
 private fun DirectoryItem(path: String, onRemoveClick: () -> Unit) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
     val typo = LocalHmpTypo.current
     Surface(
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-        shape = RoundedCornerShape(metrics.base),
+        shape = RoundedCornerShape(pBase),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = metrics.base, vertical = metrics.compact),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = pBase, vertical = pCompact),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -800,7 +847,7 @@ private fun DirectoryItem(path: String, onRemoveClick: () -> Unit) {
                 color = MaterialTheme.colorScheme.error,
                 modifier = Modifier
                     .clickable(onClick = onRemoveClick)
-                    .padding(start = metrics.base, top = metrics.micro, bottom = metrics.micro),
+                    .padding(start = pBase, top = pMicro, bottom = pMicro),
             )
         }
     }
@@ -814,9 +861,13 @@ private fun DirectoryItem(path: String, onRemoveClick: () -> Unit) {
 @Composable
 private fun PermissionNoticeBanner(onOpenSettings: () -> Unit) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
     TitleWidget(title = stringResource(Res.string.library_permission_required)) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = metrics.cozy, vertical = metrics.compact),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = pCozy, vertical = pCompact),
             horizontalAlignment = Alignment.End,
         ) {
             TextButton(

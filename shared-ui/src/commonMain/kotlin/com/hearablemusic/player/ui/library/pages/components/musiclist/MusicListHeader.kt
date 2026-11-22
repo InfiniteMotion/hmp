@@ -34,6 +34,8 @@ import com.hearablemusic.player.ui.common.design.metrics.HMPMetricTokens
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
 import com.hearablemusic.player.ui.common.design.typography.medium
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.util.rememberPlatformHaptics
 import com.hearablemusic.player.ui.generated.resources.*
 import com.hearablemusic.player.ui.generated.resources.Res
@@ -109,6 +111,10 @@ private fun SimpleHeader(
     modifier: Modifier = Modifier,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBlock = proportional?.em(ProportionalSteps.BLOCK) ?: metrics.block
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     val typo = LocalHmpTypo.current
     val haptic = rememberPlatformHaptics()
     Row(
@@ -134,12 +140,12 @@ private fun SimpleHeader(
                 haptic.perform(HapticEffect.VIRTUAL_KEY)
                 onOrderPlay()
             },
-            modifier = Modifier.size(metrics.block),
+            modifier = Modifier.size(pBlock),
         ) {
             Icon(
                 painter = painterResource(Res.drawable.order_play),
                 contentDescription = stringResource(Res.string.order_play_desc),
-                modifier = Modifier.size(metrics.section),
+                modifier = Modifier.size(pSection),
                 tint = MaterialTheme.colorScheme.onSurface,
             )
         }
@@ -148,12 +154,12 @@ private fun SimpleHeader(
                 haptic.perform(HapticEffect.CONFIRM)
                 onShufflePlay()
             },
-            modifier = Modifier.size(metrics.block),
+            modifier = Modifier.size(pBlock),
         ) {
             Icon(
                 painter = painterResource(Res.drawable.shuffle),
                 contentDescription = stringResource(Res.string.shuffle_desc),
-                modifier = Modifier.size(metrics.section),
+                modifier = Modifier.size(pSection),
                 tint = MaterialTheme.colorScheme.onSurface,
             )
         }
@@ -163,12 +169,12 @@ private fun SimpleHeader(
                     haptic.perform(HapticEffect.VIRTUAL_KEY)
                     onEditClick()
                 },
-                modifier = Modifier.size(metrics.block),
+                modifier = Modifier.size(pBlock),
             ) {
                 Icon(
                     painter = painterResource(Res.drawable.rectangle_on_rectangle),
                     contentDescription = stringResource(Res.string.edit_desc),
-                    modifier = Modifier.size(metrics.section),
+                    modifier = Modifier.size(pSection),
                     tint = MaterialTheme.colorScheme.onSurface,
                 )
             }
@@ -191,6 +197,13 @@ private fun FullHeader(
     singleRowFilter: Boolean = false,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pBlock = proportional?.em(ProportionalSteps.BLOCK) ?: metrics.block
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     val typo = LocalHmpTypo.current
     var expanded by remember { mutableStateOf(false) }
     val haptic = rememberPlatformHaptics()
@@ -219,12 +232,12 @@ private fun FullHeader(
                     haptic.perform(HapticEffect.VIRTUAL_KEY)
                     expanded = !expanded
                 },
-                modifier = Modifier.size(metrics.block),
+                modifier = Modifier.size(pBlock),
             ) {
                 Icon(
                     painter = painterResource(Res.drawable.slider_vertical_3),
                     contentDescription = stringResource(Res.string.expand_sort_desc),
-                    modifier = Modifier.size(metrics.section),
+                    modifier = Modifier.size(pSection),
                     tint = MaterialTheme.colorScheme.onSurface,
                 )
             }
@@ -233,12 +246,12 @@ private fun FullHeader(
                     haptic.perform(HapticEffect.VIRTUAL_KEY)
                     onOrderPlay()
                 },
-                modifier = Modifier.size(metrics.block),
+                modifier = Modifier.size(pBlock),
             ) {
                 Icon(
                     painter = painterResource(Res.drawable.order_play),
                     contentDescription = stringResource(Res.string.order_play_desc),
-                    modifier = Modifier.size(metrics.section),
+                    modifier = Modifier.size(pSection),
                     tint = MaterialTheme.colorScheme.onSurface,
                 )
             }
@@ -247,12 +260,12 @@ private fun FullHeader(
                     haptic.perform(HapticEffect.CONFIRM)
                     onShufflePlay()
                 },
-                modifier = Modifier.size(metrics.block),
+                modifier = Modifier.size(pBlock),
             ) {
                 Icon(
                     painter = painterResource(Res.drawable.shuffle),
                     contentDescription = stringResource(Res.string.shuffle_desc),
-                    modifier = Modifier.size(metrics.section),
+                    modifier = Modifier.size(pSection),
                     tint = MaterialTheme.colorScheme.onSurface,
                 )
             }
@@ -262,12 +275,12 @@ private fun FullHeader(
                         haptic.perform(HapticEffect.VIRTUAL_KEY)
                         onEditClick()
                     },
-                    modifier = Modifier.size(metrics.block),
+                    modifier = Modifier.size(pBlock),
                 ) {
                     Icon(
                         painter = painterResource(Res.drawable.rectangle_on_rectangle),
                         contentDescription = stringResource(Res.string.edit_desc),
-                        modifier = Modifier.size(metrics.section),
+                        modifier = Modifier.size(pSection),
                         tint = MaterialTheme.colorScheme.onSurface,
                     )
                 }
@@ -283,7 +296,7 @@ private fun FullHeader(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = metrics.base),
+                    .padding(horizontal = pBase),
                 color = transparent,
             ) {
                 val genres = listOf(
@@ -301,23 +314,23 @@ private fun FullHeader(
                     stringResource(Res.string.order_desc) to SortDirection.DESC,
                 )
                 Column(
-                    modifier = Modifier.padding(metrics.compact),
-                    verticalArrangement = Arrangement.spacedBy(metrics.base),
+                    modifier = Modifier.padding(pCompact),
+                    verticalArrangement = Arrangement.spacedBy(pBase),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(metrics.compact),
+                        horizontalArrangement = Arrangement.spacedBy(pCompact),
                     ) {
                         Text(
                             text = stringResource(Res.string.sort),
                             style = typo.subtitle,
                             color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(end = metrics.compact),
+                            modifier = Modifier.padding(end = pCompact),
                         )
                         FlowRow(
                             maxItemsInEachRow = 3,
-                            verticalArrangement = Arrangement.spacedBy(metrics.micro),
-                            horizontalArrangement = Arrangement.spacedBy(metrics.micro),
+                            verticalArrangement = Arrangement.spacedBy(pMicro),
+                            horizontalArrangement = Arrangement.spacedBy(pMicro),
                         ) {
                             genres.forEach { (label, value) ->
                                 FilterChip(
@@ -342,15 +355,15 @@ private fun FullHeader(
                     }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(metrics.compact),
+                        horizontalArrangement = Arrangement.spacedBy(pCompact),
                     ) {
                         Text(
                             text = stringResource(Res.string.order),
                             style = typo.subtitle,
                             color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(end = metrics.compact),
+                            modifier = Modifier.padding(end = pCompact),
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(metrics.micro)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(pMicro)) {
                             orders.forEach { (label, value) ->
                                 FilterChip(
                                     selected = selectedOrder == value,

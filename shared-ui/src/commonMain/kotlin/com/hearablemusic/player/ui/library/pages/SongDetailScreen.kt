@@ -48,7 +48,9 @@ import com.hearablemusic.player.ui.common.components.base.TitleWidget
 import com.hearablemusic.player.ui.common.design.metrics.LayoutConstraints
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
 import com.hearablemusic.player.ui.common.layout.LocalWindowSizeInfo
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.navigation.Routes
 import com.hearablemusic.player.ui.common.pages.base.SubScreen
 import com.hearablemusic.player.ui.common.util.LoadState
@@ -109,6 +111,12 @@ fun SongDetailScreen(
     viewModel: SongDetailViewModel = koinViewModel(),
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBlock = proportional?.em(ProportionalSteps.BLOCK) ?: metrics.block
+    val pCard = proportional?.em(ProportionalSteps.CARD) ?: metrics.card
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     // 手动调用 loadSongDetail 方法，传入 musicId
     // 同时监听返回栈变化：从标签编辑页返回后重新加载，展示最新标签
     LaunchedEffect(musicId, navController.size) {
@@ -132,7 +140,7 @@ fun SongDetailScreen(
                         haptic.performClick()
                         navController.add(Routes.Library.EditMusicTags(musicId))
                     },
-                    modifier = Modifier.size(metrics.block),
+                    modifier = Modifier.size(pBlock),
                     colors = IconButtonDefaults.filledIconButtonColors(
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -141,7 +149,7 @@ fun SongDetailScreen(
                     Icon(
                         painter = painterResource(Res.drawable.rename),
                         contentDescription = stringResource(Res.string.edit_music_tags),
-                        modifier = Modifier.size(metrics.section),
+                        modifier = Modifier.size(pSection),
                     )
                 }
             }
@@ -153,7 +161,7 @@ fun SongDetailScreen(
             modifier = Modifier
                 .verticalScroll(rememberScrollState())
                 .fillMaxWidth()
-                .padding(horizontal = metrics.block, vertical = metrics.cozy),
+                .padding(horizontal = pBlock, vertical = pCozy),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             when (val state = uiState.detail) {
@@ -201,21 +209,21 @@ fun SongDetailScreen(
                             onSectionSelected = viewModel::onSectionSelected,
                         )
                     }
-                    Spacer(modifier = Modifier.height(metrics.section))
+                    Spacer(modifier = Modifier.height(pSection))
                 }
 
                 is LoadState.Error -> {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
-                        modifier = Modifier.fillMaxWidth().height(metrics.card),
+                        modifier = Modifier.fillMaxWidth().height(pCard),
                     ) {
                         Text(
                             text = state.message,
                             style = typo.body,
                             color = MaterialTheme.colorScheme.error,
                         )
-                        Spacer(modifier = Modifier.height(metrics.cozy))
+                        Spacer(modifier = Modifier.height(pCozy))
                         Button(onClick = { viewModel.onRetry() }) {
                             Text(stringResource(Res.string.retry))
                         }
@@ -237,13 +245,19 @@ private fun SongDetailPoster(
     onOpenPlayer: () -> Unit,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pHero = proportional?.em(ProportionalSteps.HERO) ?: metrics.hero
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     val typo = LocalHmpTypo.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(metrics.section),
+            .padding(pSection),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(metrics.cozy),
+        verticalArrangement = Arrangement.spacedBy(pCozy),
     ) {
         Box(
             modifier = Modifier
@@ -251,8 +265,8 @@ private fun SongDetailPoster(
         ) {
             AlbumCover(
                 albumArtUri,
-                metrics.hero,
-                corner = metrics.section,
+                pHero,
+                corner = pSection,
                 shadow = LayoutConstraints.ShadowElevation,
             )
         }
@@ -265,7 +279,7 @@ private fun SongDetailPoster(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(modifier = Modifier.height(metrics.micro))
+            Spacer(modifier = Modifier.height(pMicro))
             Text(
                 text = album,
                 style = typo.body,
@@ -291,27 +305,34 @@ private fun SongDetailExpanded(
     validLabels: List<MusicLabel>,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pHero = proportional?.em(ProportionalSteps.HERO) ?: metrics.hero
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     val typo = LocalHmpTypo.current
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(metrics.section),
+        horizontalArrangement = Arrangement.spacedBy(pSection),
     ) {
         // 左栏：封面 + 技术信息 + 个人统计 + 标签 + 最近播放
         Column(
             Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(metrics.section),
+            verticalArrangement = Arrangement.spacedBy(pSection),
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(metrics.base),
+                verticalArrangement = Arrangement.spacedBy(pBase),
             ) {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(metrics.section))
+                        .clip(RoundedCornerShape(pSection))
                         .clickable(onClick = onOpenPlayer),
                 ) {
-                    AlbumCover(albumArtUri, metrics.hero, corner = metrics.section, shadow = LayoutConstraints.ShadowElevation)
+                    AlbumCover(albumArtUri, pHero, corner = pSection, shadow = LayoutConstraints.ShadowElevation)
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
@@ -322,7 +343,7 @@ private fun SongDetailExpanded(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Spacer(modifier = Modifier.height(metrics.micro))
+                    Spacer(modifier = Modifier.height(pMicro))
                     Text(
                         text = album,
                         style = typo.body,
@@ -336,10 +357,10 @@ private fun SongDetailExpanded(
             }
 
             TitleWidget(title = stringResource(Res.string.personal_stats)) {
-                Column(verticalArrangement = Arrangement.spacedBy(metrics.compact)) {
+                Column(verticalArrangement = Arrangement.spacedBy(pCompact)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(metrics.compact),
+                        horizontalArrangement = Arrangement.spacedBy(pCompact),
                     ) {
                         StatItem(stringResource(Res.string.sort_play_count), (userInfo?.playCount ?: 0).toString(), Modifier.weight(1f))
                         StatItem(stringResource(Res.string.skipped_count), (userInfo?.skippedCount ?: 0).toString(), Modifier.weight(1f))
@@ -347,7 +368,7 @@ private fun SongDetailExpanded(
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(metrics.compact),
+                        horizontalArrangement = Arrangement.spacedBy(pCompact),
                     ) {
                         StatItem(stringResource(Res.string.user_rating), (userInfo?.userRating ?: 0).toString(), Modifier.weight(1f))
                         StatItem(stringResource(Res.string.last_played), formatLastPlayed(userInfo?.lastPlayed), Modifier.weight(1f))
@@ -364,8 +385,8 @@ private fun SongDetailExpanded(
                 TitleWidget(title = stringResource(Res.string.labels)) {
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(metrics.compact),
-                        verticalArrangement = Arrangement.spacedBy(metrics.micro),
+                        horizontalArrangement = Arrangement.spacedBy(pCompact),
+                        verticalArrangement = Arrangement.spacedBy(pMicro),
                         itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
                         validLabels.forEach { label ->
@@ -377,20 +398,20 @@ private fun SongDetailExpanded(
 
             if (playbackHistory.isNotEmpty()) {
                 TitleWidget(title = stringResource(Res.string.recent_history)) {
-                    Column(verticalArrangement = Arrangement.spacedBy(metrics.compact)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(pCompact)) {
                         playbackHistory.forEach { history ->
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(metrics.base),
+                                shape = RoundedCornerShape(pBase),
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)),
                                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                             ) {
-                                Column(modifier = Modifier.padding(metrics.compact)) {
+                                Column(modifier = Modifier.padding(pCompact)) {
                                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                         Text("${stringResource(Res.string.duration)}: ${formatDuration(history.playDuration)}", style = typo.footnote, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         history.source?.let { Text(it, style = typo.footnote, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                                     }
-                                    Spacer(modifier = Modifier.height(metrics.micro))
+                                    Spacer(modifier = Modifier.height(pMicro))
                                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                         Text(formatTimestamp(history.playedAt), style = typo.footnote, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         Text(
@@ -434,7 +455,7 @@ private fun SongDetailExpanded(
         // 右栏：歌曲介绍 + 精选歌词
         Column(
             Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(metrics.section),
+            verticalArrangement = Arrangement.spacedBy(pSection),
         ) {
             if (musicExtra == null) return@Column
 
@@ -451,20 +472,20 @@ private fun SongDetailExpanded(
 
             if (hasIntroContent) {
                 TitleWidget(title = stringResource(Res.string.song_description)) {
-                    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(metrics.base)) {
+                    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(pBase)) {
                         if (background != null) {
                             Text(background, style = typo.body, color = MaterialTheme.colorScheme.onSurfaceVariant, lineHeight = typo.body.lineHeight * 1.2)
-                            Spacer(modifier = Modifier.height(metrics.compact))
+                            Spacer(modifier = Modifier.height(pCompact))
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
                         }
                         if (description != null) {
                             Text(description, style = typo.body, color = MaterialTheme.colorScheme.onSurfaceVariant, lineHeight = typo.body.lineHeight * 1.2)
-                            Spacer(modifier = Modifier.height(metrics.compact))
+                            Spacer(modifier = Modifier.height(pCompact))
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
                         }
                         if (singerIntroduce != null) {
                             Text(singerIntroduce, style = typo.body, color = MaterialTheme.colorScheme.onSurfaceVariant, lineHeight = typo.body.lineHeight * 1.2)
-                            Spacer(modifier = Modifier.height(metrics.compact))
+                            Spacer(modifier = Modifier.height(pCompact))
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
                         }
                         if (rewards != null) {
@@ -520,12 +541,18 @@ private fun formatLastPlayed(timestamp: Long?): String {
 @Composable
 private fun SongDetailLoading() {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pHair = proportional?.em(ProportionalSteps.HAIR) ?: metrics.hair
+    val pHero = proportional?.em(ProportionalSteps.HERO) ?: metrics.hero
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     val typo = LocalHmpTypo.current
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .height(metrics.hero),
-        shape = RoundedCornerShape(metrics.section),
+            .height(pHero),
+        shape = RoundedCornerShape(pSection),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.38f),
         ),
@@ -536,12 +563,12 @@ private fun SongDetailLoading() {
             contentAlignment = Alignment.Center,
         ) {
             Row(
-                horizontalArrangement = Arrangement.spacedBy(metrics.base),
+                horizontalArrangement = Arrangement.spacedBy(pBase),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 CircularProgressIndicator(
-                    modifier = Modifier.size(metrics.section),
-                    strokeWidth = metrics.hair,
+                    modifier = Modifier.size(pSection),
+                    strokeWidth = pHair,
                     color = MaterialTheme.colorScheme.primary,
                 )
                 Text(
@@ -557,10 +584,16 @@ private fun SongDetailLoading() {
 @Composable
 fun StatItem(label: String, value: String, modifier: Modifier = Modifier) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
     val typo = LocalHmpTypo.current
     Card(
         modifier = modifier.aspectRatio(1f),
-        shape = RoundedCornerShape(metrics.cozy),
+        shape = RoundedCornerShape(pCozy),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f),
         ),
@@ -570,9 +603,9 @@ fun StatItem(label: String, value: String, modifier: Modifier = Modifier) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(metrics.compact),
+                .padding(pCompact),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(metrics.micro, Alignment.CenterVertically),
+            verticalArrangement = Arrangement.spacedBy(pMicro, Alignment.CenterVertically),
         ) {
             Text(
                 text = label,
@@ -582,7 +615,7 @@ fun StatItem(label: String, value: String, modifier: Modifier = Modifier) {
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(modifier = Modifier.height(metrics.base))
+            Spacer(modifier = Modifier.height(pBase))
             Text(
                 text = value,
                 style = typo.subtitle.copy(
@@ -607,6 +640,12 @@ fun SongDetailInfo(
     onSectionSelected: (String) -> Unit,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
     val typo = LocalHmpTypo.current
     val haptic = rememberHapticFeedback()
 
@@ -635,7 +674,7 @@ fun SongDetailInfo(
             },
         )
 
-        Spacer(modifier = Modifier.height(metrics.base))
+        Spacer(modifier = Modifier.height(pBase))
 
         when (selectedSection) {
             SongDetailSection.INTRO -> {
@@ -649,7 +688,7 @@ fun SongDetailInfo(
                             lineHeight = typo.body.lineHeight * 1.2,
                         )
                     }
-                    Spacer(modifier = Modifier.height(metrics.cozy))
+                    Spacer(modifier = Modifier.height(pCozy))
                 }
 
                 // 描述信息
@@ -662,7 +701,7 @@ fun SongDetailInfo(
                             lineHeight = typo.body.lineHeight * 1.2,
                         )
                     }
-                    Spacer(modifier = Modifier.height(metrics.cozy))
+                    Spacer(modifier = Modifier.height(pCozy))
                 }
 
                 // 歌手介绍
@@ -675,7 +714,7 @@ fun SongDetailInfo(
                             lineHeight = typo.body.lineHeight * 1.2,
                         )
                     }
-                    Spacer(modifier = Modifier.height(metrics.cozy))
+                    Spacer(modifier = Modifier.height(pCozy))
                 }
 
                 // 奖项成就
@@ -688,7 +727,7 @@ fun SongDetailInfo(
                             lineHeight = typo.body.lineHeight * 1.2,
                         )
                     }
-                    Spacer(modifier = Modifier.height(metrics.cozy))
+                    Spacer(modifier = Modifier.height(pCozy))
                 }
 
                 // 相关音乐
@@ -701,7 +740,7 @@ fun SongDetailInfo(
                             lineHeight = typo.body.lineHeight * 1.2,
                         )
                     }
-                    Spacer(modifier = Modifier.height(metrics.cozy))
+                    Spacer(modifier = Modifier.height(pCozy))
                 }
 
                 // 标签展示
@@ -710,8 +749,8 @@ fun SongDetailInfo(
                     TitleWidget(title = stringResource(Res.string.labels)) {
                         FlowRow(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(metrics.compact),
-                            verticalArrangement = Arrangement.spacedBy(metrics.micro),
+                            horizontalArrangement = Arrangement.spacedBy(pCompact),
+                            verticalArrangement = Arrangement.spacedBy(pMicro),
                             itemVerticalAlignment = Alignment.CenterVertically,
                         ) {
                             validLabels.forEach { label ->
@@ -723,7 +762,7 @@ fun SongDetailInfo(
                             }
                         }
                     }
-                    Spacer(modifier = Modifier.height(metrics.cozy))
+                    Spacer(modifier = Modifier.height(pCozy))
                 }
             }
 
@@ -744,7 +783,7 @@ fun SongDetailInfo(
                             lineHeight = typo.body.lineHeight * 1.2,
                         )
                     }
-                    Spacer(modifier = Modifier.height(metrics.cozy))
+                    Spacer(modifier = Modifier.height(pCozy))
                 }
 
                 if (lyricsFull.isNotBlank() && lyricsFull != "None Full Lyrics") {
@@ -756,7 +795,7 @@ fun SongDetailInfo(
                             lineHeight = typo.body.lineHeight * 1.2,
                         )
                     }
-                    Spacer(modifier = Modifier.height(metrics.cozy))
+                    Spacer(modifier = Modifier.height(pCozy))
                 }
             }
 
@@ -765,10 +804,10 @@ fun SongDetailInfo(
                 val userInfo = musicInfo.userInfo
 
                 TitleWidget(title = stringResource(Res.string.personal_stats)) {
-                    Column(verticalArrangement = Arrangement.spacedBy(metrics.compact)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(pCompact)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(metrics.compact),
+                            horizontalArrangement = Arrangement.spacedBy(pCompact),
                         ) {
                             StatItem(
                                 label = stringResource(Res.string.sort_play_count),
@@ -788,7 +827,7 @@ fun SongDetailInfo(
                         }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(metrics.compact),
+                            horizontalArrangement = Arrangement.spacedBy(pCompact),
                         ) {
                             StatItem(
                                 label = stringResource(Res.string.user_rating),
@@ -808,22 +847,22 @@ fun SongDetailInfo(
                         }
                     }
                 }
-                Spacer(modifier = Modifier.height(metrics.cozy))
+                Spacer(modifier = Modifier.height(pCozy))
 
                 // 最近播放历史
                 if (playbackHistory.isNotEmpty()) {
                     TitleWidget(title = stringResource(Res.string.recent_history)) {
-                        Column(verticalArrangement = Arrangement.spacedBy(metrics.compact)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(pCompact)) {
                             playbackHistory.forEach { history ->
                                 Card(
                                     modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(metrics.base),
+                                    shape = RoundedCornerShape(pBase),
                                     colors = CardDefaults.cardColors(
                                         containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
                                     ),
                                     elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                                 ) {
-                                    Column(modifier = Modifier.padding(metrics.compact)) {
+                                    Column(modifier = Modifier.padding(pCompact)) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -841,7 +880,7 @@ fun SongDetailInfo(
                                                 )
                                             }
                                         }
-                                        Spacer(modifier = Modifier.height(metrics.micro))
+                                        Spacer(modifier = Modifier.height(pMicro))
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -862,7 +901,7 @@ fun SongDetailInfo(
                             }
                         }
                     }
-                    Spacer(modifier = Modifier.height(metrics.cozy))
+                    Spacer(modifier = Modifier.height(pCozy))
                 } else {
                     TitleWidget(title = stringResource(Res.string.recent_history)) {
                         Text(
@@ -871,7 +910,7 @@ fun SongDetailInfo(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Spacer(modifier = Modifier.height(metrics.cozy))
+                    Spacer(modifier = Modifier.height(pCozy))
                 }
             }
         }

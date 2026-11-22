@@ -41,7 +41,9 @@ import com.hearablemusic.player.ui.common.design.metrics.LayoutConstraints
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
 import com.hearablemusic.player.ui.common.design.typography.medium
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
 import com.hearablemusic.player.ui.common.layout.LocalWindowSizeInfo
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.pages.base.SubScreen
 import com.hearablemusic.player.ui.common.util.DEFAULT_HAZE_BLUR_RADIUS
 import com.hearablemusic.player.ui.common.util.DEFAULT_HAZE_MATERIAL_PRESET
@@ -123,6 +125,10 @@ fun CustomScreen(
     val setHazeTintAlpha = settingsViewModel::saveHazeTintAlpha
 
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pRow = proportional?.em(ProportionalSteps.ROW) ?: metrics.row
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     SubScreen(
         onBackClick = onBackClick,
         title = stringResource(Res.string.theme_customization),
@@ -131,19 +137,19 @@ fun CustomScreen(
         Column(
             modifier = Modifier.verticalScroll(rememberScrollState())
                 .fillMaxWidth()
-                .padding(metrics.section),
-            verticalArrangement = Arrangement.spacedBy(metrics.section),
+                .padding(pSection),
+            verticalArrangement = Arrangement.spacedBy(pSection),
         ) {
             if (isLandscape) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(metrics.section),
+                    horizontalArrangement = Arrangement.spacedBy(pSection),
                 ) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(metrics.section)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(pSection)) {
                         SetThemeMode(customMode = customMode, setCustomMode = setCustomMode)
                         SetBackgroundStyle(backgroundStyle = backgroundStyle, setBackgroundStyle = setBackgroundStyle)
                     }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(metrics.section)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(pSection)) {
                         SetHazeIntensity(
                             hazeMode = hazeMode, hazeMaterialPreset = hazeMaterialPreset,
                             hazeBlurRadius = hazeBlurRadius, hazeNoiseFactor = hazeNoiseFactor,
@@ -159,7 +165,7 @@ fun CustomScreen(
                 SetBackgroundStyle(backgroundStyle = backgroundStyle, setBackgroundStyle = setBackgroundStyle)
                 SetHazeIntensity(hazeMode = hazeMode, hazeMaterialPreset = hazeMaterialPreset, hazeBlurRadius = hazeBlurRadius, hazeNoiseFactor = hazeNoiseFactor, hazeTintAlpha = hazeTintAlpha, setHazeMode = setHazeMode, applyHazeMaterialPreset = applyHazeMaterialPreset, setHazeBlurRadius = setHazeBlurRadius, setHazeNoiseFactor = setHazeNoiseFactor, setHazeTintAlpha = setHazeTintAlpha)
             }
-            Spacer(modifier = Modifier.height(metrics.row))
+            Spacer(modifier = Modifier.height(pRow))
         }
     }
 }
@@ -179,6 +185,11 @@ fun SetHazeIntensity(
     setHazeTintAlpha: (Float) -> Unit,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
     val hazeState = rememberHazeState()
     val typo = LocalHmpTypo.current
     val selectedPreset = hazeMaterialPresetFromValue(hazeMaterialPreset)
@@ -191,8 +202,8 @@ fun SetHazeIntensity(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = metrics.cozy, vertical = metrics.compact),
-            verticalArrangement = Arrangement.spacedBy(metrics.compact),
+                .padding(horizontal = pCozy, vertical = pCompact),
+            verticalArrangement = Arrangement.spacedBy(pCompact),
         ) {
             Text(
                 text = stringResource(Res.string.haze_intensity_desc),
@@ -226,7 +237,7 @@ fun SetHazeIntensity(
                     style = typo.body.medium(),
                     color = MaterialTheme.colorScheme.onSurface,
                 )
-                Column(verticalArrangement = Arrangement.spacedBy(metrics.compact)) {
+                Column(verticalArrangement = Arrangement.spacedBy(pCompact)) {
                     HazeMaterialPreset.entries.forEach { preset ->
                         HazeSelectionOption(
                             title = stringResource(preset.labelResId()),
@@ -302,7 +313,7 @@ fun SetHazeIntensity(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(LayoutConstraints.ListMaxHeight)
-                    .clip(RoundedCornerShape(metrics.cozy))
+                    .clip(RoundedCornerShape(pCozy))
                     .background(
                         Brush.linearGradient(
                             listOf(
@@ -318,8 +329,8 @@ fun SetHazeIntensity(
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = metrics.base)
-                        .clip(RoundedCornerShape(metrics.cozy))
+                        .padding(horizontal = pBase)
+                        .clip(RoundedCornerShape(pCozy))
                         .hazeEffect(
                             state = hazeState,
                             style = hazeStyleForIntensity(),
@@ -329,7 +340,7 @@ fun SetHazeIntensity(
                     ),
                 ) {
                     Column(
-                        modifier = Modifier.padding(horizontal = metrics.base, vertical = metrics.base),
+                        modifier = Modifier.padding(horizontal = pBase, vertical = pBase),
                     ) {
                         Text(
                             text = stringResource(Res.string.haze_intensity_preview_title),
@@ -355,12 +366,15 @@ private fun HazeSelectionOption(
     onClick: () -> Unit,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
     val typo = LocalHmpTypo.current
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(metrics.base),
+        shape = RoundedCornerShape(pBase),
         colors = CardDefaults.cardColors(
             containerColor = Transparent,
         ),
@@ -369,14 +383,14 @@ private fun HazeSelectionOption(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(metrics.base),
+                .padding(pBase),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             RadioButton(
                 selected = isSelected,
                 onClick = null,
             )
-            Spacer(modifier = Modifier.width(metrics.base))
+            Spacer(modifier = Modifier.width(pBase))
             Column {
                 Text(
                     text = title,
@@ -409,13 +423,16 @@ fun SetThemeMode(
     setCustomMode: (String) -> Unit,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
     TitleWidget(
         title = stringResource(Res.string.set_theme_mode),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(metrics.cozy),
+                .padding(pCozy),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -455,16 +472,20 @@ fun ThemeModeButton(
     onClick: () -> Unit,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pHair = proportional?.em(ProportionalSteps.HAIR) ?: metrics.hair
+    val pRow = proportional?.em(ProportionalSteps.ROW) ?: metrics.row
     val typo = LocalHmpTypo.current
     Button(
         onClick = onClick,
-        shape = RoundedCornerShape(metrics.row),
+        shape = RoundedCornerShape(pRow),
         colors = ButtonDefaults.buttonColors(
             containerColor = Transparent,
         ),
-        border = if (isSelected) BorderStroke(metrics.hair, color = MaterialTheme.colorScheme.primary) else null,
+        border = if (isSelected) BorderStroke(pHair, color = MaterialTheme.colorScheme.primary) else null,
         modifier = Modifier
-            .width(metrics.row),
+            .width(pRow),
     ) {
         Text(
             text = text,
@@ -480,6 +501,10 @@ fun SetBackgroundStyle(
     setBackgroundStyle: (String) -> Unit,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
     TitleWidget(
         title = stringResource(Res.string.set_background_style),
     ) {
@@ -487,8 +512,8 @@ fun SetBackgroundStyle(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = metrics.cozy, vertical = metrics.compact),
-            verticalArrangement = Arrangement.spacedBy(metrics.compact),
+                .padding(horizontal = pCozy, vertical = pCompact),
+            verticalArrangement = Arrangement.spacedBy(pCompact),
         ) {
             val haptic = rememberHapticFeedback()
 
@@ -533,12 +558,16 @@ fun BackgroundStyleOption(
     onClick: () -> Unit,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
     val typo = LocalHmpTypo.current
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(metrics.base),
+        shape = RoundedCornerShape(pBase),
         colors = CardDefaults.cardColors(
             containerColor = Transparent,
         ),
@@ -547,14 +576,14 @@ fun BackgroundStyleOption(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(metrics.cozy),
+                .padding(pCozy),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             RadioButton(
                 selected = isSelected,
                 onClick = null, // Handled by Card clickable
             )
-            Spacer(modifier = Modifier.width(metrics.cozy))
+            Spacer(modifier = Modifier.width(pCozy))
             Column {
                 Text(
                     text = title,

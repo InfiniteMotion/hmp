@@ -28,8 +28,6 @@ import com.hmp.domain.agent.runtime.sub.radio.RadioCardState
 import com.hmp.domain.agent.runtime.sub.radio.RadioMessage
 import com.hmp.domain.agent.runtime.sub.radio.RadioState
 import com.hmp.domain.agent.runtime.sub.shared.RadioTrack
-import com.hmp.domain.lyrics.LrcParser
-import com.hmp.domain.lyrics.findCurrentLyricIndex
 import com.hmp.domain.music.MusicInfo
 import com.hmp.domain.music.MusicRepository
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -73,16 +71,6 @@ internal class HelloCardsViewModel(
 
     /** 卡片引用曲目的补全结果：VM 查库后随快照下发，卡片不再自己起协程。 */
     private val trackLookup = MutableStateFlow<Map<Long, MusicInfo>>(emptyMap())
-
-    /** 当前行歌词：歌词解析只在歌词变化时做，位置变化只算索引，结果去重后下发。 */
-    private val currentLyricLine: StateFlow<String?> = run {
-        val parsedLyrics = playbackController.currentMusicLyrics
-            .map { lyrics -> lyrics?.let { LrcParser.parse(it) } ?: emptyList() }
-            .distinctUntilChanged()
-        combine(parsedLyrics, playbackController.currentPosition) { parsed, position ->
-            parsed.getOrNull(findCurrentLyricIndex(parsed, position))?.originalText
-        }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
-    }
 
     private val emptyCards = MutableStateFlow<List<SlideCard>>(emptyList())
 
@@ -149,7 +137,7 @@ internal class HelloCardsViewModel(
         val active: Boolean,
         val radioMessage: RadioMessage?,
         val radioCard: RadioCardState,
-        val lyricLine: String?,
+        val isPlaying: Boolean,
     )
 
     init {
@@ -340,8 +328,8 @@ internal class HelloCardsViewModel(
         combine(agentCards, anchorCard, radioStatusCard, narrativeCard, trackLookup) { agent, anchor, radio, narrative, lookup ->
             CardsPart(agent, anchor, radio, narrative, lookup)
         },
-        combine(enrichFlow, radioActive, radioMessageFlow, radioCardState, currentLyricLine) { enrich, active, message, card, line ->
-            ExtraPart(enrich, active, message, card, line)
+        combine(enrichFlow, radioActive, radioMessageFlow, radioCardState, playbackController.isPlaying) { enrich, active, message, card, playing ->
+            ExtraPart(enrich, active, message, card, playing)
         },
     ) { part, extra ->
         val enrich = extra.enrich
@@ -388,7 +376,7 @@ internal class HelloCardsViewModel(
             radioMessage = extra.radioMessage,
             radioCard = extra.radioCard,
             trackLookup = part.trackLookup,
-            currentLyricLine = extra.lyricLine,
+            isPlaying = extra.isPlaying,
         )
     }.stateIn(
         viewModelScope,

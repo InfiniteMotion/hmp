@@ -47,6 +47,8 @@ import com.hearablemusic.player.ui.common.components.base.TitleWidget
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
 import com.hearablemusic.player.ui.common.dialogs.controller.DialogManager
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.pages.base.SubScreen
 import com.hearablemusic.player.ui.common.util.decodeToImageBitmap
 import com.hearablemusic.player.ui.generated.resources.Res
@@ -91,6 +93,15 @@ fun EditMusicTagsScreen(
     viewModel: EditMusicTagsViewModel = koinViewModel(),
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBar = proportional?.em(ProportionalSteps.BAR) ?: metrics.bar
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pHair = proportional?.em(ProportionalSteps.HAIR) ?: metrics.hair
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     val dialogManager: DialogManager = koinInject()
     // 唯一状态出口：业务态、加载态、保存态都在这里
     val uiState by viewModel.uiState.collectAsState()
@@ -141,8 +152,8 @@ fun EditMusicTagsScreen(
                 ) {
                     if (uiState.isSaving) {
                         CircularProgressIndicator(
-                            modifier = Modifier.size(metrics.cozy),
-                            strokeWidth = metrics.hair,
+                            modifier = Modifier.size(pCozy),
+                            strokeWidth = pHair,
                         )
                     } else {
                         Text(stringResource(Res.string.save))
@@ -155,8 +166,8 @@ fun EditMusicTagsScreen(
             modifier = Modifier
                 .verticalScroll(rememberScrollState())
                 .fillMaxWidth()
-                .padding(horizontal = metrics.section, vertical = metrics.cozy),
-            verticalArrangement = Arrangement.spacedBy(metrics.cozy),
+                .padding(horizontal = pSection, vertical = pCozy),
+            verticalArrangement = Arrangement.spacedBy(pCozy),
         ) {
             when {
                 uiState.isLoading -> {
@@ -169,7 +180,7 @@ fun EditMusicTagsScreen(
                         color = MaterialTheme.colorScheme.error,
                         style = typo.body,
                     )
-                    Spacer(modifier = Modifier.height(metrics.compact))
+                    Spacer(modifier = Modifier.height(pCompact))
                     Button(onClick = { viewModel.onRetry() }) {
                         Text(stringResource(Res.string.retry))
                     }
@@ -190,7 +201,7 @@ fun EditMusicTagsScreen(
                     )
 
                     TitleWidget(title = stringResource(Res.string.section_basic_info)) {
-                        Column(verticalArrangement = Arrangement.spacedBy(metrics.base)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(pBase)) {
                             OutlinedTextField(
                                 value = uiState.title,
                                 onValueChange = viewModel::onTitleChange,
@@ -219,8 +230,8 @@ fun EditMusicTagsScreen(
                     }
 
                     TitleWidget(title = stringResource(Res.string.section_detail_info)) {
-                        Column(verticalArrangement = Arrangement.spacedBy(metrics.base)) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(metrics.base)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(pBase)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(pBase)) {
                                 OutlinedTextField(
                                     value = uiState.year,
                                     onValueChange = viewModel::onYearChange,
@@ -270,7 +281,7 @@ fun EditMusicTagsScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
 
-                    Spacer(modifier = Modifier.height(metrics.micro))
+                    Spacer(modifier = Modifier.height(pMicro))
                     if (formPolicy.showSaveAction) {
                         Button(
                             onClick = onSaveClick,
@@ -279,8 +290,8 @@ fun EditMusicTagsScreen(
                         ) {
                             if (uiState.isSaving) {
                                 CircularProgressIndicator(
-                                    modifier = Modifier.size(metrics.cozy),
-                                    strokeWidth = metrics.hair,
+                                    modifier = Modifier.size(pCozy),
+                                    strokeWidth = pHair,
                                     color = MaterialTheme.colorScheme.onPrimary,
                                 )
                             } else {
@@ -288,7 +299,7 @@ fun EditMusicTagsScreen(
                             }
                         }
                     }
-                    MiniPlayerSafeSpacer(height = metrics.bar)
+                    MiniPlayerSafeSpacer(height = pBar)
                 }
             }
         }
@@ -306,10 +317,16 @@ private fun SongHeaderCard(
     onRemoveCover: () -> Unit,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
+    val pRow = proportional?.em(ProportionalSteps.ROW) ?: metrics.row
     val typo = LocalHmpTypo.current
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(metrics.cozy),
+        shape = RoundedCornerShape(pCozy),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
         ),
@@ -317,12 +334,12 @@ private fun SongHeaderCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(metrics.cozy),
-            verticalArrangement = Arrangement.spacedBy(metrics.base),
+                .padding(pCozy),
+            verticalArrangement = Arrangement.spacedBy(pBase),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(metrics.cozy),
+                horizontalArrangement = Arrangement.spacedBy(pCozy),
             ) {
                 if (newCoverBytes != null && newCoverBytes.isNotEmpty()) {
                     val bitmap = remember(newCoverBytes) {
@@ -334,28 +351,28 @@ private fun SongHeaderCard(
                             contentDescription = stringResource(Res.string.tag_cover),
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
-                                .size(metrics.row)
-                                .clip(RoundedCornerShape(metrics.base)),
+                                .size(pRow)
+                                .clip(RoundedCornerShape(pBase)),
                         )
                     } else {
                         AlbumCover(
                             uri = albumArtUri,
-                            size = metrics.row,
-                            corner = metrics.base,
-                            shadow = metrics.micro,
+                            size = pRow,
+                            corner = pBase,
+                            shadow = pMicro,
                         )
                     }
                 } else {
                     AlbumCover(
                         uri = albumArtUri,
-                        size = metrics.row,
-                        corner = metrics.base,
-                        shadow = metrics.micro,
+                        size = pRow,
+                        corner = pBase,
+                        shadow = pMicro,
                     )
                 }
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(metrics.micro),
+                    verticalArrangement = Arrangement.spacedBy(pMicro),
                 ) {
                     Text(
                         text = title,
@@ -380,7 +397,7 @@ private fun SongHeaderCard(
                 }
             }
             Row(
-                horizontalArrangement = Arrangement.spacedBy(metrics.base),
+                horizontalArrangement = Arrangement.spacedBy(pBase),
                 modifier = Modifier.align(Alignment.CenterHorizontally),
             ) {
                 OutlinedButton(onClick = onChooseCover) {
@@ -404,17 +421,21 @@ private fun LyricsSection(
     enabled: Boolean,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
     val typo = LocalHmpTypo.current
     var expanded by rememberSaveable { mutableStateOf(false) }
 
     TitleWidget(title = stringResource(Res.string.tag_lyrics)) {
-        Column(verticalArrangement = Arrangement.spacedBy(metrics.compact)) {
+        Column(verticalArrangement = Arrangement.spacedBy(pCompact)) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(metrics.compact))
+                    .clip(RoundedCornerShape(pCompact))
                     .clickable { expanded = !expanded }
-                    .padding(vertical = metrics.micro),
+                    .padding(vertical = pMicro),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -455,14 +476,17 @@ private fun LyricsSection(
 @Composable
 private fun UnsavedChangesHint() {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
     val typo = LocalHmpTypo.current
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(metrics.compact),
+        horizontalArrangement = Arrangement.spacedBy(pCompact),
     ) {
         Box(
             modifier = Modifier
-                .size(metrics.compact)
+                .size(pCompact)
                 .clip(CircleShape)
                 .background(MaterialTheme.colorScheme.primary),
         )

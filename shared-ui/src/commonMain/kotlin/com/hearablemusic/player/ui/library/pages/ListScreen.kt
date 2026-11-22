@@ -57,7 +57,9 @@ import com.hearablemusic.player.ui.common.design.typography.medium
 import com.hearablemusic.player.ui.common.dialogs.CreatePlaylistDialog
 import com.hearablemusic.player.ui.common.dialogs.MusicPickerDialog
 import com.hearablemusic.player.ui.common.dialogs.viewmodel.DialogManagerViewModel
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
 import com.hearablemusic.player.ui.common.layout.LocalWindowSizeInfo
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.layout.WindowWidthSizeClass
 import com.hearablemusic.player.ui.common.navigation.Routes
 import com.hearablemusic.player.ui.common.pages.base.TabScreen
@@ -124,6 +126,13 @@ fun ListScreen(
     val dialogManager = dialogManagerViewModel.dialogManager
     val playlistCreatedMessage = stringResource(Res.string.playlist_created)
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBlock = proportional?.em(ProportionalSteps.BLOCK) ?: metrics.block
+    val pCard = proportional?.em(ProportionalSteps.CARD) ?: metrics.card
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pRow = proportional?.em(ProportionalSteps.ROW) ?: metrics.row
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     val haptic = rememberHapticFeedback()
 
     // 弹窗归屏：结果回到本屏处理（新建后跳进新歌单），不再把回调存进应用级 DialogViewModel
@@ -143,9 +152,9 @@ fun ListScreen(
     val isLandscape = LocalWindowSizeInfo.current.isLandscape
     val typo = LocalHmpTypo.current
     val contentHorizontalPadding = when (sizeClass) {
-        WindowWidthSizeClass.Expanded -> metrics.block
-        WindowWidthSizeClass.Medium -> metrics.section
-        WindowWidthSizeClass.Compact -> metrics.cozy
+        WindowWidthSizeClass.Expanded -> pBlock
+        WindowWidthSizeClass.Medium -> pSection
+        WindowWidthSizeClass.Compact -> pCozy
     }
 
     // 与列表管理页共用同一套排序口径
@@ -163,7 +172,7 @@ fun ListScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(metrics.section),
+            verticalArrangement = Arrangement.spacedBy(pSection),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             // 用户自定义播放列表
@@ -189,7 +198,7 @@ fun ListScreen(
                 LazyRow(
                     modifier = Modifier.fillMaxWidth(),
                     contentPadding = PaddingValues(horizontal = contentHorizontalPadding),
-                    horizontalArrangement = Arrangement.spacedBy(metrics.cozy),
+                    horizontalArrangement = Arrangement.spacedBy(pCozy),
                 ) {
                     items(sortedUserPlaylists, key = { it.id }) { playlist ->
                         UserListCard(
@@ -218,7 +227,7 @@ fun ListScreen(
                     state = scenarioListState,
                     flingBehavior = scenarioFlingBehavior,
                     contentPadding = PaddingValues(horizontal = contentHorizontalPadding),
-                    horizontalArrangement = Arrangement.spacedBy(metrics.cozy),
+                    horizontalArrangement = Arrangement.spacedBy(pCozy),
                 ) {
                     items(list, key = { it.name }) { label ->
                         ScenarioCard(
@@ -247,7 +256,7 @@ fun ListScreen(
                     state = genreListState,
                     flingBehavior = genreFlingBehavior,
                     contentPadding = PaddingValues(horizontal = contentHorizontalPadding),
-                    horizontalArrangement = Arrangement.spacedBy(metrics.cozy),
+                    horizontalArrangement = Arrangement.spacedBy(pCozy),
                 ) {
                     items(list, key = { it.name }) { label ->
                         GenreCard(
@@ -268,12 +277,12 @@ fun ListScreen(
                 bannerNameS = stringResource(Res.string.banner_daily_CC),
                 themeColor = HDOrange,
             ) { list ->
-                Box(modifier = Modifier.height(metrics.card)) {
+                Box(modifier = Modifier.height(pCard)) {
                     LazyHorizontalGrid(
                         rows = GridCells.Fixed(2),
                         contentPadding = PaddingValues(horizontal = contentHorizontalPadding),
-                        horizontalArrangement = Arrangement.spacedBy(metrics.cozy),
-                        verticalArrangement = Arrangement.spacedBy(metrics.cozy),
+                        horizontalArrangement = Arrangement.spacedBy(pCozy),
+                        verticalArrangement = Arrangement.spacedBy(pCozy),
                         modifier = Modifier.fillMaxSize(),
                     ) {
                         items(list, key = { it.name }) { label ->
@@ -297,8 +306,8 @@ fun ListScreen(
                 themeColor = HDPurple,
             ) { list ->
                 FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(metrics.cozy),
-                    verticalArrangement = Arrangement.spacedBy(metrics.cozy),
+                    horizontalArrangement = Arrangement.spacedBy(pCozy),
+                    verticalArrangement = Arrangement.spacedBy(pCozy),
                     modifier = Modifier.fillMaxWidth()
                         .padding(horizontal = contentHorizontalPadding),
                 ) {
@@ -318,7 +327,7 @@ fun ListScreen(
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(metrics.row))
+            Spacer(modifier = Modifier.height(pRow))
         }
     }
 
@@ -376,14 +385,20 @@ private fun GenreCard(
     onClick: () -> Unit,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCard = proportional?.em(ProportionalSteps.CARD) ?: metrics.card
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
+    val pPanel = proportional?.em(ProportionalSteps.PANEL) ?: metrics.panel
     val typo = LocalHmpTypo.current
     Card(
         modifier = Modifier
-            .width(metrics.card)
-            .height(metrics.panel)
+            .width(pCard)
+            .height(pPanel)
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(metrics.cozy),
-        elevation = CardDefaults.cardElevation(defaultElevation = metrics.micro),
+        shape = RoundedCornerShape(pCozy),
+        elevation = CardDefaults.cardElevation(defaultElevation = pMicro),
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             // 背景图
@@ -413,7 +428,7 @@ private fun GenreCard(
                 color = Color.White,
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .padding(metrics.cozy),
+                    .padding(pCozy),
             )
         }
     }
@@ -425,13 +440,18 @@ private fun MoodCard(
     onClick: () -> Unit,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
+    val pPanel = proportional?.em(ProportionalSteps.PANEL) ?: metrics.panel
     val typo = LocalHmpTypo.current
     Card(
         modifier = Modifier
-            .size(metrics.panel)
+            .size(pPanel)
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(metrics.cozy),
-        elevation = CardDefaults.cardElevation(defaultElevation = metrics.micro),
+        shape = RoundedCornerShape(pCozy),
+        elevation = CardDefaults.cardElevation(defaultElevation = pMicro),
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             SharedLabelIcon(
@@ -459,7 +479,7 @@ private fun MoodCard(
                 color = Color.White,
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .padding(metrics.cozy),
+                    .padding(pCozy),
             )
         }
     }
@@ -472,14 +492,20 @@ private fun ScenarioCard(
     sizeClass: WindowWidthSizeClass,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCard = proportional?.em(ProportionalSteps.CARD) ?: metrics.card
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pHero = proportional?.em(ProportionalSteps.HERO) ?: metrics.hero
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
     val typo = LocalHmpTypo.current
     Card(
         modifier = Modifier
-            .width(metrics.hero)
-            .height(metrics.card)
+            .width(pHero)
+            .height(pCard)
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(metrics.cozy),
-        elevation = CardDefaults.cardElevation(defaultElevation = metrics.micro),
+        shape = RoundedCornerShape(pCozy),
+        elevation = CardDefaults.cardElevation(defaultElevation = pMicro),
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             SharedLabelIcon(
@@ -504,14 +530,14 @@ private fun ScenarioCard(
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .padding(metrics.cozy),
+                    .padding(pCozy),
             ) {
                 Text(
                     text = label.name,
                     style = typo.subtitle.copy(fontWeight = FontWeight.Bold),
                     color = Color.White,
                 )
-                Spacer(modifier = Modifier.height(metrics.micro))
+                Spacer(modifier = Modifier.height(pMicro))
                 Text(
                     text = stringResource(Res.string.suitable_for_now),
                     style = typo.footnote,
@@ -530,14 +556,20 @@ fun UserListCard(
     sizeClass: WindowWidthSizeClass,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pHero = proportional?.em(ProportionalSteps.HERO) ?: metrics.hero
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
+    val pPanel = proportional?.em(ProportionalSteps.PANEL) ?: metrics.panel
     val typo = LocalHmpTypo.current
     Card(
         modifier = modifier
-            .width(metrics.hero)
-            .height(metrics.hero)
+            .width(pHero)
+            .height(pHero)
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(metrics.cozy),
-        elevation = CardDefaults.cardElevation(defaultElevation = metrics.micro),
+        shape = RoundedCornerShape(pCozy),
+        elevation = CardDefaults.cardElevation(defaultElevation = pMicro),
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             if (playlist.coverUri != null && playlist.coverUri!!.isNotBlank()) {
@@ -565,7 +597,7 @@ fun UserListCard(
                         painter = painterResource(Res.drawable.music_note_list),
                         contentDescription = null,
                         modifier = Modifier
-                            .size(metrics.panel),
+                            .size(pPanel),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                     )
                 }
@@ -587,7 +619,7 @@ fun UserListCard(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .fillMaxWidth()
-                    .padding(metrics.cozy),
+                    .padding(pCozy),
             ) {
                 Text(
                     text = playlist.name,
@@ -617,7 +649,7 @@ fun UserListCard(
                             color = Color.White.copy(alpha = 0.8f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(top = metrics.micro),
+                            modifier = Modifier.padding(top = pMicro),
                         )
                     }
                 }

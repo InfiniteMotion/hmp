@@ -30,11 +30,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.hearablemusic.player.ui.common.design.colors.HelloCardPalette
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
 import com.hearablemusic.player.ui.common.design.typography.medium
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.util.activityViewModel
 import com.hearablemusic.player.ui.generated.resources.Res
 import com.hearablemusic.player.ui.generated.resources.card_radio_candidate
@@ -69,9 +72,18 @@ internal fun FamilyRadioStatusCard(
     radioCard: RadioCardState = RadioCardState(theme = null, upcomingCount = 0, nextTitle = null, lastAdjust = null),
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pHair = proportional?.em(ProportionalSteps.HAIR) ?: metrics.hair
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
+    val pPanel = proportional?.em(ProportionalSteps.PANEL) ?: metrics.panel
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     val c = card.content as RadioStatusContent
     val typo = LocalHmpTypo.current
-    val clickMod = modifier.clip(RoundedCornerShape(metrics.section)).let { m ->
+    val clickMod = modifier.clip(RoundedCornerShape(pSection)).let { m ->
         when {
             onLongClick != null -> m.pointerInput(card.cardId) {
                 detectTapGestures(
@@ -105,8 +117,10 @@ internal fun FamilyRadioStatusCard(
 
     Card(
         modifier = clickMod,
-        shape = RoundedCornerShape(metrics.section),
+        shape = RoundedCornerShape(pSection),
         colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+        // 与全项目其它 Card 一致：关闭 Material3 默认 1dp 阴影（深底上会在圆角边缘显出一圈假描边）
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Box(
             modifier = Modifier
@@ -119,7 +133,7 @@ internal fun FamilyRadioStatusCard(
                         ),
                     ),
                 )
-                .padding(horizontal = metrics.cozy, vertical = metrics.cozy),
+                .padding(horizontal = pCozy, vertical = pCozy),
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 // —— 顶部主题栏（横跨全宽）——
@@ -128,12 +142,12 @@ internal fun FamilyRadioStatusCard(
                 } ?: stringResource(Res.string.card_radio_title_default)
                 Text(
                     text = "$titleMain · ${c.actionText}",
-                    style = typo.body,
+                    style = typo.subtitle,
                     color = Color.White,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.height(metrics.base))
+                Spacer(Modifier.height(pBase))
 
                 // —— 始终左右分栏（BUILDING/PLAYING/PAUSED 统一结构）——
                 Row(
@@ -148,7 +162,7 @@ internal fun FamilyRadioStatusCard(
                         // 圆形封面
                         Box(
                             modifier = Modifier
-                                .size(metrics.panel)
+                                .size(pPanel)
                                 .clip(androidx.compose.foundation.shape.CircleShape)
                                 .background(Color.White.copy(alpha = 0.1f)),
                             contentAlignment = Alignment.Center,
@@ -169,20 +183,20 @@ internal fun FamilyRadioStatusCard(
                                 )
                             }
                         }
-                        Spacer(Modifier.height(metrics.compact))
+                        Spacer(Modifier.height(pCompact))
                         c.nowPlayingTitle?.let {
                             Text(
                                 text = it,
-                                style = typo.body.medium(),
+                                style = typo.title,
                                 color = Color.White,
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
                         c.nowPlayingArtist?.let {
                             Text(
                                 text = it,
-                                style = typo.footnote,
+                                style = typo.caption,
                                 color = Color.White.copy(alpha = 0.7f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -190,7 +204,7 @@ internal fun FamilyRadioStatusCard(
                         }
                     }
 
-                    Spacer(Modifier.width(metrics.cozy))
+                    Spacer(Modifier.width(pCozy))
 
                     // ══ 右半：Radio 专属状态区（BUILDING 显示 loading，PLAYING/PAUSED 显示按语/队列动态/短时消息） ══
                     Column(
@@ -202,18 +216,18 @@ internal fun FamilyRadioStatusCard(
                             // —— BUILDING：右半显示 loading 进度 ——
                             LinearProgressIndicator(
                                 progress = { c.progressPercent!! / 100f },
-                                modifier = Modifier.fillMaxWidth().height(metrics.micro).clip(RoundedCornerShape(metrics.hair)),
+                                modifier = Modifier.fillMaxWidth().height(pMicro).clip(RoundedCornerShape(pHair)),
                                 color = Color.White.copy(alpha = 0.9f),
                                 trackColor = Color.White.copy(alpha = 0.15f),
                             )
-                            Spacer(Modifier.height(metrics.compact))
+                            Spacer(Modifier.height(pCompact))
                             Text(
                                 text = c.actionText,
                                 style = typo.footnote.medium(),
                                 color = Color.White.copy(alpha = 0.8f),
                             )
                             c.nowPlayingTitle?.let {
-                                Spacer(Modifier.height(metrics.micro))
+                                Spacer(Modifier.height(pMicro))
                                 Text(
                                     text = stringResource(Res.string.card_radio_candidate, it),
                                     style = typo.caption,
@@ -234,7 +248,7 @@ internal fun FamilyRadioStatusCard(
                                     maxLines = 4,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                                Spacer(Modifier.height(metrics.compact))
+                                Spacer(Modifier.height(pCompact))
                             }
 
                             // 队列动态：待播数与下一首分行（下一首本地推断兜底）
@@ -246,7 +260,7 @@ internal fun FamilyRadioStatusCard(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                                Spacer(Modifier.height(metrics.micro))
+                                Spacer(Modifier.height(pMicro))
                             }
                             (radioCard.nextTitle ?: c.nextTrackTitle)?.let {
                                 Text(
@@ -256,7 +270,7 @@ internal fun FamilyRadioStatusCard(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                                Spacer(Modifier.height(metrics.compact))
+                                Spacer(Modifier.height(pCompact))
                             }
 
                             // 短时消息（4s 自动退场）——垂直居中布局，不再用 weight 撑底
@@ -279,9 +293,9 @@ internal fun FamilyRadioStatusCard(
                                     style = typo.caption,
                                     color = Color.White.copy(alpha = 0.8f),
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(metrics.compact))
+                                        .clip(RoundedCornerShape(pCompact))
                                         .background(Color.White.copy(alpha = 0.12f))
-                                        .padding(horizontal = metrics.compact, vertical = metrics.micro),
+                                        .padding(horizontal = pCompact, vertical = pMicro),
                                 )
                             }
                         }

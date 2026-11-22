@@ -15,6 +15,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import com.hearablemusic.player.ui.common.design.metrics.HMPMetricTokens
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 
 /**
  * 应用标准卡片容器。
@@ -28,23 +30,32 @@ import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 @Composable
 fun HMPCard(
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(LocalHmpMetrics.current.cozy),
+    /** `null` = 用默认：比例作用域内取 `em(COZY)` 圆角，否则沿用旧 `metrics.cozy`。 */
+    shape: Shape? = null,
     borderColor: Color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.15f),
-    contentPadding: Modifier = Modifier.padding(HMPMetricTokens.Compact.cozy),
+    /** `null` = 用默认：比例作用域内取 `em(COZY)` 内边距，否则沿用旧 `Compact.cozy`。 */
+    contentPadding: Modifier? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val metrics = LocalHmpMetrics.current
+    val proportional = LocalProportionalScope.current
+    val resolvedShape = shape
+        ?: proportional?.let { RoundedCornerShape(it.em(ProportionalSteps.COZY)) }
+        ?: RoundedCornerShape(metrics.cozy)
+    val resolvedPadding = contentPadding
+        ?: proportional?.let { Modifier.padding(it.em(ProportionalSteps.COZY)) }
+        ?: Modifier.padding(HMPMetricTokens.Compact.cozy)
     Box(
         modifier = Modifier
-            .clip(shape)
+            .clip(resolvedShape)
             .then(modifier)
-            .border(metrics.stroke.thin, borderColor, shape)
-            .background(containerColor, shape),
+            .border(metrics.stroke.thin, borderColor, resolvedShape)
+            .background(containerColor, resolvedShape),
     ) {
         Column(
             modifier = Modifier
-                .then(contentPadding),
+                .then(resolvedPadding),
             content = content,
         )
     }

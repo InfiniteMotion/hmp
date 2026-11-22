@@ -44,7 +44,9 @@ import com.hearablemusic.player.ui.common.design.metrics.HMPMetricTokens
 import com.hearablemusic.player.ui.common.design.metrics.LayoutConstraints
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
 import com.hearablemusic.player.ui.common.layout.LocalWindowSizeInfo
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.pages.base.SubScreen
 import com.hearablemusic.player.ui.common.util.rememberHapticFeedback
 import com.hearablemusic.player.ui.generated.resources.Res
@@ -71,6 +73,11 @@ fun AudioEffectsScreen(
     navController: NavBackStack<NavKey>,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pRow = proportional?.em(ProportionalSteps.ROW) ?: metrics.row
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     // 唯一状态出口：音效设置与均衡器数据由 VM 聚合，UI 不再逐字段订阅
     val uiState by viewModel.uiState.collectAsState()
 
@@ -86,15 +93,15 @@ fun AudioEffectsScreen(
         Column(
             modifier = Modifier.verticalScroll(rememberScrollState())
                 .fillMaxWidth()
-                .padding(metrics.section),
-            verticalArrangement = Arrangement.spacedBy(metrics.section),
+                .padding(pSection),
+            verticalArrangement = Arrangement.spacedBy(pSection),
         ) {
             if (isLandscape) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(metrics.section),
+                    horizontalArrangement = Arrangement.spacedBy(pSection),
                 ) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(metrics.section)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(pSection)) {
                         TitleWidget(
                             title = stringResource(Res.string.preset_equalizer),
                         ) {
@@ -110,8 +117,8 @@ fun AudioEffectsScreen(
                         ) {
                             Column(
                                 modifier = Modifier.fillMaxWidth()
-                                    .padding(metrics.cozy),
-                                verticalArrangement = Arrangement.spacedBy(metrics.cozy),
+                                    .padding(pCozy),
+                                verticalArrangement = Arrangement.spacedBy(pCozy),
                             ) {
                                 BassBoostSlider(
                                     currentLevel = uiState.settings.bassBoostLevel,
@@ -128,7 +135,7 @@ fun AudioEffectsScreen(
                             }
                         }
                     }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(metrics.section)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(pSection)) {
                         TitleWidget(
                             title = stringResource(Res.string.custom_equalizer),
                         ) {
@@ -147,7 +154,7 @@ fun AudioEffectsScreen(
                     EqualizerPresetSelector(presets = uiState.presets, currentPreset = uiState.settings.equalizerPreset, onPresetSelected = viewModel::setEqualizerPreset)
                 }
                 TitleWidget(title = stringResource(Res.string.audio_effects_settings)) {
-                    Column(modifier = Modifier.fillMaxWidth().padding(metrics.cozy), verticalArrangement = Arrangement.spacedBy(metrics.cozy)) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(pCozy), verticalArrangement = Arrangement.spacedBy(pCozy)) {
                         BassBoostSlider(currentLevel = uiState.settings.bassBoostLevel, onLevelChanged = viewModel::setBassBoost)
                         SurroundSoundToggle(isEnabled = uiState.settings.isSurroundSoundEnabled, onToggle = viewModel::setSurroundSound)
                         ReverbSettings(currentPreset = uiState.settings.reverbPreset, onPresetChanged = viewModel::setReverb)
@@ -163,7 +170,7 @@ fun AudioEffectsScreen(
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(metrics.row))
+            Spacer(modifier = Modifier.height(pRow))
         }
     }
 }
@@ -176,18 +183,22 @@ fun EqualizerPresetSelector(
     onPresetSelected: (Int) -> Unit,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
     val typo = LocalHmpTypo.current
     Column(
         modifier = Modifier.fillMaxWidth()
-            .padding(metrics.cozy),
-        verticalArrangement = Arrangement.spacedBy(metrics.cozy),
+            .padding(pCozy),
+        verticalArrangement = Arrangement.spacedBy(pCozy),
     ) {
         // 将预设列表分成两行
         val rows = presets.chunked(2)
         rows.forEach { rowPresets ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(metrics.cozy),
+                horizontalArrangement = Arrangement.spacedBy(pCozy),
             ) {
                 rowPresets.forEachIndexed { rowIndex, preset ->
                     val globalIndex = rows.indexOf(rowPresets) * 2 + rowIndex
@@ -195,15 +206,15 @@ fun EqualizerPresetSelector(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(metrics.base))
+                            .clip(RoundedCornerShape(pBase))
                             .background(
                                 color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f) else Transparent,
-                                shape = RoundedCornerShape(metrics.base),
+                                shape = RoundedCornerShape(pBase),
                             )
                             .clickable {
                                 onPresetSelected(globalIndex)
                             }
-                            .padding(metrics.cozy),
+                            .padding(pCozy),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
@@ -277,6 +288,9 @@ fun SurroundSoundToggle(
     onToggle: (Boolean) -> Unit,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
     val typo = LocalHmpTypo.current
     Row(
         modifier = Modifier
@@ -284,7 +298,7 @@ fun SurroundSoundToggle(
             .clickable {
                 onToggle(!isEnabled)
             }
-            .padding(metrics.cozy),
+            .padding(pCozy),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -307,6 +321,10 @@ fun ReverbSettings(
     onPresetChanged: (Int) -> Unit,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
     val typo = LocalHmpTypo.current
     val reverbPresets = listOf(stringResource(Res.string.close), stringResource(Res.string.small_room), stringResource(Res.string.large_room), stringResource(Res.string.hall), stringResource(Res.string.church))
 
@@ -316,13 +334,13 @@ fun ReverbSettings(
         Text(
             text = stringResource(Res.string.reverb),
             style = typo.body,
-            modifier = Modifier.padding(bottom = metrics.compact),
+            modifier = Modifier.padding(bottom = pCompact),
             color = MaterialTheme.colorScheme.onSurface,
         )
         val isLandscape = LocalWindowSizeInfo.current.isLandscape
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(metrics.base),
+            verticalArrangement = Arrangement.spacedBy(pBase),
         ) {
             // 将混响预设分成两行，第一行3个，第二行2个
             val firstRow = reverbPresets.take(3)
@@ -331,22 +349,22 @@ fun ReverbSettings(
             // 第一行
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(metrics.base),
+                horizontalArrangement = Arrangement.spacedBy(pBase),
             ) {
                 firstRow.forEachIndexed { index, preset ->
                     val isSelected = index == currentPreset
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(metrics.compact))
+                            .clip(RoundedCornerShape(pCompact))
                             .background(
                                 color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f) else Transparent,
-                                shape = RoundedCornerShape(metrics.compact),
+                                shape = RoundedCornerShape(pCompact),
                             )
                             .clickable {
                                 onPresetChanged(index)
                             }
-                            .padding(metrics.base),
+                            .padding(pBase),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
@@ -361,7 +379,7 @@ fun ReverbSettings(
             // 第二行
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(metrics.base),
+                horizontalArrangement = Arrangement.spacedBy(pBase),
             ) {
                 secondRow.forEachIndexed { index, preset ->
                     val globalIndex = 3 + index
@@ -369,15 +387,15 @@ fun ReverbSettings(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(metrics.compact))
+                            .clip(RoundedCornerShape(pCompact))
                             .background(
                                 color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f) else Transparent,
-                                shape = RoundedCornerShape(metrics.compact),
+                                shape = RoundedCornerShape(pCompact),
                             )
                             .clickable {
                                 onPresetChanged(globalIndex)
                             }
-                            .padding(metrics.base),
+                            .padding(pBase),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
@@ -403,6 +421,11 @@ fun CustomEqualizer(
     onResetAll: () -> Unit = {},
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
     val typo = LocalHmpTypo.current
     val haptic = rememberHapticFeedback()
     // 频段标签（单位：Hz）
@@ -413,14 +436,14 @@ fun CustomEqualizer(
 
     Column(
         modifier = Modifier.fillMaxWidth()
-            .padding(metrics.cozy),
-        verticalArrangement = Arrangement.spacedBy(metrics.cozy),
+            .padding(pCozy),
+        verticalArrangement = Arrangement.spacedBy(pCozy),
     ) {
         // 均衡器滑块区域
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = metrics.compact),
+                .padding(horizontal = pCompact),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.Bottom,
         ) {
@@ -440,16 +463,16 @@ fun CustomEqualizer(
         ) {
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(metrics.compact))
+                    .clip(RoundedCornerShape(pCompact))
                     .background(
                         color = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
-                        shape = RoundedCornerShape(metrics.compact),
+                        shape = RoundedCornerShape(pCompact),
                     )
                     .clickable {
                         haptic.performClick()
                         onResetAll()
                     }
-                    .padding(horizontal = metrics.base, vertical = metrics.compact),
+                    .padding(horizontal = pBase, vertical = pCompact),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -472,6 +495,15 @@ fun EqualizerBand(
     onLevelChanged: (Float) -> Unit,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBar = proportional?.em(ProportionalSteps.BAR) ?: metrics.bar
+    val pCard = proportional?.em(ProportionalSteps.CARD) ?: metrics.card
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pHair = proportional?.em(ProportionalSteps.HAIR) ?: metrics.hair
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     val typo = LocalHmpTypo.current
     val haptic = rememberHapticFeedback()
     var sliderValue by remember { mutableFloatStateOf(currentLevel) }
@@ -487,8 +519,8 @@ fun EqualizerBand(
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(metrics.compact),
-        modifier = Modifier.padding(horizontal = metrics.micro),
+        verticalArrangement = Arrangement.spacedBy(pCompact),
+        modifier = Modifier.padding(horizontal = pMicro),
     ) {
         // 数值显示
         Text(
@@ -501,13 +533,13 @@ fun EqualizerBand(
             } else {
                 MaterialTheme.colorScheme.onSurfaceVariant
             },
-            modifier = Modifier.padding(bottom = metrics.cozy),
+            modifier = Modifier.padding(bottom = pCozy),
         )
 
         // 垂直滑块（使用自定义手势处理）
         Box(
             modifier = Modifier
-                .size(metrics.bar, metrics.card)
+                .size(pBar, pCard)
                 .pointerInput(Unit) {
                     detectVerticalDragGestures(
                         onDragStart = {
@@ -554,10 +586,10 @@ fun EqualizerBand(
             // 背景轨道
             Box(
                 modifier = Modifier
-                    .size(metrics.compact, metrics.card)
+                    .size(pCompact, pCard)
                     .background(
                         color = MaterialTheme.colorScheme.surfaceVariant,
-                        shape = RoundedCornerShape(metrics.micro),
+                        shape = RoundedCornerShape(pMicro),
                     ),
             )
 
@@ -580,14 +612,14 @@ fun EqualizerBand(
                         } else {
                             Transparent
                         },
-                        shape = RoundedCornerShape(metrics.micro),
+                        shape = RoundedCornerShape(pMicro),
                     ),
             )
 
             // 中心线（0dB位置）
             Box(
                 modifier = Modifier
-                    .size(metrics.cozy, metrics.hair)
+                    .size(pCozy, pHair)
                     .align(Alignment.Center)
                     .background(
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
@@ -603,12 +635,12 @@ fun EqualizerBand(
             }
             Box(
                 modifier = Modifier
-                    .size(metrics.section, metrics.section)
+                    .size(pSection, pSection)
                     .align(Alignment.Center)
                     .offset(y = with(density) { thumbOffsetY.toDp() })
                     .background(
                         color = MaterialTheme.colorScheme.primary,
-                        shape = RoundedCornerShape(metrics.micro),
+                        shape = RoundedCornerShape(pMicro),
                     ),
             )
         }
@@ -618,7 +650,7 @@ fun EqualizerBand(
             text = frequencyLabel,
             style = typo.caption,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = metrics.cozy),
+            modifier = Modifier.padding(top = pCozy),
         )
     }
 }

@@ -17,6 +17,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.generated.resources.Res
 import com.hearablemusic.player.ui.generated.resources.cancel
 import com.hearablemusic.player.ui.generated.resources.ok
@@ -38,6 +40,10 @@ fun InputDialog(
     onDismiss: () -> Unit,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
     if (visible) {
         var inputValue by remember(initialValue) { mutableStateOf(initialValue) }
 
@@ -46,7 +52,7 @@ fun InputDialog(
             title = { Text(title) },
             text = {
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(metrics.compact),
+                    verticalArrangement = Arrangement.spacedBy(pCompact),
                 ) {
                     OutlinedTextField(
                         value = inputValue,
@@ -57,7 +63,7 @@ fun InputDialog(
                         maxLines = maxLines,
                         keyboardOptions = keyboardOptions,
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(metrics.base),
+                        shape = RoundedCornerShape(pBase),
                     )
                 }
             },

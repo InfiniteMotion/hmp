@@ -9,8 +9,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,6 +33,8 @@ import com.hearablemusic.player.ui.common.design.metrics.LayoutConstraints
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
 import com.hearablemusic.player.ui.common.dialogs.base.ScrimDialog
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.util.HazeRenderSettings
 import com.hearablemusic.player.ui.common.util.LocalHazeRenderSettings
 import com.hearablemusic.player.ui.common.util.ProvideHazeRenderSettings
@@ -60,15 +64,29 @@ fun PlaylistPickerDialog(
     hazeRenderSettings: HazeRenderSettings? = null,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     val resolvedHazeRenderSettings = hazeRenderSettings ?: LocalHazeRenderSettings.current
     val typo = LocalHmpTypo.current
 
     ProvideHazeRenderSettings(settings = resolvedHazeRenderSettings) {
         ScrimDialog(onDismissRequest = onDismiss) {
-            val dialogShape = RoundedCornerShape(metrics.section)
+            // 7.7 弹窗尺寸统一：不超过 92% 视口宽，也不超过 em(HERO×1.5)≈480dp；
+            // 高度不超过 85% 视口。此前两个弹窗 fillMaxWidth 铺满平板整屏、四个 wrap 无上限。
+            val dialogScope = LocalProportionalScope.current
+            val dialogMaxWidth = dialogScope
+                ?.let { minOf(it.w(0.92f), it.em(ProportionalSteps.HERO * 1.5f)) }
+                ?: LayoutConstraints.DialogMaxWidth
+            val dialogMaxHeight = dialogScope?.h(0.85f) ?: LayoutConstraints.DialogMaxHeightLarge
+            val dialogShape = RoundedCornerShape(pSection)
             Card(
                 modifier = Modifier
-                    .padding(metrics.section)
+                    .widthIn(max = dialogMaxWidth)
+                    .heightIn(max = dialogMaxHeight)
+                    .padding(pSection)
                     .clip(dialogShape)
                     .then(
                         if (hazeState != null) {
@@ -92,10 +110,10 @@ fun PlaylistPickerDialog(
             ) {
                 Column(
                     modifier = Modifier
-                        .padding(metrics.section)
+                        .padding(pSection)
                         .fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(metrics.cozy),
+                    verticalArrangement = Arrangement.spacedBy(pCozy),
                 ) {
                     Text(
                         text = title,
@@ -107,7 +125,7 @@ fun PlaylistPickerDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(LayoutConstraints.PanelHeight),
-                        verticalArrangement = Arrangement.spacedBy(metrics.compact),
+                        verticalArrangement = Arrangement.spacedBy(pCompact),
                     ) {
                         items(playlists) { playlist ->
                             PlaylistItem(
@@ -129,20 +147,29 @@ fun PlaylistItem(
     onClick: () -> Unit,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBar = proportional?.em(ProportionalSteps.BAR) ?: metrics.bar
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pBlock = proportional?.em(ProportionalSteps.BLOCK) ?: metrics.block
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pHair = proportional?.em(ProportionalSteps.HAIR) ?: metrics.hair
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
     val typo = LocalHmpTypo.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(metrics.base))
+            .clip(RoundedCornerShape(pBase))
             .clickable(onClick = onClick)
-            .padding(vertical = metrics.compact, horizontal = metrics.micro),
+            .padding(vertical = pCompact, horizontal = pMicro),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(metrics.cozy),
+        horizontalArrangement = Arrangement.spacedBy(pCozy),
     ) {
         Box(
             modifier = Modifier
-                .size(metrics.bar)
-                .clip(RoundedCornerShape(metrics.compact)),
+                .size(pBar)
+                .clip(RoundedCornerShape(pCompact)),
         ) {
             if (playlist.coverUri?.isNotBlank() == true) {
                 AsyncImage(
@@ -161,7 +188,7 @@ fun PlaylistItem(
                     Icon(
                         painter = painterResource(Res.drawable.music_note_list),
                         contentDescription = null,
-                        modifier = Modifier.size(metrics.block),
+                        modifier = Modifier.size(pBlock),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                     )
                 }
@@ -194,7 +221,7 @@ fun PlaylistItem(
                         color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = metrics.hair),
+                        modifier = Modifier.padding(top = pHair),
                     )
                 }
             }
@@ -202,7 +229,7 @@ fun PlaylistItem(
         Icon(
             painter = painterResource(Res.drawable.chevron_right),
             contentDescription = null,
-            modifier = Modifier.size(metrics.cozy),
+            modifier = Modifier.size(pCozy),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }

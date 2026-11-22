@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -32,6 +33,8 @@ import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
 import com.hearablemusic.player.ui.common.design.typography.medium
 import com.hearablemusic.player.ui.common.dialogs.base.ScrimDialog
 import com.hearablemusic.player.ui.common.dialogs.viewmodel.DialogViewModel
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.text.UiText
 import com.hearablemusic.player.ui.common.text.asString
 import com.hearablemusic.player.ui.common.text.asUiText
@@ -83,6 +86,13 @@ fun MusicDetailDialog(
     hazeRenderSettings: HazeRenderSettings? = null,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBlock = proportional?.em(ProportionalSteps.BLOCK) ?: metrics.block
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pPanel = proportional?.em(ProportionalSteps.PANEL) ?: metrics.panel
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     val haptic = rememberHapticFeedback()
     // 状态由 AppRoot 单点订阅后传入；本组件不再重复 collect activeDialog（保留 VM 仅为动作入口）。
     val detail = state.state
@@ -93,10 +103,19 @@ fun MusicDetailDialog(
 
     ProvideHazeRenderSettings(settings = resolvedHazeRenderSettings) {
         ScrimDialog(onDismissRequest = dialogViewModel::dismissMusicDetailDialog) {
-            val dialogShape = RoundedCornerShape(metrics.section)
+            // 7.7 弹窗尺寸统一：不超过 92% 视口宽，也不超过 em(HERO×1.5)≈480dp；
+            // 高度不超过 85% 视口。此前两个弹窗 fillMaxWidth 铺满平板整屏、四个 wrap 无上限。
+            val dialogScope = LocalProportionalScope.current
+            val dialogMaxWidth = dialogScope
+                ?.let { minOf(it.w(0.92f), it.em(ProportionalSteps.HERO * 1.5f)) }
+                ?: LayoutConstraints.DialogMaxWidth
+            val dialogMaxHeight = dialogScope?.h(0.85f) ?: LayoutConstraints.DialogMaxHeightLarge
+            val dialogShape = RoundedCornerShape(pSection)
             Card(
                 modifier = Modifier
-                    .padding(metrics.section)
+                    .widthIn(max = dialogMaxWidth)
+                    .heightIn(max = dialogMaxHeight)
+                    .padding(pSection)
                     .clip(dialogShape)
                     .then(
                         if (hazeState != null) {
@@ -120,10 +139,10 @@ fun MusicDetailDialog(
             ) {
                 Column(
                     modifier = Modifier
-                        .padding(metrics.section)
+                        .padding(pSection)
                         .fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(metrics.cozy),
+                    verticalArrangement = Arrangement.spacedBy(pCozy),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -142,7 +161,7 @@ fun MusicDetailDialog(
                                 haptic.performClick()
                                 dialogViewModel.toggleFavorite()
                             },
-                            modifier = Modifier.size(metrics.block),
+                            modifier = Modifier.size(pBlock),
                         ) {
                             Icon(
                                 painter = painterResource(
@@ -164,23 +183,23 @@ fun MusicDetailDialog(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(metrics.panel)
-                                .clip(RoundedCornerShape(metrics.cozy))
+                                .size(pPanel)
+                                .clip(RoundedCornerShape(pCozy))
                                 .clickable { dialogViewModel.playMusic() },
                         ) {
                             AlbumCover(
                                 uri = musicInfo.music.albumArtUri,
-                                size = metrics.panel,
-                                corner = metrics.cozy,
-                                shadow = metrics.compact,
+                                size = pPanel,
+                                corner = pCozy,
+                                shadow = pCompact,
                             )
                         }
-                        Spacer(modifier = Modifier.width(metrics.cozy))
+                        Spacer(modifier = Modifier.width(pCozy))
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth(),
                             horizontalAlignment = Alignment.Start,
-                            verticalArrangement = Arrangement.spacedBy(metrics.compact),
+                            verticalArrangement = Arrangement.spacedBy(pCompact),
                         ) {
                             // 艺术家信息
                             InfoRow(
@@ -210,7 +229,7 @@ fun MusicDetailDialog(
                             }
                         }
                     }
-                    Spacer(modifier = Modifier.height(metrics.compact))
+                    Spacer(modifier = Modifier.height(pCompact))
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalAlignment = Alignment.Start,
@@ -243,7 +262,7 @@ fun MusicDetailDialog(
 
                         menuOptions.forEach { (icon, label, action) ->
                             MenuOption(iconRes = icon, label = label, onClick = action)
-                            Spacer(modifier = Modifier.height(metrics.compact))
+                            Spacer(modifier = Modifier.height(pCompact))
                         }
                     }
                 }
@@ -260,6 +279,10 @@ private fun InfoRow(
     onClick: (() -> Unit)? = null,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
     val typo = LocalHmpTypo.current
     Row(
         modifier = Modifier
@@ -270,10 +293,10 @@ private fun InfoRow(
         Icon(
             painter = painterResource(iconRes),
             contentDescription = null,
-            modifier = Modifier.size(metrics.cozy),
+            modifier = Modifier.size(pCozy),
             tint = MaterialTheme.colorScheme.primary,
         )
-        Spacer(modifier = Modifier.width(metrics.base))
+        Spacer(modifier = Modifier.width(pBase))
         Column {
             Text(
                 text = label,
@@ -301,22 +324,26 @@ fun MenuOption(
     modifier: Modifier = Modifier,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
     val typo = LocalHmpTypo.current
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(metrics.micro)
-            .clip(RoundedCornerShape(metrics.micro))
+            .padding(pMicro)
+            .clip(RoundedCornerShape(pMicro))
             .clickable { onClick() },
     ) {
         Icon(
             painter = painterResource(iconRes),
             contentDescription = label.asString(),
             modifier = Modifier
-                .size(metrics.cozy),
+                .size(pCozy),
             tint = MaterialTheme.colorScheme.primary,
         )
-        Spacer(modifier = Modifier.width(metrics.cozy))
+        Spacer(modifier = Modifier.width(pCozy))
         Text(
             text = label.asString(),
             style = typo.subtitle,

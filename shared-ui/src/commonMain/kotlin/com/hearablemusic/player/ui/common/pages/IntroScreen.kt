@@ -47,7 +47,9 @@ import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
 import com.hearablemusic.player.ui.common.design.typography.medium
 import com.hearablemusic.player.ui.common.dialogs.MusicScanDialog
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
 import com.hearablemusic.player.ui.common.layout.LocalTitleBarInset
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.layout.rememberAppWindowSizeInfo
 import com.hearablemusic.player.ui.common.util.DEFAULT_HAZE_BLUR_RADIUS
 import com.hearablemusic.player.ui.common.util.DEFAULT_HAZE_INTENSITY
@@ -99,6 +101,12 @@ fun IntroScreen(
     viewModel: IntroViewModel = koinViewModel(),
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBlock = proportional?.em(ProportionalSteps.BLOCK) ?: metrics.block
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pHair = proportional?.em(ProportionalSteps.HAIR) ?: metrics.hair
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     // 7.5 P1：引导阶段态收进 IntroViewModel 的单一 uiState
     val introState by viewModel.uiState.collectAsState()
     LaunchedEffect(Unit) { viewModel.onStart(skipPermissionStep) }
@@ -143,9 +151,9 @@ fun IntroScreen(
         else -> Dp.Unspecified
     }
     val useLandscapeLayout = window.isPhoneLandscape
-    val rootVPadding = if (isLandscape) metrics.cozy else metrics.block
-    val cardHPadding = if (isLandscape) metrics.section else metrics.block
-    val cardVPadding = if (isLandscape) metrics.section else metrics.block
+    val rootVPadding = if (isLandscape) pCozy else pBlock
+    val cardHPadding = if (isLandscape) pSection else pBlock
+    val cardVPadding = if (isLandscape) pSection else pBlock
 
     // 权限请求走平台桥：Android 拉系统多权限（音频/通知）；iOS 媒体库权限已在
     // AppDelegate 引导（IosPermissionService.requestIntroPermissions 恒授权）
@@ -240,10 +248,10 @@ fun IntroScreen(
                         },
                     )
                     .fillMaxWidth()
-                    .padding(horizontal = metrics.cozy),
-                shape = RoundedCornerShape(metrics.section),
+                    .padding(horizontal = pCozy),
+                shape = RoundedCornerShape(pSection),
                 color = MaterialTheme.colorScheme.surface,
-                shadowElevation = metrics.hair,
+                shadowElevation = pHair,
             ) {
                 if (useLandscapeLayout) {
                     // ── 手机横屏：左右分栏 ──
@@ -251,7 +259,7 @@ fun IntroScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = cardHPadding, vertical = cardVPadding),
-                        horizontalArrangement = Arrangement.spacedBy(metrics.cozy),
+                        horizontalArrangement = Arrangement.spacedBy(pCozy),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         // ── 左栏：Logo + 品牌区 + 步骤指示器 ──
@@ -294,7 +302,7 @@ fun IntroScreen(
                             modifier = Modifier.fillMaxWidth(),
                         )
 
-                        Spacer(modifier = Modifier.height(metrics.section))
+                        Spacer(modifier = Modifier.height(pSection))
 
                         // ── 细分隔线 ──
                         HorizontalDivider(
@@ -303,7 +311,7 @@ fun IntroScreen(
                             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
                         )
 
-                        Spacer(modifier = Modifier.height(metrics.block))
+                        Spacer(modifier = Modifier.height(pBlock))
 
                         // ── 步骤内容区（固定高度，保证三个步骤大小一致）──
                         stepArea(
@@ -331,9 +339,14 @@ private fun StepIndicator(
     modifier: Modifier = Modifier,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pHair = proportional?.em(ProportionalSteps.HAIR) ?: metrics.hair
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     Row(
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(metrics.micro, Alignment.CenterHorizontally),
+        horizontalArrangement = Arrangement.spacedBy(pMicro, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         repeat(totalSteps) { index ->
@@ -346,11 +359,11 @@ private fun StepIndicator(
             }
             Box(
                 modifier = Modifier
-                    .height(metrics.micro)
+                    .height(pMicro)
                     .then(
-                        if (isCurrent) Modifier.width(metrics.section) else Modifier.size(metrics.micro),
+                        if (isCurrent) Modifier.width(pSection) else Modifier.size(pMicro),
                     )
-                    .clip(RoundedCornerShape(metrics.hair))
+                    .clip(RoundedCornerShape(pHair))
                     .background(color),
             )
         }
@@ -364,11 +377,15 @@ fun PermissionStep(
     onSkip: () -> Unit,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCard = proportional?.em(ProportionalSteps.CARD) ?: metrics.card
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
     val typo = LocalHmpTypo.current
     Column(
         modifier = Modifier.fillMaxHeight().fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(metrics.cozy, Alignment.CenterVertically),
+        verticalArrangement = Arrangement.spacedBy(pCozy, Alignment.CenterVertically),
     ) {
         Text(
             text = stringResource(Res.string.intro_step_1),
@@ -387,7 +404,7 @@ fun PermissionStep(
         if (!isPermissionGiven) {
             Button(
                 onClick = onRequestPermission,
-                modifier = Modifier.width(metrics.card),
+                modifier = Modifier.width(pCard),
             ) {
                 Text(stringResource(Res.string.grant_permission))
             }
@@ -410,7 +427,7 @@ fun PermissionStep(
                     disabledContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                     disabledContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                 ),
-                modifier = Modifier.width(metrics.card),
+                modifier = Modifier.width(pCard),
             ) {
                 Text(stringResource(Res.string.permission_granted))
             }
@@ -429,11 +446,15 @@ fun ScanMusicStep(
     hazeState: HazeState,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCard = proportional?.em(ProportionalSteps.CARD) ?: metrics.card
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
     val typo = LocalHmpTypo.current
     Column(
         modifier = Modifier.fillMaxHeight().fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(metrics.cozy, Alignment.CenterVertically),
+        verticalArrangement = Arrangement.spacedBy(pCozy, Alignment.CenterVertically),
     ) {
         Text(
             text = stringResource(Res.string.intro_step_2),
@@ -458,14 +479,14 @@ fun ScanMusicStep(
                     disabledContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                     disabledContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                 ),
-                modifier = Modifier.width(metrics.card),
+                modifier = Modifier.width(pCard),
             ) {
                 Text(stringResource(Res.string.scan_finished))
             }
         } else {
             Button(
                 onClick = onStartScan,
-                modifier = Modifier.width(metrics.card),
+                modifier = Modifier.width(pCard),
             ) {
                 Text(stringResource(Res.string.scan))
             }
@@ -487,11 +508,15 @@ fun AiExperienceStep(
     onFinished: () -> Unit,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCard = proportional?.em(ProportionalSteps.CARD) ?: metrics.card
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
     val typo = LocalHmpTypo.current
     Column(
         modifier = Modifier.fillMaxHeight().fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(metrics.cozy, Alignment.CenterVertically),
+        verticalArrangement = Arrangement.spacedBy(pCozy, Alignment.CenterVertically),
     ) {
         Text(
             text = stringResource(Res.string.intro_step_3),
@@ -508,7 +533,7 @@ fun AiExperienceStep(
         )
         Button(
             onClick = onFinished,
-            modifier = Modifier.width(metrics.card),
+            modifier = Modifier.width(pCard),
         ) {
             Text(stringResource(Res.string.start_experience))
         }
@@ -530,6 +555,13 @@ private fun BrandBlock(
     compact: Boolean = false,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
+    val pRow = proportional?.em(ProportionalSteps.ROW) ?: metrics.row
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     val typo = LocalHmpTypo.current
     Column(
         modifier = modifier,
@@ -538,15 +570,15 @@ private fun BrandBlock(
         Image(
             painter = painterResource(Res.drawable.ic_launcher_foreground),
             contentDescription = "Logo",
-            modifier = Modifier.size(metrics.row),
+            modifier = Modifier.size(pRow),
         )
-        Spacer(modifier = Modifier.height(if (compact) metrics.base else metrics.cozy))
+        Spacer(modifier = Modifier.height(if (compact) pBase else pCozy))
         Text(
             text = stringResource(Res.string.welcome_to),
             style = typo.body.medium(),
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
         )
-        Spacer(modifier = Modifier.height(metrics.micro))
+        Spacer(modifier = Modifier.height(pMicro))
         Row(verticalAlignment = Alignment.Bottom) {
             Text(
                 text = "Hearable",
@@ -562,7 +594,7 @@ private fun BrandBlock(
             )
         }
 
-        Spacer(modifier = Modifier.height(if (compact) metrics.cozy else metrics.section))
+        Spacer(modifier = Modifier.height(if (compact) pCozy else pSection))
 
         // ── 胶囊式步骤指示器 ──
         StepIndicator(

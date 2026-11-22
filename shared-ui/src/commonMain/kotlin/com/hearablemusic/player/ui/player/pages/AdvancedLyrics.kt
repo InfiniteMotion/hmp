@@ -38,12 +38,15 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hearablemusic.player.ui.common.design.metrics.LayoutConstraints
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.viewmodel.PaletteColors
 import com.hearablemusic.player.ui.generated.resources.Res
 import com.hearablemusic.player.ui.generated.resources.ic_gallery_search_things
@@ -85,6 +88,8 @@ fun AdvancedLyrics(
     paletteColors: PaletteColors? = null,
     displayMode: DisplayMode = DisplayMode.DUAL,
     alignment: LyricsAlignment = LyricsAlignment.CENTER,
+    /** 每行左右内边距；`null` 用默认 `pBlock`。窄容器（如卡片右栏）传小值避免文字被挤窄。 */
+    lineHorizontalPadding: Dp? = null,
 ) {
     if (lyricsPresentation == null) {
         EmptyLyricsView(modifier)
@@ -154,6 +159,7 @@ fun AdvancedLyrics(
                     currentTimeTextSize = currentTimeTextSize,
                     lineSpacing = lineSpacing,
                     alignment = alignment,
+                    lineHorizontalPadding = lineHorizontalPadding,
                     onClick = {
                         hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
                         onSeek(lyricLine.timestamp)
@@ -208,9 +214,16 @@ private fun AdvancedLyricItem(
     currentTimeTextSize: Int = 16,
     lineSpacing: Int = 6,
     alignment: LyricsAlignment = LyricsAlignment.CENTER,
+    lineHorizontalPadding: Dp? = null,
     onClick: () -> Unit,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBlock = proportional?.em(ProportionalSteps.BLOCK) ?: metrics.block
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
     // 距离层次：行距透明度曲线驱动 alpha；聚焦窗口外（distance >= 2）模糊
     val targetAlpha = LyricsPresentationParams.distanceAlpha(distance)
     val blurRadius = LyricsPresentationParams.blurRadiusDp(distance)
@@ -238,7 +251,7 @@ private fun AdvancedLyricItem(
 
     Surface(
         modifier = Modifier
-            .padding(horizontal = metrics.block, vertical = lineSpacing)
+            .padding(horizontal = lineHorizontalPadding ?: pBlock, vertical = lineSpacing)
             .then(
                 if (!isCurrent && blurRadius > 0f) {
                     Modifier.blur(blurRadius.dp)
@@ -249,12 +262,12 @@ private fun AdvancedLyricItem(
             .graphicsLayer {
                 alpha = animatedAlpha
             }
-            .clip(RoundedCornerShape(metrics.compact))
+            .clip(RoundedCornerShape(pCompact))
             .clickable { onClick() },
         color = Transparent,
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = metrics.cozy),
+            modifier = Modifier.padding(horizontal = pCozy),
             horizontalAlignment = horizontalAlignment,
         ) {
             when (displayMode) {
@@ -341,7 +354,7 @@ private fun AdvancedLyricItem(
                             fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
                         )
 
-                        Spacer(modifier = Modifier.height(metrics.micro))
+                        Spacer(modifier = Modifier.height(pMicro))
                         LyricText(
                             text = translated,
                             isCurrent = isCurrent,
@@ -434,11 +447,15 @@ private fun LyricText(
 @Composable
 private fun EmptyLyricsView(modifier: Modifier = Modifier) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     val typo = LocalHmpTypo.current
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(metrics.section),
+            .padding(pSection),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -446,7 +463,7 @@ private fun EmptyLyricsView(modifier: Modifier = Modifier) {
             painter = painterResource(Res.drawable.ic_gallery_search_things),
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-            modifier = Modifier.padding(bottom = metrics.cozy),
+            modifier = Modifier.padding(bottom = pCozy),
         )
 
         Text(

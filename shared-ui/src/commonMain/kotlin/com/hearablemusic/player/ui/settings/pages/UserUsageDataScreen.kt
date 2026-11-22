@@ -42,6 +42,8 @@ import com.hearablemusic.player.ui.common.components.base.HMPCard
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
 import com.hearablemusic.player.ui.common.design.typography.medium
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.navigation.Routes
 import com.hearablemusic.player.ui.common.pages.base.SubScreen
 import com.hearablemusic.player.ui.common.text.asString
@@ -92,6 +94,10 @@ fun UserUsageDataScreen(
     viewModel: UserUsageDataViewModel = activityViewModel(),
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     // 唯一状态出口：累计画像、筛选两轴与窗口数据都在这里
     val uiState by viewModel.uiState.collectAsState()
     // 画像/叙事只在真正进入本页时加载（UserScreen 共享本实例但不触发）
@@ -112,25 +118,25 @@ fun UserUsageDataScreen(
             modifier = Modifier
                 .verticalScroll(scrollState)
                 .fillMaxWidth()
-                .padding(metrics.section),
+                .padding(pSection),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             // ═══════════ 固定置顶：累计画像（永不随筛选变）═══════════
             personality?.let { bundle ->
                 PersonalitySection(bundle = bundle)
-                Spacer(modifier = Modifier.height(metrics.section))
+                Spacer(modifier = Modifier.height(pSection))
             }
             // ═══════════ 筛选轴 ═══════════
             DimensionSelector(
                 selected = dimension,
                 onSelect = { viewModel.onDimensionSelected(it) },
             )
-            Spacer(modifier = Modifier.height(metrics.compact))
+            Spacer(modifier = Modifier.height(pCompact))
             TimeRangeSwitcher(
                 selected = timeRange,
                 onSelect = { viewModel.onTimeRangeSelected(it) },
             )
-            Spacer(modifier = Modifier.height(metrics.section))
+            Spacer(modifier = Modifier.height(pSection))
 
             // ═══════════ 内容区（WindowedBundle 按维度分发）═══════════
             // 首帧与切维度/切时段时旧数据为空 —— 此前直接落到「暂无数据」再跳变（D5-14 补记的加载态）
@@ -155,7 +161,7 @@ fun UserUsageDataScreen(
                         if (windowed.hourlyDistribution.isNotEmpty()) {
                             Column(modifier = Modifier.fillMaxWidth()) {
                                 SectionHeader(title = "时段分布（${timeRange.zhName()}）")
-                                Spacer(modifier = Modifier.height(metrics.compact))
+                                Spacer(modifier = Modifier.height(pCompact))
                                 HourlyChart(rows = windowed.hourlyDistribution)
                             }
                         }
@@ -219,23 +225,31 @@ private fun OverviewWindowContent(
     rangeLabel: String,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pHair = proportional?.em(ProportionalSteps.HAIR) ?: metrics.hair
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     val typo = LocalHmpTypo.current
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(metrics.cozy),
+        verticalArrangement = Arrangement.spacedBy(pCozy),
     ) {
         // 统计大数字 + 完播/跳过率
         windowed.analytics?.let { a ->
             HMPCard(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(metrics.cozy),
+                shape = RoundedCornerShape(pCozy),
                 containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f),
                 borderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.1f),
-                contentPadding = Modifier.padding(metrics.section),
+                contentPadding = Modifier.padding(pSection),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(metrics.compact),
+                    horizontalArrangement = Arrangement.spacedBy(pCompact),
                 ) {
                     Text(
                         text = stringResource(Res.string.usage_period),
@@ -249,27 +263,27 @@ private fun OverviewWindowContent(
                             style = typo.caption,
                             color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(metrics.base))
+                                .clip(RoundedCornerShape(pBase))
                                 .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.1f))
-                                .padding(horizontal = metrics.compact, vertical = metrics.hair),
+                                .padding(horizontal = pCompact, vertical = pHair),
                         )
                     }
                 }
-                Spacer(modifier = Modifier.height(metrics.compact))
+                Spacer(modifier = Modifier.height(pCompact))
                 Text(
                     text = stringResource(Res.string.usage_listened_min, a.totalListeningMinutes),
                     style = typo.headline,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
-                Spacer(modifier = Modifier.height(metrics.micro))
+                Spacer(modifier = Modifier.height(pMicro))
                 Text(
                     text = stringResource(Res.string.usage_play_skip, a.totalPlayCount, a.totalSkipCount),
                     style = typo.footnote,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Spacer(modifier = Modifier.height(metrics.cozy))
-                Column(verticalArrangement = Arrangement.spacedBy(metrics.compact)) {
+                Spacer(modifier = Modifier.height(pCozy))
+                Column(verticalArrangement = Arrangement.spacedBy(pCompact)) {
                     RateProgressRow(
                         label = stringResource(Res.string.completion_rate),
                         rate = a.completionRate,
@@ -285,12 +299,12 @@ private fun OverviewWindowContent(
                 }
                 // 播放来源饼图
                 if (windowed.sourceBreakdown.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(metrics.base))
+                    Spacer(modifier = Modifier.height(pBase))
                     HorizontalDivider(
                         modifier = Modifier.fillMaxWidth(),
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
                     )
-                    Spacer(modifier = Modifier.height(metrics.base))
+                    Spacer(modifier = Modifier.height(pBase))
                     PlaySourcePieChart(entries = windowed.sourceBreakdown.entries.toList())
                 }
             }
@@ -310,6 +324,14 @@ private fun TasteWindowContent(
     rangeLabel: String,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pHair = proportional?.em(ProportionalSteps.HAIR) ?: metrics.hair
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     val typo = LocalHmpTypo.current
     val hasAny = windowed.topGenres.isNotEmpty() ||
         windowed.topMoods.isNotEmpty() ||
@@ -320,10 +342,10 @@ private fun TasteWindowContent(
     }
     HMPCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(metrics.cozy),
+        shape = RoundedCornerShape(pCozy),
         containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f),
         borderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.1f),
-        contentPadding = Modifier.padding(metrics.section),
+        contentPadding = Modifier.padding(pSection),
     ) {
         Text(
             text = stringResource(Res.string.usage_taste),
@@ -335,11 +357,11 @@ private fun TasteWindowContent(
             style = typo.caption,
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier
-                .clip(RoundedCornerShape(metrics.base))
+                .clip(RoundedCornerShape(pBase))
                 .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.1f))
-                .padding(horizontal = metrics.compact, vertical = metrics.hair),
+                .padding(horizontal = pCompact, vertical = pHair),
         )
-        Spacer(modifier = Modifier.height(metrics.compact))
+        Spacer(modifier = Modifier.height(pCompact))
 
         if (windowed.topGenres.isNotEmpty()) {
             Text(
@@ -348,9 +370,9 @@ private fun TasteWindowContent(
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(modifier = Modifier.height(metrics.micro))
+            Spacer(modifier = Modifier.height(pMicro))
             LabelStackedBarWithLegend(entries = windowed.topGenres)
-            Spacer(modifier = Modifier.height(metrics.base))
+            Spacer(modifier = Modifier.height(pBase))
         }
         if (windowed.topMoods.isNotEmpty()) {
             Text(
@@ -359,9 +381,9 @@ private fun TasteWindowContent(
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(modifier = Modifier.height(metrics.micro))
+            Spacer(modifier = Modifier.height(pMicro))
             LabelStackedBarWithLegend(entries = windowed.topMoods)
-            Spacer(modifier = Modifier.height(metrics.base))
+            Spacer(modifier = Modifier.height(pBase))
         }
         if (windowed.topScenarios.isNotEmpty()) {
             Text(
@@ -370,7 +392,7 @@ private fun TasteWindowContent(
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(modifier = Modifier.height(metrics.micro))
+            Spacer(modifier = Modifier.height(pMicro))
             LabelStackedBarWithLegend(entries = windowed.topScenarios)
         }
     }
@@ -386,17 +408,22 @@ private fun RankingWindowContent(
     haptic: HapticFeedbackHelper,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     SectionHeader(title = stringResource(Res.string.usage_rank, rangeLabel))
-    Spacer(modifier = Modifier.height(metrics.compact))
+    Spacer(modifier = Modifier.height(pCompact))
     if (items.isEmpty()) {
         WindowedEmptyHint(windowed, Dimension.RANK)
     } else {
         HMPCard(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(metrics.cozy),
+            shape = RoundedCornerShape(pCozy),
             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f),
             borderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.1f),
-            contentPadding = Modifier.padding(metrics.section),
+            contentPadding = Modifier.padding(pSection),
         ) {
             items.forEachIndexed { index, entry ->
                 TopSongRow(
@@ -424,8 +451,11 @@ private fun RecentWindowContent(
     haptic: HapticFeedbackHelper,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
     SectionHeader(title = stringResource(Res.string.usage_recent, rangeLabel))
-    Spacer(modifier = Modifier.height(metrics.compact))
+    Spacer(modifier = Modifier.height(pCompact))
     if (items.isEmpty()) {
         WindowedEmptyHint(windowed, Dimension.RECENT)
     } else {
@@ -455,24 +485,30 @@ private fun TopSongRow(
     onClick: () -> Unit,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     val typo = LocalHmpTypo.current
     HMPCard(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
-        shape = RoundedCornerShape(metrics.base),
+        shape = RoundedCornerShape(pBase),
         containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(
             alpha = if (rank in 1..3) 0.35f else 0.25f,
         ),
         borderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.1f),
-        contentPadding = Modifier.padding(metrics.base),
+        contentPadding = Modifier.padding(pBase),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(metrics.cozy),
+            horizontalArrangement = Arrangement.spacedBy(pCozy),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
                 modifier = Modifier
-                    .size(metrics.section)
+                    .size(pSection)
                     .clip(CircleShape)
                     .background(
                         if (rank <= 3) {
@@ -517,7 +553,7 @@ private fun TopSongRow(
             )
         }
     }
-    Spacer(modifier = Modifier.height(metrics.micro))
+    Spacer(modifier = Modifier.height(pMicro))
 }
 
 /**
@@ -538,13 +574,17 @@ private fun WindowedEmptyHint(windowed: WindowedBundle, dimension: Dimension) {
 @Composable
 private fun EmptyHint(text: String) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBlock = proportional?.em(ProportionalSteps.BLOCK) ?: metrics.block
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
     val typo = LocalHmpTypo.current
     HMPCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(metrics.cozy),
+        shape = RoundedCornerShape(pCozy),
         containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f),
         borderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.1f),
-        contentPadding = Modifier.padding(vertical = metrics.block),
+        contentPadding = Modifier.padding(vertical = pBlock),
     ) {
         Box(
             modifier = Modifier.fillMaxWidth(),
@@ -567,6 +607,10 @@ private fun RateProgressRow(
     isPositive: Boolean,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pHair = proportional?.em(ProportionalSteps.HAIR) ?: metrics.hair
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
     val typo = LocalHmpTypo.current
     Column {
         Row(
@@ -584,13 +628,13 @@ private fun RateProgressRow(
                 color = MaterialTheme.colorScheme.onSurface,
             )
         }
-        Spacer(modifier = Modifier.height(metrics.micro))
+        Spacer(modifier = Modifier.height(pMicro))
         LinearProgressIndicator(
             progress = { rate.coerceIn(0f, 1f) },
             modifier = Modifier
                 .fillMaxWidth()
-                .height(metrics.micro)
-                .clip(RoundedCornerShape(metrics.hair)),
+                .height(pMicro)
+                .clip(RoundedCornerShape(pHair)),
             color = if (isPositive) {
                 MaterialTheme.colorScheme.primary
             } else {
@@ -605,6 +649,12 @@ private fun RateProgressRow(
 @Composable
 private fun PlaySourcePieChart(entries: List<Map.Entry<String, Int>>) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pCard = proportional?.em(ProportionalSteps.CARD) ?: metrics.card
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
     val typo = LocalHmpTypo.current
     val total = entries.sumOf { it.value }.coerceAtLeast(1)
     val colors = listOf(
@@ -620,8 +670,8 @@ private fun PlaySourcePieChart(entries: List<Map.Entry<String, Int>>) {
     ) {
         Canvas(
             modifier = Modifier
-                .size(metrics.card)
-                .padding(metrics.compact),
+                .size(pCard)
+                .padding(pCompact),
         ) {
             val side = size.minDimension
             val left = (size.width - side) / 2
@@ -642,20 +692,20 @@ private fun PlaySourcePieChart(entries: List<Map.Entry<String, Int>>) {
                 }
             }
         }
-        Spacer(modifier = Modifier.height(metrics.compact))
-        Column(verticalArrangement = Arrangement.spacedBy(metrics.micro)) {
+        Spacer(modifier = Modifier.height(pCompact))
+        Column(verticalArrangement = Arrangement.spacedBy(pMicro)) {
             entries.forEachIndexed { index, (source, count) ->
                 val pct = count.toFloat() / total
                 val color = colors[index % colors.size]
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(metrics.compact),
+                    horizontalArrangement = Arrangement.spacedBy(pCompact),
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(metrics.base)
-                            .clip(RoundedCornerShape(metrics.micro))
+                            .size(pBase)
+                            .clip(RoundedCornerShape(pMicro))
                             .background(color),
                     )
                     Text(
@@ -684,6 +734,12 @@ private fun LabelStackedBarWithLegend(
     entries: List<LabelCountEntry>,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     val typo = LocalHmpTypo.current
     val total = entries.sumOf { it.count }.coerceAtLeast(1)
     val colors = listOf(
@@ -696,8 +752,8 @@ private fun LabelStackedBarWithLegend(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(metrics.section)
-            .clip(RoundedCornerShape(metrics.base))
+            .height(pSection)
+            .clip(RoundedCornerShape(pBase))
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
     ) {
         if (total > 0) {
@@ -713,20 +769,20 @@ private fun LabelStackedBarWithLegend(
             }
         }
     }
-    Spacer(modifier = Modifier.height(metrics.compact))
-    Column(verticalArrangement = Arrangement.spacedBy(metrics.micro)) {
+    Spacer(modifier = Modifier.height(pCompact))
+    Column(verticalArrangement = Arrangement.spacedBy(pMicro)) {
         entries.forEachIndexed { index, entry ->
             val pct = entry.count.toFloat() / total
             val color = colors[index % colors.size]
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(metrics.compact),
+                horizontalArrangement = Arrangement.spacedBy(pCompact),
             ) {
                 Box(
                     modifier = Modifier
-                        .size(metrics.base)
-                        .clip(RoundedCornerShape(metrics.micro))
+                        .size(pBase)
+                        .clip(RoundedCornerShape(pMicro))
                         .background(color),
                 )
                 Text(
@@ -767,24 +823,32 @@ private fun RecentPlaybackItem(
     onClick: () -> Unit,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pBlock = proportional?.em(ProportionalSteps.BLOCK) ?: metrics.block
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pHair = proportional?.em(ProportionalSteps.HAIR) ?: metrics.hair
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
     val typo = LocalHmpTypo.current
     HMPCard(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
-        shape = RoundedCornerShape(metrics.base),
+        shape = RoundedCornerShape(pBase),
         containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
         borderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.1f),
-        contentPadding = Modifier.padding(metrics.base),
+        contentPadding = Modifier.padding(pBase),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(metrics.cozy),
+            horizontalArrangement = Arrangement.spacedBy(pCozy),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
                 modifier = Modifier
-                    .width(metrics.micro)
-                    .height(metrics.block)
-                    .clip(RoundedCornerShape(metrics.hair))
+                    .width(pMicro)
+                    .height(pBlock)
+                    .clip(RoundedCornerShape(pHair))
                     .background(
                         if (isCompleted) {
                             MaterialTheme.colorScheme.primary.copy(alpha = 0.8f)
@@ -809,9 +873,9 @@ private fun RecentPlaybackItem(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(modifier = Modifier.height(metrics.micro))
+                Spacer(modifier = Modifier.height(pMicro))
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(metrics.cozy),
+                    horizontalArrangement = Arrangement.spacedBy(pCozy),
                 ) {
                     Text(
                         text = formatDuration(playDuration),
@@ -827,9 +891,9 @@ private fun RecentPlaybackItem(
             }
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(metrics.base))
+                    .clip(RoundedCornerShape(pBase))
                     .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
-                    .padding(horizontal = metrics.compact, vertical = metrics.micro),
+                    .padding(horizontal = pCompact, vertical = pMicro),
             ) {
                 Text(
                     text = stringResource(if (isCompleted) Res.string.completed else Res.string.incomplete),
@@ -840,19 +904,26 @@ private fun RecentPlaybackItem(
             }
         }
     }
-    Spacer(modifier = Modifier.height(metrics.micro))
+    Spacer(modifier = Modifier.height(pMicro))
 }
 
 @Composable
 private fun UsageDataLoading() {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCard = proportional?.em(ProportionalSteps.CARD) ?: metrics.card
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pHair = proportional?.em(ProportionalSteps.HAIR) ?: metrics.hair
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     val typo = LocalHmpTypo.current
     HMPCard(
-        modifier = Modifier.fillMaxWidth().height(metrics.card),
-        shape = RoundedCornerShape(metrics.section),
+        modifier = Modifier.fillMaxWidth().height(pCard),
+        shape = RoundedCornerShape(pSection),
         containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f),
         borderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.1f),
-        contentPadding = Modifier.padding(metrics.section),
+        contentPadding = Modifier.padding(pSection),
     ) {
         Column(
             verticalArrangement = Arrangement.Center,
@@ -861,10 +932,10 @@ private fun UsageDataLoading() {
             LinearProgressIndicator(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(metrics.micro)
-                    .clip(RoundedCornerShape(metrics.hair)),
+                    .height(pMicro)
+                    .clip(RoundedCornerShape(pHair)),
             )
-            Spacer(modifier = Modifier.height(metrics.cozy))
+            Spacer(modifier = Modifier.height(pCozy))
             Text(
                 text = stringResource(Res.string.loading),
                 style = typo.body,
@@ -884,6 +955,12 @@ private fun UsageDataLoading() {
 @Composable
 private fun PersonalitySection(bundle: PersonalityBundle) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBlock = proportional?.em(ProportionalSteps.BLOCK) ?: metrics.block
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     val typo = LocalHmpTypo.current
     val card = bundle.card
     val narrativeState = bundle.narrative
@@ -893,7 +970,7 @@ private fun PersonalitySection(bundle: PersonalityBundle) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(metrics.section))
+            .clip(RoundedCornerShape(pSection))
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
@@ -903,19 +980,19 @@ private fun PersonalitySection(bundle: PersonalityBundle) {
                 ),
             )
             .padding(
-                horizontal = metrics.block,
-                vertical = metrics.section,
+                horizontal = pBlock,
+                vertical = pSection,
             ),
     ) {
         Column {
             // 左上角小圆点装饰 + 标题
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(metrics.compact),
+                horizontalArrangement = Arrangement.spacedBy(pCompact),
             ) {
                 Box(
                     modifier = Modifier
-                        .size(metrics.compact)
+                        .size(pCompact)
                         .clip(CircleShape)
                         .background(primary),
                 )
@@ -926,7 +1003,7 @@ private fun PersonalitySection(bundle: PersonalityBundle) {
                 )
             }
 
-            Spacer(modifier = Modifier.height(metrics.cozy))
+            Spacer(modifier = Modifier.height(pCozy))
 
             // 叙事正文：LLM 生成的 narrativeState 优先，没有就展示 observation 小条目
             val hasLlmNarrative = !narrativeState?.text.isNullOrBlank()
@@ -951,7 +1028,7 @@ private fun PersonalitySection(bundle: PersonalityBundle) {
                                 style = typo.body,
                                 color = primary.copy(alpha = 0.6f),
                             )
-                            Spacer(modifier = Modifier.width(metrics.compact))
+                            Spacer(modifier = Modifier.width(pCompact))
                             Text(
                                 text = sentence,
                                 style = typo.body,
@@ -959,7 +1036,7 @@ private fun PersonalitySection(bundle: PersonalityBundle) {
                                 lineHeight = typo.body.fontSize * 1.5,
                             )
                         }
-                        Spacer(modifier = Modifier.height(metrics.compact))
+                        Spacer(modifier = Modifier.height(pCompact))
                     }
                 } else {
                     Text(
@@ -1005,6 +1082,13 @@ private fun TimeRangeSwitcher(
 @Composable
 private fun HourlyChart(rows: List<HourlyDistributionRow>) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pHair = proportional?.em(ProportionalSteps.HAIR) ?: metrics.hair
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
+    val pRow = proportional?.em(ProportionalSteps.ROW) ?: metrics.row
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     val typo = LocalHmpTypo.current
     val maxCount = rows.maxOfOrNull { it.playCount }?.takeIf { it > 0 } ?: 1
     val byHour = rows.associate { it.hour to it.playCount }
@@ -1020,10 +1104,10 @@ private fun HourlyChart(rows: List<HourlyDistributionRow>) {
 
     HMPCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(metrics.cozy),
+        shape = RoundedCornerShape(pCozy),
         containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f),
         borderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.1f),
-        contentPadding = Modifier.padding(metrics.section),
+        contentPadding = Modifier.padding(pSection),
     ) {
         Text(
             text = stringResource(Res.string.usage_when),
@@ -1031,17 +1115,17 @@ private fun HourlyChart(rows: List<HourlyDistributionRow>) {
             color = MaterialTheme.colorScheme.onSurface,
         )
         desc?.let {
-            Spacer(modifier = Modifier.height(metrics.micro))
+            Spacer(modifier = Modifier.height(pMicro))
             Text(
                 text = it,
                 style = typo.body,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Spacer(modifier = Modifier.height(metrics.cozy))
+        Spacer(modifier = Modifier.height(pCozy))
         Row(
-            modifier = Modifier.fillMaxWidth().height(metrics.row),
-            horizontalArrangement = Arrangement.spacedBy(metrics.hair),
+            modifier = Modifier.fillMaxWidth().height(pRow),
+            horizontalArrangement = Arrangement.spacedBy(pHair),
             verticalAlignment = Alignment.Bottom,
         ) {
             (0..23).forEach { hour ->
@@ -1051,7 +1135,7 @@ private fun HourlyChart(rows: List<HourlyDistributionRow>) {
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .clip(RoundedCornerShape(metrics.hair))
+                        .clip(RoundedCornerShape(pHair))
                         .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)),
                     contentAlignment = Alignment.BottomCenter,
                 ) {
@@ -1066,7 +1150,7 @@ private fun HourlyChart(rows: List<HourlyDistributionRow>) {
                 }
             }
         }
-        Spacer(modifier = Modifier.height(metrics.micro))
+        Spacer(modifier = Modifier.height(pMicro))
         // 时间标签（只标 0 / 6 / 12 / 18）
         Row(modifier = Modifier.fillMaxWidth()) {
             listOf(0, 6, 12, 18, 23).forEach { hour ->

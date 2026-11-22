@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
+import com.hearablemusic.player.ui.common.design.metrics.HMPMetricTokens
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.util.hazeStyleForIntensity
 import com.hearablemusic.player.ui.common.util.hazeTintAlpha
@@ -65,7 +66,7 @@ fun CompanionCapsule(
 ) {
     val metrics = LocalHmpMetrics.current
     val haptic = rememberPlatformHaptics()
-    val capsuleShape = RoundedCornerShape(metrics.block)
+    val capsuleShape = RoundedCornerShape(HMPMetricTokens.Compact.block)
     val container = if (hazeState != null) {
         MaterialTheme.colorScheme.surface.copy(alpha = hazeTintAlpha())
     } else {
@@ -113,8 +114,8 @@ fun CompanionCapsule(
             // 内容区与导航/播放胶囊同构：8dp 内边距 + 48dp 内容盒 + 图标 24dp（全局恒定 48dp 体系）
             Box(
                 modifier = Modifier
-                    .padding(metrics.compact)
-                    .size(metrics.bar),
+                    .padding(HMPMetricTokens.Compact.compact)
+                    .size(HMPMetricTokens.Compact.bar),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -136,7 +137,7 @@ fun CompanionCapsule(
                     } else {
                         MaterialTheme.colorScheme.onSurface
                     },
-                    modifier = Modifier.size(metrics.section),
+                    modifier = Modifier.size(HMPMetricTokens.Compact.section),
                 )
             }
         }

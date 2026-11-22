@@ -26,11 +26,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import com.hearablemusic.player.ui.common.design.colors.HelloCardPalette
 import com.hearablemusic.player.ui.common.design.metrics.LayoutConstraints
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
 import com.hearablemusic.player.ui.common.design.typography.medium
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.text.UiText
 import com.hearablemusic.player.ui.common.text.asString
 import com.hearablemusic.player.ui.generated.resources.Res
@@ -120,11 +123,21 @@ internal fun FamilyAnniversaryCard(
     onLongClick: ((SlideCard) -> Unit)? = null,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBar = proportional?.em(ProportionalSteps.BAR) ?: metrics.bar
+    val pBlock = proportional?.em(ProportionalSteps.BLOCK) ?: metrics.block
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pHair = proportional?.em(ProportionalSteps.HAIR) ?: metrics.hair
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
+    val pRow = proportional?.em(ProportionalSteps.ROW) ?: metrics.row
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     val content = card.content as? AnniversaryContent ?: return
     val visual = content.resolveVisual()
     val typo = LocalHmpTypo.current
 
-    val clickMod = modifier.clip(RoundedCornerShape(metrics.section)).let { m ->
+    val clickMod = modifier.clip(RoundedCornerShape(pSection)).let { m ->
         when {
             onLongClick != null -> m.pointerInput(card.cardId) {
                 detectTapGestures(
@@ -141,8 +154,10 @@ internal fun FamilyAnniversaryCard(
 
     Card(
         modifier = clickMod,
-        shape = RoundedCornerShape(metrics.section),
+        shape = RoundedCornerShape(pSection),
         colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+        // 与全项目其它 Card 一致：关闭 Material3 默认 1dp 阴影（深底上会在圆角边缘显出一圈假描边）
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Box(
             modifier = Modifier
@@ -152,28 +167,28 @@ internal fun FamilyAnniversaryCard(
                         colors = listOf(visual.themeColor.copy(alpha = 0.95f), visual.themeColor.copy(alpha = 0.75f)),
                     ),
                 )
-                .padding(metrics.cozy),
+                .padding(pCozy),
         ) {
             // 装饰性圆斑（右上角）
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .size(metrics.row)
-                    .clip(RoundedCornerShape(metrics.block))
+                    .size(pRow)
+                    .clip(RoundedCornerShape(pBlock))
                     .background(Color.White.copy(alpha = 0.08f)),
             )
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .size(metrics.bar)
-                    .clip(RoundedCornerShape(metrics.section))
+                    .size(pBar)
+                    .clip(RoundedCornerShape(pSection))
                     .background(Color.White.copy(alpha = 0.06f)),
             )
 
             Row(
                 modifier = Modifier.fillMaxSize(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(metrics.cozy),
+                horizontalArrangement = Arrangement.spacedBy(pCozy),
             ) {
                 // ═══ 左：徽章区（ANNIVERSARY 专属视觉焦点）═══
                 AnniversaryBadge(
@@ -202,7 +217,7 @@ internal fun FamilyAnniversaryCard(
                         color = Color.White,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = metrics.hair),
+                        modifier = Modifier.padding(top = pHair),
                     )
 
                     // 分割线
@@ -211,7 +226,7 @@ internal fun FamilyAnniversaryCard(
                             .fillMaxWidth()
                             .height(metrics.stroke.thin)
                             .background(Color.White.copy(alpha = 0.2f))
-                            .padding(vertical = metrics.compact),
+                            .padding(vertical = pCompact),
                     )
 
                     // 情感文案（Llm 生成的那句话）
@@ -227,8 +242,8 @@ internal fun FamilyAnniversaryCard(
 
                     // 底部数据点（多行垂直排列）
                     Column(
-                        modifier = Modifier.padding(top = metrics.micro),
-                        verticalArrangement = Arrangement.spacedBy(metrics.hair),
+                        modifier = Modifier.padding(top = pMicro),
+                        verticalArrangement = Arrangement.spacedBy(pHair),
                     ) {
                         visual.footerParts.forEach { part ->
                             Text(
@@ -252,6 +267,9 @@ private fun AnniversaryBadge(
     size: androidx.compose.ui.unit.Dp,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
     // 长度判断必须在解析之后：本地化后文本长度会变（如「歌单」→ "Playlist"）
     val badgeMainText = visual.badgeMain.asString()
     val badgeSubText = visual.badgeSub?.asString()
@@ -260,7 +278,7 @@ private fun AnniversaryBadge(
     Box(
         modifier = Modifier
             .size(size)
-            .clip(if (isSquareEmoji) RoundedCornerShape(metrics.cozy) else RoundedCornerShape(size / 2))
+            .clip(if (isSquareEmoji) RoundedCornerShape(pCozy) else RoundedCornerShape(size / 2))
             .background(Color.White.copy(alpha = 0.18f)),
         contentAlignment = Alignment.Center,
     ) {

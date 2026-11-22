@@ -6,8 +6,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -21,9 +23,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.hearablemusic.player.ui.common.design.metrics.LayoutConstraints
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
 import com.hearablemusic.player.ui.common.dialogs.base.ScrimDialog
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.util.HazeRenderSettings
 import com.hearablemusic.player.ui.common.util.LocalHazeRenderSettings
 import com.hearablemusic.player.ui.common.util.ProvideHazeRenderSettings
@@ -49,6 +54,12 @@ fun MusicScanDialog(
     hazeRenderSettings: HazeRenderSettings? = null,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBar = proportional?.em(ProportionalSteps.BAR) ?: metrics.bar
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     val resolvedHazeRenderSettings = hazeRenderSettings ?: LocalHazeRenderSettings.current
     val typo = LocalHmpTypo.current
 
@@ -57,10 +68,19 @@ fun MusicScanDialog(
             onDismissRequest = onDismiss,
             enableScrimDismiss = !isLoading,
         ) {
-            val dialogShape = RoundedCornerShape(metrics.section)
+            // 7.7 弹窗尺寸统一：不超过 92% 视口宽，也不超过 em(HERO×1.5)≈480dp；
+            // 高度不超过 85% 视口。此前两个弹窗 fillMaxWidth 铺满平板整屏、四个 wrap 无上限。
+            val dialogScope = LocalProportionalScope.current
+            val dialogMaxWidth = dialogScope
+                ?.let { minOf(it.w(0.92f), it.em(ProportionalSteps.HERO * 1.5f)) }
+                ?: LayoutConstraints.DialogMaxWidth
+            val dialogMaxHeight = dialogScope?.h(0.85f) ?: LayoutConstraints.DialogMaxHeightLarge
+            val dialogShape = RoundedCornerShape(pSection)
             Card(
                 modifier = Modifier
-                    .padding(metrics.section)
+                    .widthIn(max = dialogMaxWidth)
+                    .heightIn(max = dialogMaxHeight)
+                    .padding(pSection)
                     .clip(dialogShape)
                     .then(
                         if (hazeState != null) {
@@ -84,7 +104,7 @@ fun MusicScanDialog(
             ) {
                 Column(
                     modifier = Modifier
-                        .padding(metrics.section)
+                        .padding(pSection)
                         .fillMaxWidth(),
                 ) {
                     Text(
@@ -92,7 +112,7 @@ fun MusicScanDialog(
                         style = typo.subtitle.copy(
                             fontWeight = FontWeight.Bold,
                         ),
-                        modifier = Modifier.padding(bottom = metrics.cozy),
+                        modifier = Modifier.padding(bottom = pCozy),
                     )
 
                     if (isLoading) {
@@ -104,12 +124,12 @@ fun MusicScanDialog(
                                 text = stringResource(Res.string.scanning_desc),
                                 style = typo.body,
                             )
-                            Spacer(modifier = Modifier.height(metrics.section))
+                            Spacer(modifier = Modifier.height(pSection))
                             CircularProgressIndicator(
-                                modifier = Modifier.size(metrics.bar),
+                                modifier = Modifier.size(pBar),
                                 color = MaterialTheme.colorScheme.primary,
                             )
-                            Spacer(modifier = Modifier.height(metrics.section))
+                            Spacer(modifier = Modifier.height(pSection))
                         }
                     } else {
                         Column(
@@ -120,7 +140,7 @@ fun MusicScanDialog(
                                 text = stringResource(Res.string.scan_complete_desc, musicCount),
                                 style = typo.body,
                             )
-                            Spacer(modifier = Modifier.height(metrics.section))
+                            Spacer(modifier = Modifier.height(pSection))
                         }
                     }
 
@@ -131,7 +151,7 @@ fun MusicScanDialog(
                         ) {
                             TextButton(
                                 onClick = onDismiss,
-                                shape = RoundedCornerShape(metrics.base),
+                                shape = RoundedCornerShape(pBase),
                             ) {
                                 Text(stringResource(Res.string.ok))
                             }

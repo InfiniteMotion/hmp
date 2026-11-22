@@ -49,6 +49,8 @@ import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
 import com.hearablemusic.player.ui.common.design.typography.medium
 import com.hearablemusic.player.ui.common.dialogs.base.ScrimDialog
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.util.HazeRenderSettings
 import com.hearablemusic.player.ui.common.util.LocalHazeRenderSettings
 import com.hearablemusic.player.ui.common.util.ProvideHazeRenderSettings
@@ -133,6 +135,14 @@ fun RadioConsole(
     viewModel: RadioConsoleViewModel = koinViewModel(),
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBar = proportional?.em(ProportionalSteps.BAR) ?: metrics.bar
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     if (!visible) return
 
     val haptic = rememberPlatformHaptics()
@@ -162,12 +172,12 @@ fun RadioConsole(
             // 大小自适应：**不固定尺寸**。宽度沿用项目弹窗惯例（24dp 边距内铺满）；
             // 高度随内容伸缩，封顶到"可用高度"之后由内部列表滚动（封顶值取自实测可用空间，不是写死数）。
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                val maxPanelHeight = (maxHeight - metrics.bar).coerceAtLeast(LayoutConstraints.DialogMaxWidth)
-                val dialogShape = RoundedCornerShape(metrics.section)
+                val maxPanelHeight = (maxHeight - pBar).coerceAtLeast(LayoutConstraints.DialogMaxWidth)
+                val dialogShape = RoundedCornerShape(pSection)
                 Card(
                     modifier = modifier
                         .align(Alignment.Center)
-                        .padding(metrics.section)
+                        .padding(pSection)
                         .fillMaxWidth()
                         .heightIn(max = maxPanelHeight)
                         .clip(dialogShape)
@@ -202,17 +212,17 @@ fun RadioConsole(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = metrics.section)
-                                .padding(top = metrics.section, bottom = metrics.cozy),
+                                .padding(horizontal = pSection)
+                                .padding(top = pSection, bottom = pCozy),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(
                                 painter = painterResource(Res.drawable.radiowaves),
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(metrics.cozy),
+                                modifier = Modifier.size(pCozy),
                             )
-                            Spacer(modifier = Modifier.width(metrics.base))
+                            Spacer(modifier = Modifier.width(pBase))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = card.theme?.takeIf { it.isNotBlank() } ?: stringResource(Res.string.agent_radio_auto_theme),
@@ -233,7 +243,7 @@ fun RadioConsole(
                                 style = typo.footnote.medium(),
                                 color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(metrics.micro))
+                                    .clip(RoundedCornerShape(pMicro))
                                     .clickable(
                                         interactionSource = remember { MutableInteractionSource() },
                                         indication = null,
@@ -241,7 +251,7 @@ fun RadioConsole(
                                         haptic.perform(HapticEffect.TICK)
                                         onDismiss()
                                     }
-                                    .padding(horizontal = metrics.compact, vertical = metrics.micro),
+                                    .padding(horizontal = pCompact, vertical = pMicro),
                             )
                         }
 
@@ -252,18 +262,18 @@ fun RadioConsole(
                                 .weight(1f, fill = false)
                                 .fillMaxWidth()
                                 .verticalScroll(rememberScrollState())
-                                .padding(horizontal = metrics.section),
+                                .padding(horizontal = pSection),
                         ) {
                             // ② 在播（ANCHOR）
                             now?.let { track ->
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     if (nowCoverUri != null) {
-                                        AlbumCover(uri = nowCoverUri, size = metrics.bar, corner = metrics.base, shadow = metrics.micro)
+                                        AlbumCover(uri = nowCoverUri, size = pBar, corner = pBase, shadow = pMicro)
                                     } else {
                                         Box(
                                             modifier = Modifier
-                                                .size(metrics.bar)
-                                                .clip(RoundedCornerShape(metrics.base))
+                                                .size(pBar)
+                                                .clip(RoundedCornerShape(pBase))
                                                 .background(MaterialTheme.colorScheme.surfaceVariant),
                                             contentAlignment = Alignment.Center,
                                         ) {
@@ -271,11 +281,11 @@ fun RadioConsole(
                                                 painter = painterResource(Res.drawable.radiowaves),
                                                 contentDescription = null,
                                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.size(metrics.cozy),
+                                                modifier = Modifier.size(pCozy),
                                             )
                                         }
                                     }
-                                    Spacer(modifier = Modifier.width(metrics.cozy))
+                                    Spacer(modifier = Modifier.width(pCozy))
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = track.title,
@@ -306,7 +316,7 @@ fun RadioConsole(
                                 }
                             }
 
-                            Spacer(modifier = Modifier.height(metrics.cozy))
+                            Spacer(modifier = Modifier.height(pCozy))
 
                             // ③ 节目单（主角：主播为这段收听排的东西；只列前 5 首，点任一可跳到那首）
                             Text(
@@ -321,24 +331,24 @@ fun RadioConsole(
                                 style = typo.footnote.medium(),
                                 color = MaterialTheme.colorScheme.onBackground,
                             )
-                            Spacer(modifier = Modifier.height(metrics.micro))
+                            Spacer(modifier = Modifier.height(pMicro))
                             preview.forEachIndexed { index, track ->
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(metrics.compact))
+                                        .clip(RoundedCornerShape(pCompact))
                                         .clickable(
                                             interactionSource = remember { MutableInteractionSource() },
                                             indication = null,
                                         ) { onPlayTrack(track.musicId) }
-                                        .padding(vertical = metrics.micro),
+                                        .padding(vertical = pMicro),
                                     horizontalArrangement = Arrangement.Start,
                                 ) {
                                     Text(
                                         text = "${index + 1}",
                                         style = typo.caption,
                                         color = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.width(metrics.cozy),
+                                        modifier = Modifier.width(pCozy),
                                     )
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
@@ -363,13 +373,13 @@ fun RadioConsole(
 
                             // ④ 主播思路（最近一轮）
                             card.lastAdjust?.takeIf { it.isNotBlank() }?.let { intent ->
-                                Spacer(modifier = Modifier.height(metrics.cozy))
+                                Spacer(modifier = Modifier.height(pCozy))
                                 Text(
                                     text = stringResource(Res.string.agent_radio_anchor_thought),
                                     style = typo.footnote.medium(),
                                     color = MaterialTheme.colorScheme.onBackground,
                                 )
-                                Spacer(modifier = Modifier.height(metrics.micro))
+                                Spacer(modifier = Modifier.height(pMicro))
                                 Text(
                                     text = intent,
                                     style = typo.caption,
@@ -377,7 +387,7 @@ fun RadioConsole(
                                 )
                             }
 
-                            Spacer(modifier = Modifier.height(metrics.cozy))
+                            Spacer(modifier = Modifier.height(pCozy))
                         }
 
                         // ⑤ 吸底：结束这一档（滑动收档）
@@ -413,6 +423,11 @@ private fun EndSessionSlider(
     onEnd: () -> Unit,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBar = proportional?.em(ProportionalSteps.BAR) ?: metrics.bar
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     val typo = LocalHmpTypo.current
     var dragOffset by remember { mutableFloatStateOf(0f) }
     var trackWidth by remember { mutableIntStateOf(0) }
@@ -420,7 +435,7 @@ private fun EndSessionSlider(
         dragOffset,
         animationSpec = HmpMotion.crispSpring(),
     )
-    val knobSize = metrics.bar
+    val knobSize = pBar
     val maxTravel = (trackWidth - 48).coerceAtLeast(1).toFloat()
     val fireThreshold = maxTravel * 0.92f
     val dangerColor = MaterialTheme.colorScheme.error
@@ -428,14 +443,14 @@ private fun EndSessionSlider(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = metrics.section)
-            .padding(bottom = metrics.section),
+            .padding(horizontal = pSection)
+            .padding(bottom = pSection),
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(knobSize)
-                .clip(RoundedCornerShape(metrics.section))
+                .clip(RoundedCornerShape(pSection))
                 .background(dangerColor.copy(alpha = 0.08f))
                 .onSizeChanged { trackWidth = it.width }
                 .then(
@@ -480,7 +495,7 @@ private fun EndSessionSlider(
                 )
             }
         }
-        Spacer(modifier = Modifier.height(metrics.compact))
+        Spacer(modifier = Modifier.height(pCompact))
         Text(
             text = stringResource(Res.string.agent_radio_end_hint),
             style = typo.caption,

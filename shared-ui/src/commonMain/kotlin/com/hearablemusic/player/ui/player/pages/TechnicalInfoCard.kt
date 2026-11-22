@@ -16,6 +16,8 @@ import com.hearablemusic.player.ui.common.components.base.HMPCard
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
 import com.hearablemusic.player.ui.common.design.typography.medium
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.generated.resources.Res
 import com.hearablemusic.player.ui.generated.resources.bitrate
 import com.hearablemusic.player.ui.generated.resources.file_size
@@ -30,12 +32,17 @@ fun TechnicalInfoCard(
     modifier: Modifier = Modifier,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
     HMPCard(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(metrics.base),
-        contentPadding = Modifier.padding(metrics.cozy),
+        shape = RoundedCornerShape(pBase),
+        contentPadding = Modifier.padding(pCozy),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(metrics.compact)) {
+        Column(verticalArrangement = Arrangement.spacedBy(pCompact)) {
             // 第一行：比特率和采样率
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -71,6 +78,9 @@ private fun TechnicalInfoItem(
     value: String,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
     val typo = LocalHmpTypo.current
     Row(
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -80,7 +90,7 @@ private fun TechnicalInfoItem(
             style = typo.footnote.medium(),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(modifier = Modifier.width(metrics.compact))
+        Spacer(modifier = Modifier.width(pCompact))
         Text(
             text = value,
             style = typo.caption,

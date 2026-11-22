@@ -41,7 +41,9 @@ import com.hearablemusic.player.ui.common.design.metrics.LayoutConstraints
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
 import com.hearablemusic.player.ui.common.design.typography.medium
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
 import com.hearablemusic.player.ui.common.layout.LocalWindowSizeInfo
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.pages.base.SubScreen
 import com.hearablemusic.player.ui.common.text.UiText
 import com.hearablemusic.player.ui.common.text.asString
@@ -73,6 +75,12 @@ fun AuditLogScreen(
     navController: NavBackStack<NavKey>,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBlock = proportional?.em(ProportionalSteps.BLOCK) ?: metrics.block
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     val viewModel: AuditLogViewModel = koinViewModel()
 
     val uiState by viewModel.uiState.collectAsState()
@@ -98,8 +106,8 @@ fun AuditLogScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = metrics.block, vertical = metrics.cozy),
-                    horizontalArrangement = Arrangement.spacedBy(metrics.section),
+                        .padding(horizontal = pBlock, vertical = pCozy),
+                    horizontalArrangement = Arrangement.spacedBy(pSection),
                 ) {
                     // 左：筛选 rail（竖排）
                     FilterRail(
@@ -116,9 +124,9 @@ fun AuditLogScreen(
                                 modifier = Modifier.fillMaxSize(),
                             )
                         } else {
-                            LazyColumn(verticalArrangement = Arrangement.spacedBy(metrics.compact)) {
+                            LazyColumn(verticalArrangement = Arrangement.spacedBy(pCompact)) {
                                 items(logs, key = { it.id }) { log -> AuditLogRow(log) }
-                                item { Spacer(Modifier.height(metrics.block)) }
+                                item { Spacer(Modifier.height(pBlock)) }
                             }
                         }
                     }
@@ -129,7 +137,7 @@ fun AuditLogScreen(
                         .widthIn(max = listMaxWidth)
                         .fillMaxWidth()
                         .fillMaxSize()
-                        .padding(horizontal = metrics.section, vertical = metrics.compact),
+                        .padding(horizontal = pSection, vertical = pCompact),
                 ) {
                     // 筛选 Tab
                     FilterRow(
@@ -137,7 +145,7 @@ fun AuditLogScreen(
                         onFilterSelected = { viewModel.onFilterSelected(it) },
                     )
 
-                    Spacer(Modifier.height(metrics.compact))
+                    Spacer(Modifier.height(pCompact))
 
                     if (logs.isEmpty()) {
                         DefaultEmpty(
@@ -147,12 +155,12 @@ fun AuditLogScreen(
                         )
                     } else {
                         LazyColumn(
-                            verticalArrangement = Arrangement.spacedBy(metrics.compact),
+                            verticalArrangement = Arrangement.spacedBy(pCompact),
                         ) {
                             items(logs, key = { it.id }) { log ->
                                 AuditLogRow(log)
                             }
-                            item { Spacer(Modifier.height(metrics.block)) }
+                            item { Spacer(Modifier.height(pBlock)) }
                         }
                     }
                 }
@@ -203,12 +211,15 @@ private fun FilterRow(
     onFilterSelected: (AuditLogFilter) -> Unit,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
     val scroll = rememberScrollState()
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .horizontalScroll(scroll),
-        horizontalArrangement = Arrangement.spacedBy(metrics.compact),
+        horizontalArrangement = Arrangement.spacedBy(pCompact),
     ) {
         filterTabs.forEach { tab ->
             AuditFilterChip(tab, currentFilter, onFilterSelected)
@@ -229,9 +240,12 @@ private fun FilterRail(
     modifier: Modifier = Modifier,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
     Column(
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(metrics.compact),
+        verticalArrangement = Arrangement.spacedBy(pCompact),
     ) {
         filterTabs.forEach { tab ->
             AuditFilterChip(tab, currentFilter, onFilterSelected)
@@ -250,15 +264,20 @@ private fun FilterRail(
 @Composable
 private fun AuditLogRow(log: AgentAuditLog) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
     val typo = LocalHmpTypo.current
     var expanded by remember { mutableStateOf(false) }
 
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(metrics.base))
+            .clip(RoundedCornerShape(pBase))
             .clickable { expanded = !expanded },
-        shape = RoundedCornerShape(metrics.base),
+        shape = RoundedCornerShape(pBase),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
         ),
@@ -266,7 +285,7 @@ private fun AuditLogRow(log: AgentAuditLog) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(metrics.base),
+                .padding(pBase),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
@@ -277,10 +296,10 @@ private fun AuditLogRow(log: AgentAuditLog) {
                             fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
-                        Spacer(Modifier.width(metrics.compact))
+                        Spacer(Modifier.width(pCompact))
                         OutcomeBadge(outcome = log.outcome)
                     }
-                    Spacer(Modifier.height(metrics.micro))
+                    Spacer(Modifier.height(pMicro))
                     Text(
                         text = formatTimestamp(log.createdAt),
                         style = typo.caption,
@@ -295,14 +314,14 @@ private fun AuditLogRow(log: AgentAuditLog) {
             }
 
             if (expanded) {
-                Spacer(Modifier.height(metrics.compact))
+                Spacer(Modifier.height(pCompact))
                 Text(
                     text = log.reason ?: stringResource(Res.string.agent_audit_no_detail),
                     style = typo.footnote,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 log.argsHash?.let { argsHash ->
-                    Spacer(Modifier.height(metrics.micro))
+                    Spacer(Modifier.height(pMicro))
                     Text(
                         text = stringResource(Res.string.agent_audit_args_hash, argsHash),
                         style = typo.caption,
@@ -329,6 +348,10 @@ private fun AuditLogRow(log: AgentAuditLog) {
 @Composable
 private fun OutcomeBadge(outcome: String) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pHair = proportional?.em(ProportionalSteps.HAIR) ?: metrics.hair
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
     val typo = LocalHmpTypo.current
     val (bg, fg) = when (outcome) {
         "success", "allowed_silent", "allowed_notify" ->
@@ -348,9 +371,9 @@ private fun OutcomeBadge(outcome: String) {
     }
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(metrics.micro))
+            .clip(RoundedCornerShape(pMicro))
             .background(bg)
-            .padding(horizontal = metrics.micro, vertical = metrics.hair),
+            .padding(horizontal = pMicro, vertical = pHair),
     ) {
         Text(
             text = outcome,

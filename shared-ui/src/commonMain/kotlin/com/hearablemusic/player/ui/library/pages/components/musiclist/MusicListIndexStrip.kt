@@ -37,6 +37,8 @@ import androidx.compose.ui.unit.IntSize
 import com.hearablemusic.player.ui.common.design.metrics.HMPMetricTokens
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.util.rememberPlatformHaptics
 import com.hearablemusic.player.ui.platform.HapticEffect
 import com.hmp.domain.music.MusicInfo
@@ -60,6 +62,10 @@ internal fun MusicListIndexStrip(
     columns: Int = 1,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     val typo = LocalHmpTypo.current
     val scope = rememberCoroutineScope()
     var firstVisibleIndex by remember { mutableStateOf(listState.firstVisibleItemIndex) }
@@ -107,7 +113,7 @@ internal fun MusicListIndexStrip(
 
         Box(
             modifier = modifier
-                .width(metrics.section)
+                .width(pSection)
                 .fillMaxHeight()
                 .onSizeChanged { stripSize = it }
                 .pointerInput(anchorLabels, anchorToIndexMap, stripSize, verticalPaddingPx) {
@@ -148,7 +154,7 @@ internal fun MusicListIndexStrip(
                 modifier = Modifier
                     .fillMaxHeight()
                     .padding(vertical = IndexStripVerticalPadding)
-                    .width(metrics.section),
+                    .width(pSection),
                 verticalArrangement = Arrangement.SpaceEvenly,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -158,7 +164,7 @@ internal fun MusicListIndexStrip(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .size(metrics.cozy)
+                            .size(pCozy)
                             .clickable(
                                 indication = null,
                                 interactionSource = remember { MutableInteractionSource() },
@@ -178,7 +184,7 @@ internal fun MusicListIndexStrip(
                         if (isCurrent) {
                             Box(
                                 modifier = Modifier
-                                    .size(metrics.cozy)
+                                    .size(pCozy)
                                     .background(
                                         MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
                                         CircleShape,
@@ -234,7 +240,7 @@ internal fun MusicListIndexStrip(
 
         Box(
             modifier = modifier
-                .width(metrics.section)
+                .width(pSection)
                 .fillMaxHeight()
                 .onSizeChanged { stripSize = it }
                 .pointerInput(letters, letterToIndexMap, stripSize, verticalPaddingPx) {
@@ -275,7 +281,7 @@ internal fun MusicListIndexStrip(
                 modifier = Modifier
                     .fillMaxHeight()
                     .padding(vertical = IndexStripVerticalPadding)
-                    .width(metrics.section),
+                    .width(pSection),
                 verticalArrangement = Arrangement.SpaceEvenly,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -285,7 +291,7 @@ internal fun MusicListIndexStrip(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .size(metrics.cozy)
+                            .size(pCozy)
                             .clickable(
                                 indication = null,
                                 interactionSource = remember { MutableInteractionSource() },
@@ -305,7 +311,7 @@ internal fun MusicListIndexStrip(
                         if (isCurrent) {
                             Box(
                                 modifier = Modifier
-                                    .size(metrics.cozy)
+                                    .size(pCozy)
                                     .background(
                                         MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
                                         CircleShape,

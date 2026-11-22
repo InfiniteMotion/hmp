@@ -25,7 +25,9 @@ import com.hearablemusic.player.ui.common.design.animation.HmpMotion
 import com.hearablemusic.player.ui.common.design.metrics.LayoutConstraints
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
 import com.hearablemusic.player.ui.common.layout.LocalWindowSizeInfo
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.text.UiText
 import com.hearablemusic.player.ui.common.text.asString
 import com.hearablemusic.player.ui.common.util.rememberHapticFeedback
@@ -58,6 +60,12 @@ fun AgentNoticeBar(
     modifier: Modifier = Modifier,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pBlock = proportional?.em(ProportionalSteps.BLOCK) ?: metrics.block
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
     val typo = LocalHmpTypo.current
     AnimatedVisibility(
         visible = notice != null,
@@ -66,16 +74,16 @@ fun AgentNoticeBar(
         exit = fadeOut(HmpMotion.micro()) + slideOutVertically(HmpMotion.micro()) { it / 2 },
     ) {
         notice?.let { n ->
-            val shape = RoundedCornerShape(metrics.block)
+            val shape = RoundedCornerShape(pBlock)
             val haptic = rememberHapticFeedback()
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = metrics.base)
+                    .padding(horizontal = pBase)
                     .clip(shape)
                     .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f))
                     .border(BorderStroke(metrics.stroke.hairline, MaterialTheme.colorScheme.outlineVariant), shape)
-                    .padding(horizontal = metrics.cozy, vertical = metrics.compact),
+                    .padding(horizontal = pCozy, vertical = pCompact),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {

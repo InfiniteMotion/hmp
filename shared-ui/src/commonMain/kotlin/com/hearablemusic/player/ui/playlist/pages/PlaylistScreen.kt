@@ -58,6 +58,8 @@ import com.hearablemusic.player.ui.common.dialogs.PlaylistPickerDialog
 import com.hearablemusic.player.ui.common.dialogs.base.InputDialog
 import com.hearablemusic.player.ui.common.dialogs.viewmodel.DialogManagerViewModel
 import com.hearablemusic.player.ui.common.dialogs.viewmodel.DialogViewModel
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.pages.base.SubScreen
 import com.hearablemusic.player.ui.common.text.resolveForEffect
 import com.hearablemusic.player.ui.common.util.LoadState
@@ -117,6 +119,11 @@ fun PlaylistScreen(
     dialogManagerViewModel: DialogManagerViewModel = activityViewModel(),
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBlock = proportional?.em(ProportionalSteps.BLOCK) ?: metrics.block
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     val haptic = rememberHapticFeedback()
     val dialogManager = dialogManagerViewModel.dialogManager
     val addSongsDialogTitle = stringResource(Res.string.add_songs_to_playlist)
@@ -301,7 +308,7 @@ fun PlaylistScreen(
                         haptic.performClick()
                         editorViewModel.onEditRequested(playlistMeta)
                     },
-                    modifier = Modifier.size(metrics.block),
+                    modifier = Modifier.size(pBlock),
                     colors = IconButtonDefaults.filledIconButtonColors(
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -310,7 +317,7 @@ fun PlaylistScreen(
                     Icon(
                         painter = painterResource(Res.drawable.gearshape),
                         contentDescription = stringResource(Res.string.edit_list),
-                        modifier = Modifier.size(metrics.cozy),
+                        modifier = Modifier.size(pCozy),
                     )
                 }
             }
@@ -375,12 +382,12 @@ fun PlaylistScreen(
                                 haptic.performClick()
                                 onAddSongsClick()
                             },
-                            modifier = Modifier.size(metrics.block),
+                            modifier = Modifier.size(pBlock),
                         ) {
                             Icon(
                                 painter = painterResource(Res.drawable.plus),
                                 contentDescription = stringResource(Res.string.add_songs_to_playlist),
-                                modifier = Modifier.size(metrics.section),
+                                modifier = Modifier.size(pSection),
                                 tint = MaterialTheme.colorScheme.onSurface,
                             )
                         }
@@ -418,11 +425,14 @@ private fun PlaylistStatItem(
     modifier: Modifier = Modifier,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
     val typo = LocalHmpTypo.current
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(metrics.micro, Alignment.CenterVertically),
+        verticalArrangement = Arrangement.spacedBy(pMicro, Alignment.CenterVertically),
     ) {
         Text(
             text = value,
@@ -446,11 +456,16 @@ private fun PlaylistHeader(
     meta: Playlist,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     val typo = LocalHmpTypo.current
     Card(
         modifier = Modifier
             .fillMaxWidth(),
-        shape = RoundedCornerShape(metrics.section),
+        shape = RoundedCornerShape(pSection),
         colors = CardDefaults.cardColors(
             containerColor = Transparent,
         ),
@@ -459,7 +474,7 @@ private fun PlaylistHeader(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(metrics.cozy),
+                .padding(pCozy),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(
@@ -470,12 +485,12 @@ private fun PlaylistHeader(
                 AlbumCover(
                     uri = meta.coverUri,
                     size = HEADER_COVER_SIZE_DP.dp,
-                    corner = metrics.section,
+                    corner = pSection,
                     shadow = LayoutConstraints.ShadowElevation,
                 )
             }
 
-            Spacer(modifier = Modifier.height(metrics.cozy))
+            Spacer(modifier = Modifier.height(pCozy))
 
             val lastPlayedAt = meta.lastPlayedAt
             if (meta.songCount > 0 || meta.playCount > 0 || meta.totalDurationMs > 0 || lastPlayedAt != null) {
@@ -506,7 +521,7 @@ private fun PlaylistHeader(
                 }
             }
 
-            Spacer(modifier = Modifier.height(metrics.cozy))
+            Spacer(modifier = Modifier.height(pCozy))
 
             val description = meta.description
             if (!description.isNullOrBlank()) {
@@ -518,7 +533,7 @@ private fun PlaylistHeader(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = metrics.compact),
+                        .padding(horizontal = pCompact),
                     textAlign = TextAlign.Center,
                 )
             }

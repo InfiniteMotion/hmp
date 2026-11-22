@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>【已作废】HMP 7.7 · 全局视觉校准走查工作表</title>
+<style>
+  :root{
+    --bg:#15171a; --panel:#1c1f23; --panel2:#22262b; --line:#31363c;
+    --fg:#e7eaec; --fg2:#aab1b7; --fg3:#767e85; --accent:#6fae9b;
+    --ok:#5ea98c; --warn:#d0a24a; --bad:#d06868; --na:#6b7075;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);
+    font:13px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+  .wrap{max-width:1180px;margin:0 auto;padding:28px 24px 80px}
+  header{display:flex;align-items:flex-start;gap:20px;flex-wrap:wrap;margin-bottom:22px}
+  h1{font-size:19px;font-weight:600;margin:0 0 5px;letter-spacing:.02em}
+  .sub{color:var(--fg2);font-size:12px}
+  .sub a{color:var(--accent);text-decoration:none}
+  .bar{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  button.act{background:var(--panel2);color:var(--fg);border:1px solid var(--line);
+    border-radius:6px;padding:7px 12px;cursor:pointer;font-size:12px}
+  button.act:hover{border-color:var(--accent);color:var(--accent)}
+  button.act.primary{background:var(--accent);border-color:var(--accent);color:#10191a;font-weight:600}
+  button.act.primary:hover{filter:brightness(1.1);color:#10191a}
+  .stats{display:flex;gap:18px;flex-wrap:wrap;background:var(--panel);border:1px solid var(--line);
+    border-radius:8px;padding:12px 16px;margin-bottom:22px;font-size:12px;color:var(--fg2)}
+  .stats b{color:var(--fg);font-size:15px;font-weight:600;margin-right:4px}
+  .stats .k{display:flex;align-items:baseline;gap:4px}
+  .legend{display:flex;gap:14px;flex-wrap:wrap;margin-left:auto;color:var(--fg3)}
+  section{background:var(--panel);border:1px solid var(--line);border-radius:8px;
+    padding:16px 18px;margin-bottom:16px}
+  h2{font-size:14px;font-weight:600;margin:0 0 4px;color:var(--fg)}
+  .desc{color:var(--fg3);font-size:11.5px;margin:0 0 14px}
+  table{width:100%;border-collapse:collapse;font-size:12px}
+  th{text-align:left;color:var(--fg3);font-weight:500;font-size:11px;
+    padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+  td{padding:6px 8px;border-bottom:1px solid #272b30;vertical-align:middle}
+  tr:last-child td{border-bottom:none}
+  .id{color:var(--fg3);font-variant-numeric:tabular-nums;white-space:nowrap;font-size:11px}
+  .loc{color:var(--fg3);font-size:11px;white-space:nowrap}
+  .cells{display:flex;gap:5px}
+  .pair{display:flex;gap:2px;align-items:center}
+  .pair small{color:var(--fg3);font-size:9px;margin-right:2px}
+  .st{width:25px;height:22px;border:1px solid var(--line);border-radius:4px;background:#191c20;
+    color:var(--fg3);font-size:11px;line-height:1;cursor:pointer;padding:0;user-select:none}
+  .st:hover{border-color:var(--accent)}
+  .st[data-v="1"]{background:rgba(94,169,140,.16);border-color:var(--ok);color:var(--ok)}
+  .st[data-v="2"]{background:rgba(208,162,74,.16);border-color:var(--warn);color:var(--warn)}
+  .st[data-v="3"]{background:rgba(208,104,104,.16);border-color:var(--bad);color:var(--bad)}
+  .st[data-v="4"]{background:rgba(107,112,117,.16);border-color:var(--na);color:var(--fg2)}
+  .st.wide{width:30px}
+  input.note{width:100%;min-width:120px;background:#191c20;border:1px solid var(--line);
+    border-radius:4px;color:var(--fg);padding:4px 7px;font-size:11px;font-family:inherit}
+  input.note:focus{outline:none;border-color:var(--accent)}
+  input.note::placeholder{color:#5b6268}
+  .scroll{overflow-x:auto}
+  .toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);
+    background:var(--accent);color:#10191a;padding:9px 18px;border-radius:6px;
+    font-size:12px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .25s}
+  .toast.on{opacity:1}
+  @media print{
+    body{background:#fff;color:#111} section,.stats{background:#fff;border-color:#ccc}
+    th,.desc,.id,.loc,.sub,.stats{color:#555} td{border-color:#ddd}
+    .bar,input.note{display:none} .st{border-color:#999;color:#111;background:#fff}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>【已作废】HMP 7.7 · 全局视觉校准走查工作表</h1>
+      <div class="sub" style="color:#d06868;font-weight:600;margin-bottom:6px">⚠ 本表按 2026-11-14「校准 / 验收」口径生成，11-15 起作废。7.7 主线改为「UI 形态调整」；验收工具将在 S4 按目标形态规格重建，<b>请勿用本表签收</b>。</div>
+      <div class="sub">配套 <b>docs/7_7/plan.md</b> · 勾选自动存本机 · 导出 Markdown 回填 checklist.md<br>
+        每格左＝亮色 / 右＝暗色，点按循环 <b>未走 → ✅ → ⚠️ → ❌ → —</b></div>
+    </div>
+    <div class="bar">
+      <button class="act" id="btnReset">清空本机记录</button>
+      <button class="act" id="btnMd">下载 .md</button>
+      <button class="act primary" id="btnCopy">复制 Markdown</button>
+    </div>
+  </header>
+
+  <div class="stats">
+    <span class="k"><b id="sDone">0</b>/ <span id="sTotal">0</span> 已走查</span>
+    <span class="k"><b id="sBad" style="color:var(--bad)">0</b> 缺陷</span>
+    <span class="k"><b id="sWarn" style="color:var(--warn)">0</b> 观察</span>
+    <span class="legend"><span>✅ 通过</span><span>⚠️ P2 观察</span><span>❌ 缺陷</span><span>— 不适用</span></span>
+  </div>
+
+  <div id="root"></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const STATES = ['·','✅','⚠️','❌','—'];
+const KEY = 'hmp-visual-calibration-2026-11-14';
+let store = {};
+try { store = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch(e) { store = {}; }
+const save = () => localStorage.setItem(KEY, JSON.stringify(store));
+const get = (k) => store[k] || 0;
+
+// 页面矩阵：30 个走查对象（26 entry + 4 Tab 子屏，含共用屏合并说明）
+const matrix = [
+  ['B2-01','门面 / Tabs 壳','MainShell'],['B2-02','HomeScreen','MainShell:48'],
+  ['B2-03','GalleryScreen','MainShell:52'],['B2-04','ListScreen','MainShell:56'],
+  ['B2-05','UserScreen','MainShell:60'],['B2-06','播放器页（含宽屏左右分栏）','PlayerScreen'],
+  ['B2-07','底栏三胶囊：折叠 / 展开 / 5 秒复位','BottomFusionBar'],['B2-08','迷你播放条','—'],
+  ['B2-09','自定义页（主题 / 毛玻璃 / 背景设置）','CustomScreen'],
+  ['B3-01','搜索','SearchScreen'],['B3-02','歌曲详情','SongDetailScreen'],
+  ['B3-03','歌单（按名称 / 按 ID 两种入口核对一次）','PlaylistScreen'],
+  ['B3-04','歌单管理','PlaylistManageScreen'],['B3-05','艺术家','ArtistScreen'],
+  ['B3-06','专辑','AlbumScreen'],['B3-07','每日 / 私人推荐（同构，核对一次 + 数据源差异）','RecommendListScreen'],
+  ['B3-08','审计日志（长列表）','AuditLogScreen'],['B3-09','Agent 监控看板（Expanded 上限 1080dp）','AgentMonitorScreen'],
+  ['B4-01','设置主页','SettingScreen'],['B4-02','个人资料','ProfileSettingsScreen'],
+  ['B4-03','备份设置','BackupSettingsScreen'],['B4-04','音乐库设置','LibrarySettingsScreen'],
+  ['B4-05','歌词设置（应无「悬浮歌词」tab，D4-04）','LyricsSettingsPage'],
+  ['B4-06','音效设置','AudioEffectsScreen'],['B4-07','编辑音乐标签（长文本 / 三字段）','EditMusicTagsScreen'],
+  ['B4-08','AI 页','AIScreen'],['B4-09','Agent 配置（4 种 agentRole 各看一次）','AgentConfigScreen'],
+  ['B4-10','用户使用数据（统计数值 .tabular() 不抖）','UserUsageDataScreen'],
+  ['B4-11','听歌伙伴对话（横屏限宽 840dp）','ChatScreen'],['B4-12','歌词页','LyricsScreen'],
+];
+
+// 专题批次：[编号, 检查项, 判据/提示]
+const sections = [
+  {id:'B0', title:'B0 · 环境准备', desc:'全部可达才能开始走查', items:[
+    ['B0-1','Desktop ./gradlew :desktop:app:run 可启动',''],
+    ['B0-2','桌面无边框窗口可拖拽缩放；记录实际 widthDp/heightDp',''],
+    ['B0-3','Android Debug 包安装成功；可改分辨率与字体缩放',''],
+    ['B0-4','iOS 模拟器/真机可启动（无环境标 —）',''],
+    ['B0-5','「自定义」页可切主题三模式 / 毛玻璃强度 / 动态背景风格',''],
+    ['B0-6','check-design-tokens.py --self-test 20/20、--quiet 0 违规',''],
+    ['B0-7','E1 三档基线截图已存 screenshots/',''],
+  ]},
+  {id:'B1', title:'B1 · 断点跨越（最先做）', desc:'600 / 840dp 是尺寸与字号共用判据 scaleWidthClassFor 的跳变点', items:[
+    ['B1-1','缓慢拖宽跨 600dp，来回 3 次：字号与尺寸同一时刻跳变、无重排抽搐','M / L · E1'],
+    ['B1-2','缓慢拖宽跨 840dp，来回 3 次：同上','M / L · E1'],
+    ['B1-3','停在 599 / 600 / 839 / 840dp 四个边界：无半成品布局、无限宽容器破裂','L · E1'],
+    ['B1-4','跨断点时正在播放 / 弹窗打开：动效不叠加、玻璃层不闪','M / G · E1'],
+    ['B1-5','矮横窗（Expanded 宽 × Compact 高）：降一档取 Medium 数列，观感连续','S · E2'],
+    ['B1-6','手机横屏（宽 ≥600 且高 <480）：强制 Compact，80dp 融合侧栏出现、文字不放大','L / T · E5'],
+    ['B1-7','高度跨 480 / 900dp：底栏限宽、弹窗/歌词容器上限切换正常','L · E1'],
+  ]},
+  {id:'B5', title:'B5 · 弹窗与叠层', desc:'判据 G：只在动态背景之上出现、胶囊/对话框有玻璃而内容卡片无、描边代替阴影、不与阴影叠加', items:[
+    ['B5-01','CreatePlaylistDialog','E1 三档 + E9'],
+    ['B5-02','MusicDetailDialog','E1 三档 + E9'],
+    ['B5-03','MusicPickerDialog（长列表滚动 / DialogMaxHeight）','E1 三档 + E9'],
+    ['B5-04','MusicScanDialog（扫描中遮罩不可关闭）','E1 三档 + E9'],
+    ['B5-05','PlaylistPickerDialog','E1 三档 + E9'],
+    ['B5-06','TimerDialog','E1 三档 + E9'],
+    ['B5-07','MessageToast（收窄宽度 150dp）','E1 三档 + E9'],
+    ['B5-08','D-8 例外组：ConfirmDialog / InputDialog / ScrimDialog','按已知例外不判缺陷，只记观感割裂（P2）'],
+    ['B5-09','毛玻璃强度 0.0 / 0.6 默认 / 1.0 三极值：两端不破相','E9'],
+    ['B5-10','全屏 Black(0.5) 遮罩、点遮罩关闭、Esc 关闭','E3 单独核 Windows'],
+  ]},
+  {id:'B6', title:'B6 · 动态主题与特化动效', desc:'E8 + E1；播放中取色、暂停回落预设', items:[
+    ['B6-01','播放中从封面取色 → 主色与背景对比度 ≥ 3:1','C'],
+    ['B6-02','暂停后回落预置主题，来回 3 次','C / M'],
+    ['B6-03','强调色色相最远、对比度 <2.0 时退回主色','C'],
+    ['B6-04','动态背景 FLUID / SPOTS / BLUR 三风格','C / M'],
+    ['B6-05','暗色渐变遮罩 Black(0.3)→…→Black(0.6)、亮色 White(0.1) 下前景可读','C'],
+    ['B6-06','高级歌词 / 卡拉OK 逐字动效不闪不跳','M'],
+    ['B6-07','页面转场 / 展开收起时长一致（200/300/400/800 四档）','M'],
+  ]},
+  {id:'B7', title:'B7 · 平台壳层', desc:'E2 / E3 / E5；体系外 8 个字号只判「协调」，不要求一致', items:[
+    ['B7-01','桌面无边框标题栏、播放时透明沉浸','L / C'],
+    ['B7-02','系统托盘播放控制','—'],
+    ['B7-03','快捷键 Space / ← / → / L / C / Esc','—'],
+    ['B7-04','悬浮歌词窗 8 个体系外字号与体系内协调','T · LayoutConstraints.kt:124-145'],
+    ['B7-05','桌面标题栏 3 个字号 + 字距 0.5sp','T'],
+    ['B7-06','手机横屏 80dp 融合侧栏（含首页 4 项 + 迷你封面）','L / S · E5'],
+    ['B7-07','Windows：Haze 渲染 + 标题栏/托盘行为','G / L · E3 · D8.md:218'],
+  ]},
+  {id:'B8', title:'B8 · 无障碍与极值', desc:'E6 / E7 / E9；iOS 运行期未验项不得默认通过', items:[
+    ['B8-01','系统字体缩放拉到最大：主干页面无溢出','A · E6'],
+    ['B8-02','最大字体下按钮可点区不缩小、标签不重叠','A · E6'],
+    ['B8-03','关键控件 contentDescription / 语义角色朗读可读','A · TalkBack / VoiceOver'],
+    ['B8-04','iOS：Haze 毛玻璃运行期实际渲染','G · E7 · D8.md:216'],
+    ['B8-05','iOS：动态取色 + 暗/亮切换不崩','C · E7'],
+    ['B8-06','亮 ↔ 暗 ↔ 跟随系统来回切 3 轮，无残留色','C'],
+  ]},
+];
+
+function btn(key, wide){
+  const b=document.createElement('button');
+  b.className='st'+(wide?' wide':''); b.dataset.key=key; b.dataset.v=get(key);
+  b.textContent=STATES[get(key)];
+  b.title='点按切换：未走 → ✅ → ⚠️ → ❌ → —';
+  b.onclick=()=>{ const v=(get(key)+1)%5; store[key]=v; save();
+    b.dataset.v=v; b.textContent=STATES[v]; update(); };
+  return b;
+}
+function note(key,ph){
+  const i=document.createElement('input'); i.className='note'; i.placeholder=ph||'备注 / 缺陷号';
+  i.value=store[key+'_n']||'';
+  i.oninput=()=>{ store[key+'_n']=i.value; save(); };
+  return i;
+}
+function sec(title,desc){ const s=document.createElement('section');
+  s.innerHTML='<h2>'+title+'</h2><p class="desc">'+desc+'</p>'; return s; }
+function table(heads){ const t=document.createElement('table');
+  const th=document.createElement('tr'); heads.forEach(h=>{const e=document.createElement('th');e.textContent=h;th.appendChild(e)});
+  const hd=document.createElement('thead');hd.appendChild(th);t.appendChild(hd);
+  const tb=document.createElement('tbody');t.appendChild(tb);return {t,tb}; }
+
+// B2-B4 页面矩阵
+const sM=sec('B2–B4 · 页面矩阵（E1 三档 × 亮/暗）',
+  '每格左＝亮色 / 右＝暗色。默认覆盖 L T S C M G A 七类判据，只记不通过与观察。走查动作见 plan.md §7（含空态 / 长文本 / 该页弹窗）。');
+const m=table(['#','对象','代码位置','Compact','Medium','Expanded','备注 / 缺陷号']);
+matrix.forEach(([id,name,loc])=>{
+  const tr=document.createElement('tr');
+  const c1=document.createElement('td');c1.className='id';c1.textContent=id;
+  const c2=document.createElement('td');c2.textContent=name;
+  const c3=document.createElement('td');c3.className='loc';c3.textContent=loc;
+  tr.append(c1,c2,c3);
+  ['c','m','e'].forEach(k=>{
+    const td=document.createElement('td');const d=document.createElement('div');d.className='pair';
+    const l=document.createElement('small');l.textContent='亮';const r=document.createElement('small');r.textContent='暗';
+    d.append(l,btn(id+'_'+k+'_l'),r,btn(id+'_'+k+'_r'));td.appendChild(d);tr.appendChild(td);
+  });
+  const c7=document.createElement('td');c7.appendChild(note(id));tr.appendChild(c7);
+  m.tb.appendChild(tr);
+});
+sM.appendChild(m.t); document.getElementById('root').appendChild(sM);
+
+// 专题批次在下一脚本块渲染（此处共用上面的 sections / table / btn / note）
+</script>
+<script>
+// 上一脚本块里 sections / sec / table / btn / note 均为全局，这里渲染专题表
+sections.forEach(S=>{
+  const el=(function(){ const s=document.createElement('section');
+    s.innerHTML='<h2>'+S.title+'</h2><p class="desc">'+S.desc+'</p>'; return s; })();
+  const t=document.createElement('table');
+  const trh=document.createElement('tr');
+  ['#','检查项','判据 / 环境','结论','备注 / 缺陷号'].forEach(h=>{
+    const th=document.createElement('th');th.textContent=h;trh.appendChild(th)});
+  const hd=document.createElement('thead');hd.appendChild(trh);t.appendChild(hd);
+  const tb=document.createElement('tbody');
+  S.items.forEach(([id,text,hint])=>{
+    const tr=document.createElement('tr');
+    const a=document.createElement('td');a.className='id';a.textContent=id;
+    const b=document.createElement('td');b.textContent=text;
+    const c=document.createElement('td');c.className='loc';c.textContent=hint;
+    const d=document.createElement('td');d.appendChild(btn(id,true));
+    const e=document.createElement('td');e.appendChild(note(id));
+    tr.append(a,b,c,d,e);tb.appendChild(tr);
+  });
+  t.appendChild(tb);el.appendChild(t);
+  document.getElementById('root').appendChild(el);
+});
+
+function allKeys(){
+  const ks=[];
+  matrix.forEach(([id])=>['c','m','e'].forEach(k=>['l','r'].forEach(t=>ks.push(id+'_'+k+'_'+t))));
+  sections.forEach(S=>S.items.forEach(([id])=>ks.push(id)));
+  return ks;
+}
+function update(){
+  const ks=allKeys(); let done=0,bad=0,warn=0;
+  ks.forEach(k=>{const v=get(k); if(v)done++; if(v===3)bad++; if(v===2)warn++;});
+  document.getElementById('sDone').textContent=done;
+  document.getElementById('sTotal').textContent=ks.length;
+  document.getElementById('sBad').textContent=bad;
+  document.getElementById('sWarn').textContent=warn;
+}
+function cell(id,k){ const a=STATES[get(id+'_'+k+'_l')],b=STATES[get(id+'_'+k+'_r')];
+  return (a==='·'&&b==='·')?'☐':a+'/'+b; }
+function md(){
+  const L=[];
+  L.push('# 7.7 全局视觉校准 · 走查结果（工作表中导出）','',
+    '> 粘贴回 docs/7_7/checklist.md 对应表格；符号：✅ 通过 / ⚠️ P2 观察 / ❌ 缺陷 / — 不适用','');
+  L.push('## B2–B4 · 页面矩阵（E1 三档 × 亮/暗）','',
+    '| # | 对象 | 代码位置 | Compact | Medium | Expanded | 备注 / 缺陷号 |',
+    '|---|---|---|---|---|---|---|');
+  matrix.forEach(([id,name,loc])=>L.push('| '+id+' | '+name+' | '+loc+' | '+
+    cell(id,'c')+' | '+cell(id,'m')+' | '+cell(id,'e')+' | '+(store[id+'_n']||'')+' |'));
+  sections.forEach(S=>{
+    L.push('','## '+S.title,'','| # | 检查项 | 判据 / 环境 | 结论 | 备注 / 缺陷号 |','|---|---|---|---|---|');
+    S.items.forEach(([id,text,hint])=>L.push('| '+id+' | '+text+' | '+hint+' | '+
+      (get(id)?STATES[get(id)]:'☐')+' | '+(store[id+'_n']||'')+' |'));
+  });
+  L.push('','## 签收','','| 项 | 内容 |','|---|---|',
+    '| 执行人 |  |','| 日期 |  |','| P0 / P1 是否清零 | ☐ 是　☐ 否 |','| 结论 | ☐ 通过　☐ 返工 |');
+  return L.join('\n');
+}
+function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('on');
+  setTimeout(()=>t.classList.remove('on'),1800);}
+document.getElementById('btnCopy').onclick=async()=>{
+  const s=md(); try{await navigator.clipboard.writeText(s);toast('Markdown 已复制，粘贴回 checklist.md');}
+  catch(e){ const ta=document.createElement('textarea');ta.value=s;document.body.appendChild(ta);
+    ta.select();document.execCommand('copy');ta.remove();toast('Markdown 已复制');}};
+document.getElementById('btnMd').onclick=()=>{
+  const b=new Blob([md()],{type:'text/markdown;charset=utf-8'});const a=document.createElement('a');
+  a.href=URL.createObjectURL(b);a.download='calibration-result.md';a.click();URL.revokeObjectURL(a.href);
+  toast('已下载 calibration-result.md');};
+document.getElementById('btnReset').onclick=()=>{
+  if(!confirm('清空本机所有勾选与备注？此操作不可撤销（不影响仓库文件）。'))return;
+  store={};save();location.reload();};
+update();
+</script>
+</body>
+</html>

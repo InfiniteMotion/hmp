@@ -33,7 +33,6 @@ internal fun FamilyDispatch(
     isCurrentPage: Boolean = true,
     radioMessage: RadioMessage? = null,
     radioCard: RadioCardState = RadioCardState(theme = null, upcomingCount = 0, nextTitle = null, lastAdjust = null),
-    currentLyricLine: String? = null,
 ) {
     when (card.content) {
         is AnchorContent -> FamilyAnchorCard(
@@ -42,7 +41,6 @@ internal fun FamilyDispatch(
             onCardClick = onCardClick,
             onLongClick = onLongClick,
             isCurrentPage = isCurrentPage,
-            currentLyricLine = currentLyricLine,
         )
 
         is RecommendContent,

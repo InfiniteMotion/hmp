@@ -47,6 +47,8 @@ import com.hearablemusic.player.ui.common.design.metrics.LayoutConstraints
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
 import com.hearablemusic.player.ui.common.design.typography.medium
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.text.UiText
 import com.hearablemusic.player.ui.common.text.asString
 import com.hearablemusic.player.ui.generated.resources.Res
@@ -112,10 +114,15 @@ fun CompanionBubble(
 @Composable
 private fun BubbleContainer(message: CompanionMessage, callbacks: CompanionCallbacks, user: Boolean) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
     val shape = if (user) {
-        RoundedCornerShape(metrics.cozy, metrics.micro, metrics.cozy, metrics.cozy)
+        RoundedCornerShape(pCozy, pMicro, pCozy, pCozy)
     } else {
-        RoundedCornerShape(metrics.micro, metrics.cozy, metrics.cozy, metrics.cozy)
+        RoundedCornerShape(pMicro, pCozy, pCozy, pCozy)
     }
     val bg = if (user) {
         MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
@@ -133,7 +140,7 @@ private fun BubbleContainer(message: CompanionMessage, callbacks: CompanionCallb
             .widthIn(max = HMPMetricTokens.Compact.hero)
             .border(border, shape)
             .background(bg, shape)
-            .padding(horizontal = metrics.cozy, vertical = metrics.base),
+            .padding(horizontal = pCozy, vertical = pBase),
     ) {
         CompositionLocalProvider(LocalContentColor provides content) {
             when (message.renderHint) {
@@ -166,13 +173,20 @@ fun ConfirmMatrixCard(
     modifier: Modifier = Modifier,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     val typo = LocalHmpTypo.current
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(metrics.cozy),
+        shape = RoundedCornerShape(pCozy),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
     ) {
-        Column(modifier = Modifier.padding(metrics.base)) {
+        Column(modifier = Modifier.padding(pBase)) {
             // 标题 + 全选提示
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -180,22 +194,22 @@ fun ConfirmMatrixCard(
             ) {
                 Box(
                     Modifier
-                        .size(metrics.compact)
-                        .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(metrics.micro)),
+                        .size(pCompact)
+                        .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(pMicro)),
                 )
-                Spacer(Modifier.width(metrics.compact))
+                Spacer(Modifier.width(pCompact))
                 Text(
                     text = stringResource(Res.string.agent_chat_confirm_prompt),
                     style = typo.body.medium(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Spacer(Modifier.height(metrics.compact))
+            Spacer(Modifier.height(pCompact))
             items.forEachIndexed { index, item ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = metrics.micro),
+                        .padding(vertical = pMicro),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     // 左侧：确认勾选框 + 工具名（可点击区域）
@@ -213,14 +227,14 @@ fun ConfirmMatrixCard(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(metrics.cozy)
+                                .size(pCozy)
                                 .background(
                                     if (item.selected) {
                                         MaterialTheme.colorScheme.primary
                                     } else {
                                         MaterialTheme.colorScheme.surfaceVariant
                                     },
-                                    RoundedCornerShape(metrics.micro),
+                                    RoundedCornerShape(pMicro),
                                 ),
                         ) {
                             if (item.selected) {
@@ -233,7 +247,7 @@ fun ConfirmMatrixCard(
                                 )
                             }
                         }
-                        Spacer(Modifier.width(metrics.compact))
+                        Spacer(Modifier.width(pCompact))
                         Text(
                             text = "${item.toolName} · ${item.argsSummary}",
                             style = typo.body,
@@ -258,7 +272,7 @@ fun ConfirmMatrixCard(
                             Checkbox(
                                 checked = item.alwaysAllow,
                                 onCheckedChange = null, // 整个 Row clickable，Checkbox 自身不消费点击
-                                modifier = Modifier.size(metrics.section),
+                                modifier = Modifier.size(pSection),
                             )
                             Text(
                                 text = stringResource(Res.string.agent_chat_always_allow),
@@ -279,7 +293,7 @@ fun ConfirmMatrixCard(
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
             }
-            Spacer(Modifier.height(metrics.base))
+            Spacer(Modifier.height(pBase))
             if (submitted) {
                 receipt?.let {
                     Text(
@@ -295,7 +309,7 @@ fun ConfirmMatrixCard(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     TextButton(onClick = callbacks.onSkipConfirm) { Text(stringResource(Res.string.agent_chat_skip)) }
-                    Spacer(Modifier.width(metrics.compact))
+                    Spacer(Modifier.width(pCompact))
                     OutlinedButton(onClick = callbacks.onSubmitConfirm) {
                         Text(stringResource(Res.string.agent_chat_do_it), color = MaterialTheme.colorScheme.primary)
                     }
@@ -308,6 +322,9 @@ fun ConfirmMatrixCard(
 @Composable
 private fun TextBubbleContent(message: CompanionMessage) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
     val typo = LocalHmpTypo.current
     Text(
         // 资源型文案在组合期才解析（ViewModel 侧只带引用），随语言切换自动跟随
@@ -316,7 +333,7 @@ private fun TextBubbleContent(message: CompanionMessage) {
         color = LocalContentColor.current,
     )
     if (message.note.isNotBlank()) {
-        Spacer(Modifier.height(metrics.micro))
+        Spacer(Modifier.height(pMicro))
         Text(
             text = message.note,
             style = typo.caption,
@@ -328,16 +345,22 @@ private fun TextBubbleContent(message: CompanionMessage) {
 @Composable
 private fun SongBubbleContent(message: CompanionMessage, callbacks: CompanionCallbacks) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBar = proportional?.em(ProportionalSteps.BAR) ?: metrics.bar
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
     val song = message.song ?: return
     val typo = LocalHmpTypo.current
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         AlbumCover(
             uri = song.music.albumArtUri,
-            size = metrics.bar,
-            corner = metrics.compact,
-            shadow = metrics.micro,
+            size = pBar,
+            corner = pCompact,
+            shadow = pMicro,
         )
-        Spacer(Modifier.width(metrics.base))
+        Spacer(Modifier.width(pBase))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = song.music.title,
@@ -367,6 +390,11 @@ private fun SongBubbleContent(message: CompanionMessage, callbacks: CompanionCal
 @Composable
 private fun SongListBubbleContent(message: CompanionMessage, callbacks: CompanionCallbacks) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
     val typo = LocalHmpTypo.current
     Column(modifier = Modifier.fillMaxWidth()) {
         val config = defaultMusicListConfig(
@@ -393,13 +421,13 @@ private fun SongListBubbleContent(message: CompanionMessage, callbacks: Companio
             config = config,
             modifier = Modifier.fillMaxWidth(),
         )
-        Spacer(Modifier.height(metrics.compact))
+        Spacer(Modifier.height(pCompact))
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable { callbacks.onPlaylistPlayAll(message.songs) }
-                .padding(vertical = metrics.compact),
+                .padding(vertical = pCompact),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
         ) {
@@ -407,9 +435,9 @@ private fun SongListBubbleContent(message: CompanionMessage, callbacks: Companio
                 painter = painterResource(Res.drawable.play_fill),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(metrics.cozy),
+                modifier = Modifier.size(pCozy),
             )
-            Spacer(Modifier.width(metrics.micro))
+            Spacer(Modifier.width(pMicro))
             Text(
                 text = stringResource(Res.string.agent_chat_play_all),
                 style = typo.body,
@@ -422,6 +450,11 @@ private fun SongListBubbleContent(message: CompanionMessage, callbacks: Companio
 @Composable
 private fun ExplainBubbleContent(message: CompanionMessage) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pHair = proportional?.em(ProportionalSteps.HAIR) ?: metrics.hair
     val typo = LocalHmpTypo.current
     var expanded by remember { mutableStateOf(false) }
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -435,9 +468,9 @@ private fun ExplainBubbleContent(message: CompanionMessage) {
                 painter = painterResource(Res.drawable.lightbulb),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.tertiary,
-                modifier = Modifier.size(metrics.cozy),
+                modifier = Modifier.size(pCozy),
             )
-            Spacer(Modifier.width(metrics.compact))
+            Spacer(Modifier.width(pCompact))
             Text(
                 text = stringResource(Res.string.agent_chat_my_plan),
                 style = typo.body.medium(),
@@ -448,7 +481,7 @@ private fun ExplainBubbleContent(message: CompanionMessage) {
                 painter = painterResource(Res.drawable.chevron_down),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(metrics.cozy),
+                modifier = Modifier.size(pCozy),
             )
         }
         AnimatedVisibility(
@@ -456,13 +489,13 @@ private fun ExplainBubbleContent(message: CompanionMessage) {
             enter = fadeIn(HmpMotion.enter()) + expandIn(HmpMotion.enter()),
             exit = fadeOut(HmpMotion.exit()) + shrinkOut(HmpMotion.exit()),
         ) {
-            Column(modifier = Modifier.padding(top = metrics.compact)) {
+            Column(modifier = Modifier.padding(top = pCompact)) {
                 message.trail.forEachIndexed { i, step ->
                     Text(
                         text = "${i + 1}. $step",
                         style = typo.footnote,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = metrics.hair),
+                        modifier = Modifier.padding(vertical = pHair),
                     )
                 }
             }

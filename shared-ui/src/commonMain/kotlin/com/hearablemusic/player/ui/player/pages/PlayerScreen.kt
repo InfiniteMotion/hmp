@@ -77,7 +77,9 @@ import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
 import com.hearablemusic.player.ui.common.design.typography.medium
 import com.hearablemusic.player.ui.common.dialogs.viewmodel.DialogManagerViewModel
 import com.hearablemusic.player.ui.common.dialogs.viewmodel.DialogViewModel
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
 import com.hearablemusic.player.ui.common.layout.LocalWindowSizeInfo
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.layout.WindowWidthSizeClass
 import com.hearablemusic.player.ui.common.navigation.Routes
 import com.hearablemusic.player.ui.common.util.LoadState
@@ -313,6 +315,12 @@ fun PlayerScreen(navController: NavBackStack<NavKey>) {
             .nestedScroll(nestedScrollConnection), // 添加嵌套滚动支持
     ) {
         val metrics = LocalHmpMetrics.current
+        // 7.7 比例布局：scope 为空时逐项回退旧 token
+        val proportional = LocalProportionalScope.current
+        val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+        val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+        val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+        val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
         var playlistExpanded by remember { mutableStateOf(false) }
 
         // 解构状态以便在代码中使用（musicInfo / isPlaying / isLiked 复用外层变量）
@@ -393,7 +401,7 @@ fun PlayerScreen(navController: NavBackStack<NavKey>) {
                                 modifier = Modifier.graphicsLayer { translationX = dragOffset },
                             )
                         }
-                        Column(Modifier.weight(0.65f).fillMaxHeight().padding(start = metrics.cozy, end = metrics.section).padding(vertical = metrics.cozy), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Column(Modifier.weight(0.65f).fillMaxHeight().padding(start = pCozy, end = pSection).padding(vertical = pCozy), horizontalAlignment = Alignment.CenterHorizontally) {
                             val tabs = listOf("controls", "lyrics", "info", "radio", "playlist")
                             val pagerState = rememberPagerState(initialPage = 0) { tabs.size }
                             LaunchedEffect(selectedTab) {
@@ -411,9 +419,9 @@ fun PlayerScreen(navController: NavBackStack<NavKey>) {
                                 HorizontalPager(state = pagerState) { page ->
                                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                         when (tabs[page]) {
-                                            "controls" -> Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = metrics.cozy), horizontalAlignment = Alignment.CenterHorizontally) {
+                                            "controls" -> Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = pCozy), horizontalAlignment = Alignment.CenterHorizontally) {
                                                 MusicInfo(musicInfo?.music, { callbacks.onArtistClick(it) }, centerAlign = true)
-                                                Spacer(Modifier.height(metrics.section))
+                                                Spacer(Modifier.height(pSection))
                                                 SeekBar(currentPosition, duration) { callbacks.onSeek(it) }
                                                 PlaybackControlsButtons(
                                                     isPlaying = isPlaying,
@@ -456,7 +464,7 @@ fun PlayerScreen(navController: NavBackStack<NavKey>) {
                                             "info" -> SongDetailInfoTab(songDetailState.detail, musicInfo?.extra, musicInfo?.userInfo)
 
                                             "radio" -> if (musicInfo != null) {
-                                                Box(Modifier.fillMaxSize().padding(horizontal = metrics.cozy), contentAlignment = Alignment.Center) {
+                                                Box(Modifier.fillMaxSize().padding(horizontal = pCozy), contentAlignment = Alignment.Center) {
                                                     RadioEntryCard(
                                                         radioState = radioUiState.radioState,
                                                         radioCard = radioUiState.radioCard,
@@ -469,7 +477,7 @@ fun PlayerScreen(navController: NavBackStack<NavKey>) {
                                             }
 
                                             else -> AdvancedLyrics(
-                                                Modifier.fillMaxSize().padding(vertical = metrics.cozy),
+                                                Modifier.fillMaxSize().padding(vertical = pCozy),
                                                 lyricsPresentation,
                                                 currentPosition,
                                                 { callbacks.onSeek(it) },
@@ -495,13 +503,13 @@ fun PlayerScreen(navController: NavBackStack<NavKey>) {
                     var isProgrammaticScroll by remember { mutableStateOf(false) }
                     Row(modifier = Modifier.fillMaxSize()) {
                         Column(Modifier.weight(0.4f).fillMaxHeight()) {
-                            Spacer(Modifier.height(metrics.base))
+                            Spacer(Modifier.height(pBase))
                             PlayerHeader({ callbacks.onBackClick() })
-                            Column(Modifier.weight(1f).padding(horizontal = metrics.cozy).padding(top = metrics.section, bottom = metrics.compact), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Column(Modifier.weight(1f).padding(horizontal = pCozy).padding(top = pSection, bottom = pCompact), horizontalAlignment = Alignment.CenterHorizontally) {
                                 MusicInfo(musicInfo?.music, { callbacks.onArtistClick(it) }, centerAlign = true)
-                                Spacer(Modifier.height(metrics.cozy))
-                                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { AlbumCover(musicInfo?.music?.albumArtUri, LayoutConstraints.PanelMaxWidth, metrics.cozy, metrics.compact) }
-                                Spacer(Modifier.height(metrics.cozy))
+                                Spacer(Modifier.height(pCozy))
+                                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { AlbumCover(musicInfo?.music?.albumArtUri, LayoutConstraints.PanelMaxWidth, pCozy, pCompact) }
+                                Spacer(Modifier.height(pCozy))
                                 SeekBar(currentPosition, duration) { callbacks.onSeek(it) }
                                 PlaybackControlsButtons(
                                     isPlaying = isPlaying,
@@ -537,11 +545,11 @@ fun PlayerScreen(navController: NavBackStack<NavKey>) {
                                         callbacks.onHeartMode()
                                     },
                                 )
-                                Spacer(Modifier.height(metrics.compact))
+                                Spacer(Modifier.height(pCompact))
                             }
                         }
                         Box(Modifier.width(metrics.stroke.thin).fillMaxHeight().background(MaterialTheme.colorScheme.outlineVariant))
-                        Column(Modifier.weight(0.6f).fillMaxHeight().padding(start = metrics.cozy, end = metrics.section).padding(vertical = metrics.cozy), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Column(Modifier.weight(0.6f).fillMaxHeight().padding(start = pCozy, end = pSection).padding(vertical = pCozy), horizontalAlignment = Alignment.CenterHorizontally) {
                             val tabs = listOf("lyrics", "info", "radio", "playlist")
                             val pagerState = rememberPagerState(initialPage = 0) { tabs.size }
                             LaunchedEffect(selectedTab) {
@@ -563,7 +571,7 @@ fun PlayerScreen(navController: NavBackStack<NavKey>) {
                                         "info" -> SongDetailInfoTab(songDetailState.detail, musicInfo?.extra, musicInfo?.userInfo)
 
                                         "radio" -> if (musicInfo != null) {
-                                            Box(Modifier.fillMaxSize().padding(horizontal = metrics.cozy), contentAlignment = Alignment.Center) {
+                                            Box(Modifier.fillMaxSize().padding(horizontal = pCozy), contentAlignment = Alignment.Center) {
                                                 RadioEntryCard(
                                                     radioState = radioUiState.radioState,
                                                     radioCard = radioUiState.radioCard,
@@ -576,7 +584,7 @@ fun PlayerScreen(navController: NavBackStack<NavKey>) {
                                         }
 
                                         else -> AdvancedLyrics(
-                                            Modifier.fillMaxSize().padding(vertical = metrics.cozy),
+                                            Modifier.fillMaxSize().padding(vertical = pCozy),
                                             lyricsPresentation,
                                             currentPosition,
                                             { callbacks.onSeek(it) },
@@ -592,7 +600,7 @@ fun PlayerScreen(navController: NavBackStack<NavKey>) {
                                         )
                                     }
                                 }
-                                Box(Modifier.align(Alignment.BottomCenter).padding(bottom = metrics.compact)) {
+                                Box(Modifier.align(Alignment.BottomCenter).padding(bottom = pCompact)) {
                                     PlayerTabBar(
                                         selectedTab,
                                         { selectedTab = it },
@@ -622,14 +630,14 @@ fun PlayerScreen(navController: NavBackStack<NavKey>) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = metrics.cozy)
+                                    .padding(horizontal = pCozy)
                                     .weight(1f), // 使顶部区域占据剩余空间
                             ) {
-                                Spacer(modifier = Modifier.height(metrics.cozy))
+                                Spacer(modifier = Modifier.height(pCozy))
                                 PlayerHeader({ callbacks.onBackClick() })
-                                Spacer(modifier = Modifier.height(metrics.section))
+                                Spacer(modifier = Modifier.height(pSection))
                                 MusicInfo(musicInfo?.music, { callbacks.onArtistClick(it) })
-                                Spacer(modifier = Modifier.height(metrics.cozy))
+                                Spacer(modifier = Modifier.height(pCozy))
                                 // 封面区域：使用 weight(1f) 实现弹性缩放
                                 MusicInfoExtra(
                                     musicInfo = musicInfo,
@@ -655,7 +663,7 @@ fun PlayerScreen(navController: NavBackStack<NavKey>) {
                                 )
                             }
 
-                            Spacer(modifier = Modifier.height(metrics.cozy))
+                            Spacer(modifier = Modifier.height(pCozy))
 
                             Column(
                                 modifier = Modifier.fillMaxWidth(),
@@ -703,7 +711,7 @@ fun PlayerScreen(navController: NavBackStack<NavKey>) {
                                     },
                                 )
                             }
-                            Spacer(modifier = Modifier.height(metrics.cozy))
+                            Spacer(modifier = Modifier.height(pCozy))
                         }
 
                         // 播放列表区域：位于主界面下方
@@ -732,10 +740,15 @@ fun MusicInfo(
     centerAlign: Boolean = false,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBlock = proportional?.em(ProportionalSteps.BLOCK) ?: metrics.block
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
     val typo = LocalHmpTypo.current
     Column(
         horizontalAlignment = if (centerAlign) Alignment.CenterHorizontally else Alignment.Start,
-        modifier = Modifier.padding(horizontal = metrics.block),
+        modifier = Modifier.padding(horizontal = pBlock),
     ) {
         val artistLabel = stringResource(Res.string.artist_label)
         Text(
@@ -745,7 +758,7 @@ fun MusicInfo(
             style = typo.display,
             color = MaterialTheme.colorScheme.onSurface,
         )
-        Spacer(modifier = Modifier.height(metrics.compact))
+        Spacer(modifier = Modifier.height(pCompact))
         Text(
             text = music?.artist ?: artistLabel,
             maxLines = 1,
@@ -756,7 +769,7 @@ fun MusicInfo(
                 onArtistClick(music?.artist ?: artistLabel)
             },
         )
-        Spacer(modifier = Modifier.height(metrics.micro))
+        Spacer(modifier = Modifier.height(pMicro))
         Text(
             text = music?.album ?: stringResource(Res.string.album_label),
             maxLines = 1,
@@ -792,13 +805,17 @@ fun MusicInfoExtra(
     onStopRadio: () -> Unit,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
     val contents = listOf<@Composable () -> Unit>(
         {
             Column(
                 modifier = Modifier
-                    .padding(metrics.cozy)
+                    .padding(pCozy)
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(metrics.cozy),
+                verticalArrangement = Arrangement.spacedBy(pCozy),
             ) {
                 if (musicInfo?.extra != null) {
                     TechnicalInfoCard(musicInfo.extra)
@@ -819,13 +836,13 @@ fun MusicInfoExtra(
             AlbumCover(
                 musicInfo?.music?.albumArtUri,
                 LayoutConstraints.PanelHeight,
-                metrics.cozy,
-                metrics.compact,
+                pCozy,
+                pCompact,
             )
         },
         {
             AdvancedLyrics(
-                modifier = Modifier.padding(vertical = metrics.cozy),
+                modifier = Modifier.padding(vertical = pCozy),
                 lyricsPresentation = lyricsPresentation,
                 currentPosition = currentPosition,
                 onSeek = onSeek,
@@ -857,6 +874,11 @@ fun SeekBar(
     onSeek: (Long) -> Unit,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     val haptic = rememberHapticFeedback()
     val typo = LocalHmpTypo.current
     var sliderPosition by remember { mutableFloatStateOf(0f) }
@@ -872,7 +894,7 @@ fun SeekBar(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = metrics.section),
+            .padding(horizontal = pSection),
     ) {
         Slider(
             value = sliderPosition,
@@ -889,7 +911,7 @@ fun SeekBar(
             },
             modifier = Modifier
                 .fillMaxWidth()
-                .height(metrics.compact),
+                .height(pCompact),
             enabled = true,
             colors = SliderDefaults.colors(
                 thumbColor = MaterialTheme.colorScheme.primary,
@@ -898,7 +920,7 @@ fun SeekBar(
             track = { sliderState ->
                 SliderDefaults.Track(
                     sliderState = sliderState,
-                    modifier = Modifier.height(metrics.micro),
+                    modifier = Modifier.height(pMicro),
                     thumbTrackGapSize = 0.dp,
                     trackInsideCornerSize = 0.dp,
                     drawStopIndicator = null,
@@ -907,7 +929,7 @@ fun SeekBar(
             thumb = {
                 Box(
                     modifier = Modifier
-                        .size(metrics.micro)
+                        .size(pMicro)
                         .background(
                             color = Color.Transparent,
                         ),
@@ -916,7 +938,7 @@ fun SeekBar(
         )
         Row(
             modifier = Modifier.fillMaxWidth()
-                .padding(metrics.compact),
+                .padding(pCompact),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
@@ -954,6 +976,11 @@ fun PlaybackControlsButtons(
     onHeartMode: () -> Unit,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pRow = proportional?.em(ProportionalSteps.ROW) ?: metrics.row
     val haptic = rememberHapticFeedback()
     var showMoreMenu by remember { mutableStateOf(false) }
 
@@ -969,7 +996,7 @@ fun PlaybackControlsButtons(
         ) {
             IconButton(
                 onClick = onPrevious,
-                modifier = Modifier.size(metrics.row),
+                modifier = Modifier.size(pRow),
             ) {
                 Icon(
                     painter = painterResource(Res.drawable.backward_end_fill),
@@ -980,7 +1007,7 @@ fun PlaybackControlsButtons(
 
             IconButton(
                 onClick = onPlayPause,
-                modifier = Modifier.size(metrics.row),
+                modifier = Modifier.size(pRow),
             ) {
                 Icon(
                     painter = painterResource(if (isPlaying) Res.drawable.pause else Res.drawable.play_fill),
@@ -991,7 +1018,7 @@ fun PlaybackControlsButtons(
 
             IconButton(
                 onClick = onNext,
-                modifier = Modifier.size(metrics.row),
+                modifier = Modifier.size(pRow),
             ) {
                 Icon(
                     painter = painterResource(Res.drawable.forward_end_fill),
@@ -1001,12 +1028,12 @@ fun PlaybackControlsButtons(
             }
         }
 
-        Spacer(modifier = Modifier.height(metrics.cozy))
+        Spacer(modifier = Modifier.height(pCozy))
 
         // 副行五键：播放模式 · 收藏 · 对话 · 播放列表 · 更多
         Row(
             modifier = Modifier.fillMaxWidth()
-                .padding(horizontal = metrics.cozy),
+                .padding(horizontal = pCozy),
             horizontalArrangement = Arrangement.SpaceAround,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1076,7 +1103,7 @@ fun PlaybackControlsButtons(
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .size(metrics.compact)
+                            .size(pCompact)
                             .background(MaterialTheme.colorScheme.primary, CircleShape),
                     )
                 }
@@ -1134,8 +1161,12 @@ private fun PlaylistTabContent(
     onClearPlaylist: () -> Unit,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBlock = proportional?.em(ProportionalSteps.BLOCK) ?: metrics.block
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
     val haptic = rememberHapticFeedback()
-    Column(modifier = Modifier.fillMaxSize().padding(horizontal = metrics.block, vertical = metrics.cozy)) {
+    Column(modifier = Modifier.fillMaxSize().padding(horizontal = pBlock, vertical = pCozy)) {
         HMPCard(
             modifier = Modifier.fillMaxWidth().weight(1f),
             contentPadding = Modifier,
@@ -1160,8 +1191,16 @@ private fun PlaylistTabContent(
 @Composable
 private fun SongDetailInfoTab(songDetailState: LoadState<SongDetailData>, musicExtra: com.hmp.domain.music.MusicExtra?, userInfo: com.hmp.domain.music.UserInfo?) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBlock = proportional?.em(ProportionalSteps.BLOCK) ?: metrics.block
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pHair = proportional?.em(ProportionalSteps.HAIR) ?: metrics.hair
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     val typo = LocalHmpTypo.current
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = metrics.block, vertical = metrics.cozy), verticalArrangement = Arrangement.spacedBy(metrics.cozy)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = pBlock, vertical = pCozy), verticalArrangement = Arrangement.spacedBy(pCozy)) {
         TechnicalInfoCard(extra = musicExtra, modifier = Modifier.fillMaxWidth())
         if (songDetailState is LoadState.Success) {
             val data = songDetailState.data
@@ -1181,13 +1220,13 @@ private fun SongDetailInfoTab(songDetailState: LoadState<SongDetailData>, musicE
             }
             if (userInfo != null) {
                 InfoCard(title = stringResource(Res.string.personal_stats)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(metrics.compact)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(pCompact)) {
                         StatCell(stringResource(Res.string.sort_play_count), (userInfo.playCount ?: 0).toString(), Modifier.weight(1f))
                         StatCell(stringResource(Res.string.skipped_count), (userInfo.skippedCount ?: 0).toString(), Modifier.weight(1f))
                         StatCell(stringResource(Res.string.playlist_count), (userInfo.inCustomPlaylistCount ?: 0).toString(), Modifier.weight(1f))
                     }
-                    Spacer(Modifier.height(metrics.compact))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(metrics.compact)) {
+                    Spacer(Modifier.height(pCompact))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(pCompact)) {
                         StatCell(stringResource(Res.string.user_rating), (userInfo.userRating ?: 0).toString(), Modifier.weight(1f))
                         StatCell(stringResource(Res.string.liked_status), if (userInfo.liked) "♥" else "♡", Modifier.weight(1f))
                     }
@@ -1195,10 +1234,10 @@ private fun SongDetailInfoTab(songDetailState: LoadState<SongDetailData>, musicE
             }
             val validLabels = data.labels.filterNotNull().filter { it.label.name.isNotBlank() }
             if (validLabels.isNotEmpty()) {
-                InfoCard(title = stringResource(Res.string.labels)) { FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(metrics.compact), verticalArrangement = Arrangement.spacedBy(metrics.micro)) { validLabels.forEach { label -> AssistChip(onClick = {}, label = { Text(label.label.name, style = typo.caption) }, border = null) } } }
+                InfoCard(title = stringResource(Res.string.labels)) { FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(pCompact), verticalArrangement = Arrangement.spacedBy(pMicro)) { validLabels.forEach { label -> AssistChip(onClick = {}, label = { Text(label.label.name, style = typo.caption) }, border = null) } } }
             }
         } else if (songDetailState is LoadState.Loading) {
-            Box(Modifier.fillMaxWidth().padding(metrics.section), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(metrics.section), strokeWidth = metrics.hair) }
+            Box(Modifier.fillMaxWidth().padding(pSection), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(pSection), strokeWidth = pHair) }
         }
     }
 }
@@ -1206,13 +1245,18 @@ private fun SongDetailInfoTab(songDetailState: LoadState<SongDetailData>, musicE
 @Composable
 private fun InfoCard(title: String, content: @Composable () -> Unit) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
     val typo = LocalHmpTypo.current
     HMPCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(metrics.base),
-        contentPadding = Modifier.padding(metrics.cozy),
+        shape = RoundedCornerShape(pBase),
+        contentPadding = Modifier.padding(pCozy),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(metrics.compact)) {
+        Column(verticalArrangement = Arrangement.spacedBy(pCompact)) {
             Text(title, style = typo.body.medium(), color = MaterialTheme.colorScheme.onSurface)
             content()
         }
@@ -1222,10 +1266,13 @@ private fun InfoCard(title: String, content: @Composable () -> Unit) {
 @Composable
 private fun InfoRow(label: String, value: String) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pHair = proportional?.em(ProportionalSteps.HAIR) ?: metrics.hair
     val typo = LocalHmpTypo.current
     Column {
         Text(label, style = typo.footnote.medium(), color = MaterialTheme.colorScheme.primary)
-        Spacer(Modifier.height(metrics.hair))
+        Spacer(Modifier.height(pHair))
         Text(value, style = typo.footnote, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -1233,9 +1280,12 @@ private fun InfoRow(label: String, value: String) {
 @Composable
 private fun StatCell(label: String, value: String, modifier: Modifier = Modifier) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
     val typo = LocalHmpTypo.current
-    Surface(modifier, shape = RoundedCornerShape(metrics.compact), color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f), tonalElevation = 0.dp) {
-        Column(Modifier.padding(metrics.compact), horizontalAlignment = Alignment.CenterHorizontally) {
+    Surface(modifier, shape = RoundedCornerShape(pCompact), color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f), tonalElevation = 0.dp) {
+        Column(Modifier.padding(pCompact), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(value, style = typo.body.medium(), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
             Text(label, style = typo.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -1249,16 +1299,21 @@ private fun PlayerTabBar(
     tabs: List<Pair<String, String>> = listOf("lyrics" to stringResource(Res.string.lyrics), "info" to stringResource(Res.string.song_detail_tab_intro), "playlist" to stringResource(Res.string.playlist)),
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
     val haptic = rememberHapticFeedback()
     val typo = LocalHmpTypo.current
-    Surface(shape = RoundedCornerShape(metrics.cozy), color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f)) {
-        Row(Modifier.padding(metrics.micro)) {
+    Surface(shape = RoundedCornerShape(pCozy), color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f)) {
+        Row(Modifier.padding(pMicro)) {
             tabs.forEach { (id, label) ->
                 Box(
-                    Modifier.clip(RoundedCornerShape(metrics.cozy)).background(if (selectedTab == id) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f) else Color.Transparent).clickable {
+                    Modifier.clip(RoundedCornerShape(pCozy)).background(if (selectedTab == id) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f) else Color.Transparent).clickable {
                         haptic.performClick()
                         onTabSelected(id)
-                    }.padding(horizontal = metrics.cozy, vertical = metrics.compact),
+                    }.padding(horizontal = pCozy, vertical = pCompact),
                 ) { Text(label, style = typo.footnote.medium(), color = if (selectedTab == id) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
             }
         }

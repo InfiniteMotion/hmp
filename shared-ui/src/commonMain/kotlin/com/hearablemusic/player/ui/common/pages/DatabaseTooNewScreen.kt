@@ -12,6 +12,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.generated.resources.Res
 import com.hearablemusic.player.ui.generated.resources.db_too_new_body
 import com.hearablemusic.player.ui.generated.resources.db_too_new_title
@@ -29,11 +31,15 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 fun DatabaseTooNewScreen(state: DatabaseTooNew) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBlock = proportional?.em(ProportionalSteps.BLOCK) ?: metrics.block
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
     val typo = LocalHmpTypo.current
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(metrics.block),
+            .padding(pBlock),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -44,7 +50,7 @@ fun DatabaseTooNewScreen(state: DatabaseTooNew) {
             textAlign = TextAlign.Center,
         )
         Text(
-            modifier = Modifier.padding(top = metrics.compact),
+            modifier = Modifier.padding(top = pCompact),
             text = stringResource(Res.string.db_too_new_body, state.codeVersion, state.dbVersion),
             style = typo.body,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

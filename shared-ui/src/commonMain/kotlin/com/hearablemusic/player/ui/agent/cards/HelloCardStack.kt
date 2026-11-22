@@ -32,8 +32,8 @@ internal data class HelloCardsState(
     val radioCard: RadioCardState = RadioCardState(theme = null, upcomingCount = 0, nextTitle = null, lastAdjust = null),
     /** 卡片引用曲目的补全结果（封面/标题/艺术家），由 VM 查询后下发。 */
     val trackLookup: Map<Long, MusicInfo> = emptyMap(),
-    /** 当前行歌词，由 VM 解析并去重后下发。 */
-    val currentLyricLine: String? = null,
+    /** 是否正在播放：播放开始时卡片聚焦到 ANCHOR，并停掉自动轮播。 */
+    val isPlaying: Boolean = false,
 )
 
 /**

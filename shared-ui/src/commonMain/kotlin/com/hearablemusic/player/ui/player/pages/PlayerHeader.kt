@@ -12,6 +12,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.generated.resources.Res
 import com.hearablemusic.player.ui.generated.resources.back
 import com.hearablemusic.player.ui.generated.resources.chevron_down
@@ -21,22 +23,27 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 fun PlayerHeader(onBackClick: () -> Unit) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBlock = proportional?.em(ProportionalSteps.BLOCK) ?: metrics.block
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(bottom = metrics.cozy),
+            .padding(bottom = pCozy),
         horizontalArrangement = Arrangement.Center,
     ) {
         IconButton(
             onClick = onBackClick,
-            modifier = Modifier.size(metrics.block),
+            modifier = Modifier.size(pBlock),
         ) {
             Icon(
                 painter = painterResource(Res.drawable.chevron_down),
                 tint = MaterialTheme.colorScheme.onSurface,
                 contentDescription = stringResource(Res.string.back),
-                modifier = Modifier.size(metrics.section),
+                modifier = Modifier.size(pSection),
             )
         }
     }

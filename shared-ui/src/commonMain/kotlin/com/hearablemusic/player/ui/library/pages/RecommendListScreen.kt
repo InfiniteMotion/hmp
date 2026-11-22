@@ -40,7 +40,9 @@ import com.hearablemusic.player.ui.common.components.base.BackButton
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
 import com.hearablemusic.player.ui.common.design.typography.medium
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
 import com.hearablemusic.player.ui.common.layout.LocalWindowSizeInfo
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.layout.WindowWidthSizeClass
 import com.hearablemusic.player.ui.common.util.activityViewModel
 import com.hearablemusic.player.ui.common.viewmodel.PaletteColors
@@ -86,6 +88,11 @@ fun RecommendListScreen(
     navController: NavBackStack<NavKey>,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pRow = proportional?.em(ProportionalSteps.ROW) ?: metrics.row
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     // 应用级实例：与 AppRoot 共用，避免 entry 级 VM 重复订阅播放流
     val themeViewModel: ThemeViewModel = activityViewModel()
     val viewModel: RecommendListViewModel = koinViewModel()
@@ -177,14 +184,14 @@ fun RecommendListScreen(
                                 if (index != items.lastIndex) {
                                     Box(
                                         Modifier
-                                            .padding(start = metrics.row, end = metrics.cozy)
+                                            .padding(start = pRow, end = pCozy)
                                             .fillMaxWidth()
                                             .height(metrics.stroke.hairline)
                                             .background(dividerColor),
                                     )
                                 }
                             }
-                            item { Spacer(Modifier.height(metrics.section)) }
+                            item { Spacer(Modifier.height(pSection)) }
                         }
                     }
                 } else {
@@ -214,14 +221,14 @@ fun RecommendListScreen(
                             if (index != items.lastIndex) {
                                 Box(
                                     Modifier
-                                        .padding(start = metrics.row, end = metrics.cozy)
+                                        .padding(start = pRow, end = pCozy)
                                         .fillMaxWidth()
                                         .height(metrics.stroke.hairline)
                                         .background(dividerColor),
                                 )
                             }
                         }
-                        item { Spacer(Modifier.height(metrics.section)) }
+                        item { Spacer(Modifier.height(pSection)) }
                     }
                 }
             }
@@ -242,12 +249,20 @@ private fun RecommendHero(
     onPlayAll: () -> Unit,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBar = proportional?.em(ProportionalSteps.BAR) ?: metrics.bar
+    val pBlock = proportional?.em(ProportionalSteps.BLOCK) ?: metrics.block
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     val typo = LocalHmpTypo.current
     // 与 SubScreen 头部一致：Compact 16 / Medium 32 / Expanded 48
     val horizontalPadding = when (LocalWindowSizeInfo.current.widthSizeClass) {
-        WindowWidthSizeClass.Expanded -> metrics.bar
-        WindowWidthSizeClass.Medium -> metrics.block
-        WindowWidthSizeClass.Compact -> metrics.cozy
+        WindowWidthSizeClass.Expanded -> pBar
+        WindowWidthSizeClass.Medium -> pBlock
+        WindowWidthSizeClass.Compact -> pCozy
     }
 
     Box(modifier.fillMaxWidth()) {
@@ -281,7 +296,7 @@ private fun RecommendHero(
         Box(
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .padding(start = horizontalPadding, top = metrics.cozy),
+                .padding(start = horizontalPadding, top = pCozy),
         ) {
             BackButton(onClick = onBack)
         }
@@ -290,14 +305,14 @@ private fun RecommendHero(
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(start = metrics.cozy, end = metrics.cozy, bottom = metrics.cozy),
+                .padding(start = pCozy, end = pCozy, bottom = pCozy),
         ) {
             Text(
                 text = label,
                 style = typo.footnote.medium(),
                 color = ink.copy(alpha = 0.7f),
             )
-            Spacer(Modifier.height(metrics.micro))
+            Spacer(Modifier.height(pMicro))
             Text(
                 text = title,
                 style = typo.headline,
@@ -307,7 +322,7 @@ private fun RecommendHero(
                 overflow = TextOverflow.Ellipsis,
             )
             if (overview.isNotBlank()) {
-                Spacer(Modifier.height(metrics.compact))
+                Spacer(Modifier.height(pCompact))
                 Text(
                     text = overview,
                     style = typo.body,
@@ -316,13 +331,13 @@ private fun RecommendHero(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Spacer(Modifier.height(metrics.cozy))
+            Spacer(Modifier.height(pCozy))
             Row(
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
                     .background(ink)
                     .clickable(onClick = onPlayAll)
-                    .padding(horizontal = metrics.section, vertical = metrics.compact),
+                    .padding(horizontal = pSection, vertical = pCompact),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -345,16 +360,21 @@ private fun LoadingState(ink: Color) {
 @Composable
 private fun EmptyState(source: RecommendSource, textColor: Color, iconColor: Color) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBar = proportional?.em(ProportionalSteps.BAR) ?: metrics.bar
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pBlock = proportional?.em(ProportionalSteps.BLOCK) ?: metrics.block
     val typo = LocalHmpTypo.current
-    Box(Modifier.fillMaxSize().padding(metrics.block), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().padding(pBlock), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(
                 painter = painterResource(Res.drawable.music_note_list),
                 contentDescription = null,
                 tint = iconColor,
-                modifier = Modifier.size(metrics.bar),
+                modifier = Modifier.size(pBar),
             )
-            Spacer(Modifier.height(metrics.base))
+            Spacer(Modifier.height(pBase))
             Text(
                 text = if (source == RecommendSource.DAILY) {
                     stringResource(Res.string.reco_empty_daily)
@@ -378,18 +398,26 @@ private fun RecommendRow(
     onClick: () -> Unit,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBar = proportional?.em(ProportionalSteps.BAR) ?: metrics.bar
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pHair = proportional?.em(ProportionalSteps.HAIR) ?: metrics.hair
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
     val typo = LocalHmpTypo.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = metrics.cozy, vertical = metrics.base),
+            .padding(horizontal = pCozy, vertical = pBase),
         verticalAlignment = Alignment.Top,
     ) {
         Box(
             modifier = Modifier
-                .size(metrics.bar)
-                .clip(RoundedCornerShape(metrics.compact))
+                .size(pBar)
+                .clip(RoundedCornerShape(pCompact))
                 .background(thumbBg),
         ) {
             if (item.musicInfo.music.albumArtUri.isNotBlank()) {
@@ -401,7 +429,7 @@ private fun RecommendRow(
                 )
             }
         }
-        Spacer(Modifier.width(metrics.base))
+        Spacer(Modifier.width(pBase))
         Column(Modifier.weight(1f)) {
             Text(
                 text = item.musicInfo.music.title,
@@ -410,7 +438,7 @@ private fun RecommendRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(metrics.hair))
+            Spacer(Modifier.height(pHair))
             Text(
                 text = item.musicInfo.music.artist,
                 style = typo.footnote,
@@ -419,7 +447,7 @@ private fun RecommendRow(
                 overflow = TextOverflow.Ellipsis,
             )
             if (item.reason.isNotBlank()) {
-                Spacer(Modifier.height(metrics.micro))
+                Spacer(Modifier.height(pMicro))
                 Text(
                     text = item.reason,
                     style = typo.footnote,

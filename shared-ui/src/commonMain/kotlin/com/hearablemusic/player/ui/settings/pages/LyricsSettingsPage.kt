@@ -35,6 +35,8 @@ import androidx.compose.ui.unit.sp
 import com.hearablemusic.player.ui.common.components.base.TitleWidget
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.pages.base.SubScreen
 import com.hearablemusic.player.ui.generated.resources.Res
 import com.hearablemusic.player.ui.generated.resources.align_center
@@ -83,6 +85,15 @@ fun LyricsSettingsPage(
     viewModel: LyricsSettingsPageViewModel = koinViewModel(),
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBar = proportional?.em(ProportionalSteps.BAR) ?: metrics.bar
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pHair = proportional?.em(ProportionalSteps.HAIR) ?: metrics.hair
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     val typo = LocalHmpTypo.current
 
     // 唯一状态出口：选中的组件、三份配置、悬浮开关与平台能力位
@@ -104,8 +115,8 @@ fun LyricsSettingsPage(
             modifier = Modifier
                 .verticalScroll(rememberScrollState())
                 .fillMaxWidth()
-                .padding(metrics.section),
-            verticalArrangement = Arrangement.spacedBy(metrics.section),
+                .padding(pSection),
+            verticalArrangement = Arrangement.spacedBy(pSection),
         ) {
             // 组件切换
             TitleWidget(title = stringResource(Res.string.lyrics_component)) {
@@ -125,12 +136,12 @@ fun LyricsSettingsPage(
                 TitleWidget(title = stringResource(Res.string.floating_lyrics)) {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(metrics.base),
+                        shape = RoundedCornerShape(pBase),
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
                         border = BorderStroke(metrics.stroke.thin, MaterialTheme.colorScheme.outline.copy(alpha = 0.1f)),
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = metrics.cozy, vertical = metrics.base),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = pCozy, vertical = pBase),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
@@ -181,8 +192,8 @@ fun LyricsSettingsPage(
             // 文本设置
             TitleWidget(title = stringResource(Res.string.text_settings)) {
                 Column(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = metrics.cozy),
-                    verticalArrangement = Arrangement.spacedBy(metrics.compact),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = pCozy),
+                    verticalArrangement = Arrangement.spacedBy(pCompact),
                 ) {
                     NumericRow(stringResource(Res.string.original_text_size), config.originalTextSize, 10..28) {
                         viewModel.onOriginalTextSizeChange(it)
@@ -198,12 +209,12 @@ fun LyricsSettingsPage(
                     }
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(metrics.base),
+                        shape = RoundedCornerShape(pBase),
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
                         border = BorderStroke(metrics.stroke.thin, MaterialTheme.colorScheme.outline.copy(alpha = 0.1f)),
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = metrics.cozy, vertical = metrics.base),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = pCozy, vertical = pBase),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
@@ -230,15 +241,15 @@ fun LyricsSettingsPage(
                 val linkOptions = listOf(null to stringResource(Res.string.independent_config)) +
                     LyricsComponent.entries.filter { it != uiState.selectedTab }.map { it.key to stringResource(Res.string.follow_component, tabLabels[it]!!) }
                 Column(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = metrics.compact),
-                    verticalArrangement = Arrangement.spacedBy(metrics.hair),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = pCompact),
+                    verticalArrangement = Arrangement.spacedBy(pHair),
                 ) {
                     linkOptions.forEach { (key, label) ->
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable { viewModel.onLinkedToChange(key) },
-                            shape = RoundedCornerShape(metrics.base),
+                            shape = RoundedCornerShape(pBase),
                             color = if (config.linkedTo == key) {
                                 MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
                             } else {
@@ -246,7 +257,7 @@ fun LyricsSettingsPage(
                             },
                         ) {
                             Row(
-                                modifier = Modifier.padding(vertical = metrics.compact, horizontal = metrics.micro),
+                                modifier = Modifier.padding(vertical = pCompact, horizontal = pMicro),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 RadioButton(
@@ -256,7 +267,7 @@ fun LyricsSettingsPage(
                                         selectedColor = MaterialTheme.colorScheme.primary,
                                     ),
                                 )
-                                Spacer(Modifier.width(metrics.compact))
+                                Spacer(Modifier.width(pCompact))
                                 Text(
                                     label,
                                     style = typo.body,
@@ -279,7 +290,7 @@ fun LyricsSettingsPage(
                 )
             }
 
-            MiniPlayerSafeSpacer(height = metrics.bar)
+            MiniPlayerSafeSpacer(height = pBar)
         }
     }
 }
@@ -292,15 +303,22 @@ private fun NumericRow(
     onChange: (Int) -> Unit,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pBlock = proportional?.em(ProportionalSteps.BLOCK) ?: metrics.block
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
     val typo = LocalHmpTypo.current
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(metrics.base),
+        shape = RoundedCornerShape(pBase),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
         border = BorderStroke(metrics.stroke.thin, MaterialTheme.colorScheme.outline.copy(alpha = 0.1f)),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(vertical = metrics.micro, horizontal = metrics.cozy),
+            modifier = Modifier.fillMaxWidth().padding(vertical = pMicro, horizontal = pCozy),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -312,7 +330,7 @@ private fun NumericRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(
                     onClick = { if (value > range.first) onChange(value - 1) },
-                    modifier = Modifier.size(metrics.block),
+                    modifier = Modifier.size(pBlock),
                 ) {
                     Text("−", fontSize = 20.sp, color = MaterialTheme.colorScheme.onSurface) // design-token-exception: 加减号字形尺寸，属图形符号非文字排版
                 }
@@ -320,11 +338,11 @@ private fun NumericRow(
                     "$value",
                     style = typo.subtitle,
                     fontWeight = FontWeight.Medium,
-                    modifier = Modifier.padding(horizontal = metrics.compact),
+                    modifier = Modifier.padding(horizontal = pCompact),
                 )
                 TextButton(
                     onClick = { if (value < range.last) onChange(value + 1) },
-                    modifier = Modifier.size(metrics.block),
+                    modifier = Modifier.size(pBlock),
                 ) {
                     Text("+", fontSize = 20.sp, color = MaterialTheme.colorScheme.onSurface) // design-token-exception: 加减号字形尺寸，属图形符号非文字排版
                 }

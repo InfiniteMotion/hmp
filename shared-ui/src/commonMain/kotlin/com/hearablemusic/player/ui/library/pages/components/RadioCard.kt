@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,6 +27,8 @@ import com.hearablemusic.player.ui.common.components.base.HMPCard
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
 import com.hearablemusic.player.ui.common.design.typography.medium
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.util.HapticFeedbackHelper
 import com.hearablemusic.player.ui.common.util.rememberHapticFeedback
 import com.hearablemusic.player.ui.generated.resources.Res
@@ -70,9 +73,18 @@ fun RadioCard(
     radioCard: RadioCardState,
     onToggleRadio: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    /** 7.7 比例布局：为 `true` 时卡片填满分到的区块，不再用 `aspectRatio` 由宽度反推高度。 */
+    fillContainerHeight: Boolean = false,
     haptic: HapticFeedbackHelper = rememberHapticFeedback(),
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pBlock = proportional?.em(ProportionalSteps.BLOCK) ?: metrics.block
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pHair = proportional?.em(ProportionalSteps.HAIR) ?: metrics.hair
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     val typo = LocalHmpTypo.current
 
     val isBuilding = radioState is RadioState.BUILDING
@@ -125,10 +137,18 @@ fun RadioCard(
 
     HMPCard(
         modifier = modifier
-            .aspectRatio(1f)
+            .then(
+                if (fillContainerHeight) {
+                    Modifier.fillMaxHeight()
+                } else {
+                    // 正方形：优先按父给的高度反推宽度（Row 里非 weight 子项的宽度约束
+                    // 是「剩余宽度」，默认的按宽度优先会先把整行吃掉）。
+                    Modifier.aspectRatio(1f, matchHeightConstraintsFirst = true)
+                },
+            )
             .clickable { toggle() },
         borderColor = borderColor,
-        contentPadding = Modifier.padding(metrics.base),
+        contentPadding = Modifier.padding(pBase),
     ) {
         Column(
             modifier = Modifier.fillMaxSize(),
@@ -148,11 +168,11 @@ fun RadioCard(
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },
-                    modifier = Modifier.size(metrics.section),
+                    modifier = Modifier.size(pSection),
                 )
                 Box(
                     modifier = Modifier
-                        .size(metrics.block)
+                        .size(pBlock)
                         .clip(CircleShape)
                         .background(actionBg),
                     contentAlignment = Alignment.Center,
@@ -161,7 +181,7 @@ fun RadioCard(
                         painter = painterResource(actionIcon),
                         contentDescription = actionLabel,
                         tint = actionFg,
-                        modifier = Modifier.size(metrics.cozy),
+                        modifier = Modifier.size(pCozy),
                     )
                 }
             }
@@ -175,7 +195,7 @@ fun RadioCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.height(metrics.hair))
+                Spacer(Modifier.height(pHair))
                 Text(
                     text = subtitle,
                     style = typo.footnote.medium(),
@@ -184,7 +204,7 @@ fun RadioCard(
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (isActive && card.upcomingCount > 0) {
-                    Spacer(Modifier.height(metrics.hair))
+                    Spacer(Modifier.height(pHair))
                     Text(
                         text = stringResource(Res.string.radio_card_upcoming, card.upcomingCount),
                         style = typo.caption,

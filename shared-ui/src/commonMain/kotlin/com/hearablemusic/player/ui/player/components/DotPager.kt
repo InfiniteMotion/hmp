@@ -18,6 +18,8 @@ import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 
 @Composable
 fun DotPager(
@@ -26,6 +28,10 @@ fun DotPager(
     initialPage: Int = 0,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
     val pageCount = pageContent.size
     // 页数变化时重建 pager：rememberPagerState 的 pageCount lambda 不会驱动状态重置，
     // 旧 currentPage 可能越界；同时给 page 内容加 getOrNull 兜底。
@@ -52,16 +58,16 @@ fun DotPager(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = metrics.compact),
+                        .padding(vertical = pCompact),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Row(
                         modifier = Modifier,
-                        horizontalArrangement = Arrangement.spacedBy(metrics.micro),
+                        horizontalArrangement = Arrangement.spacedBy(pMicro),
                     ) {
                         repeat(pageCount) { index ->
-                            val size = metrics.micro
+                            val size = pMicro
                             val color = if (pagerState.currentPage == index) {
                                 MaterialTheme.colorScheme.onSurface
                             } else {

@@ -38,7 +38,9 @@ import com.hearablemusic.player.ui.common.design.metrics.LayoutConstraints
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
 import com.hearablemusic.player.ui.common.dialogs.viewmodel.DialogManagerViewModel
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
 import com.hearablemusic.player.ui.common.layout.LocalWindowSizeInfo
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.pages.base.SubScreen
 import com.hearablemusic.player.ui.common.util.activityViewModel
 import com.hearablemusic.player.ui.generated.resources.Res
@@ -67,6 +69,10 @@ fun ProfileSettingsScreen(
     dialogManagerViewModel: DialogManagerViewModel = activityViewModel(),
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBar = proportional?.em(ProportionalSteps.BAR) ?: metrics.bar
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     val dialogManager = dialogManagerViewModel.dialogManager
     // 唯一状态出口：当前值、待确认预览、输入框草稿都在这里
     val uiState by viewModel.uiState.collectAsState()
@@ -95,13 +101,13 @@ fun ProfileSettingsScreen(
             modifier = Modifier
                 .verticalScroll(rememberScrollState())
                 .fillMaxWidth()
-                .padding(metrics.section),
-            verticalArrangement = Arrangement.spacedBy(metrics.section),
+                .padding(pSection),
+            verticalArrangement = Arrangement.spacedBy(pSection),
         ) {
             if (isLandscape) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(metrics.section),
+                    horizontalArrangement = Arrangement.spacedBy(pSection),
                 ) {
                     Box(Modifier.weight(1f)) {
                         UpdateAvatar(
@@ -136,7 +142,7 @@ fun ProfileSettingsScreen(
                     onConfirm = viewModel::onConfirmName,
                 )
             }
-            MiniPlayerSafeSpacer(height = metrics.bar)
+            MiniPlayerSafeSpacer(height = pBar)
         }
     }
 }
@@ -150,13 +156,20 @@ private fun UpdateAvatar(
     onCancel: () -> Unit,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBar = proportional?.em(ProportionalSteps.BAR) ?: metrics.bar
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pBlock = proportional?.em(ProportionalSteps.BLOCK) ?: metrics.block
+    val pCard = proportional?.em(ProportionalSteps.CARD) ?: metrics.card
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
     TitleWidget(
         title = stringResource(Res.string.avatar),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(metrics.cozy),
+                .padding(pCozy),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -164,17 +177,17 @@ private fun UpdateAvatar(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Spacer(modifier = Modifier.height(metrics.cozy))
+                Spacer(modifier = Modifier.height(pCozy))
                 // 有待确认预览时优先显示预览，否则显示当前头像
                 val displayUri = if (pendingAvatarUri.isNotEmpty()) pendingAvatarUri else avatarUri
-                Avatar(metrics.card.value.toInt(), displayUri)
-                Spacer(modifier = Modifier.height(metrics.cozy))
+                Avatar(pCard.value.toInt(), displayUri)
+                Spacer(modifier = Modifier.height(pCozy))
             }
 
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(metrics.cozy),
+                    .padding(pCozy),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceEvenly,
             ) {
@@ -190,10 +203,10 @@ private fun UpdateAvatar(
                         model = pendingAvatarUri,
                         contentDescription = stringResource(Res.string.user_avatar_desc),
                         modifier = Modifier
-                            .size(metrics.bar)
-                            .clip(RoundedCornerShape(metrics.base)),
+                            .size(pBar)
+                            .clip(RoundedCornerShape(pBase)),
                     )
-                    Spacer(modifier = Modifier.width(metrics.block))
+                    Spacer(modifier = Modifier.width(pBlock))
                     Button(
                         onClick = onConfirm,
                     ) {
@@ -218,6 +231,11 @@ private fun UpdateUserName(
     onConfirm: () -> Unit,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCard = proportional?.em(ProportionalSteps.CARD) ?: metrics.card
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     val typo = LocalHmpTypo.current
     TitleWidget(
         title = stringResource(Res.string.user_name),
@@ -225,14 +243,14 @@ private fun UpdateUserName(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(metrics.cozy),
+                .padding(pCozy),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
                 text = userName,
                 style = typo.displayL,
-                modifier = Modifier.padding(metrics.cozy),
+                modifier = Modifier.padding(pCozy),
                 color = MaterialTheme.colorScheme.onBackground,
             )
             Row(
@@ -252,16 +270,16 @@ private fun UpdateUserName(
                         unfocusedIndicatorColor = Transparent, // 未聚焦时下划线颜色
                         disabledIndicatorColor = Transparent, // 禁用时下划线颜色
                     ),
-                    shape = RoundedCornerShape(metrics.section),
+                    shape = RoundedCornerShape(pSection),
                     modifier = Modifier.width(LayoutConstraints.PanelHeight)
-                        .padding(vertical = metrics.cozy),
+                        .padding(vertical = pCozy),
                 )
             }
 
-            Spacer(modifier = Modifier.height(metrics.cozy))
+            Spacer(modifier = Modifier.height(pCozy))
 
             Button(
-                modifier = Modifier.width(metrics.card),
+                modifier = Modifier.width(pCard),
                 onClick = onConfirm,
             ) {
                 Text(text = stringResource(Res.string.change_user_name), color = MaterialTheme.colorScheme.onPrimary)

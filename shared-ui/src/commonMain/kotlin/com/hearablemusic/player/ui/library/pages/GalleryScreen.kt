@@ -17,7 +17,9 @@ import com.hearablemusic.player.ui.common.dialogs.PlaylistPickerDialog
 import com.hearablemusic.player.ui.common.dialogs.base.ConfirmDialog
 import com.hearablemusic.player.ui.common.dialogs.viewmodel.DialogManagerViewModel
 import com.hearablemusic.player.ui.common.dialogs.viewmodel.DialogViewModel
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
 import com.hearablemusic.player.ui.common.layout.LocalWindowSizeInfo
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.navigation.Routes
 import com.hearablemusic.player.ui.common.pages.base.TabScreen
 import com.hearablemusic.player.ui.common.util.LoadState
@@ -89,6 +91,9 @@ fun GalleryScreen(
     val onFilterGenreChange = galleryViewModel::onOrderByChanged
     val onFilterOrderChange = galleryViewModel::onOrderTypeChanged
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pRow = proportional?.em(ProportionalSteps.ROW) ?: metrics.row
     val haptic = rememberHapticFeedback()
     val isLandscape = LocalWindowSizeInfo.current.isLandscape
 
@@ -151,7 +156,7 @@ fun GalleryScreen(
         ),
         list = ListConfig(
             enableLongPressToEnterEdit = true,
-            bottomSpacerHeight = metrics.row,
+            bottomSpacerHeight = pRow,
             columns = if (isLandscape) 2 else 1,
         ),
         edit = EditConfig(enabled = true),

@@ -22,6 +22,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 
 /**
  * 听歌密度热力图（D5-08 重做）。
@@ -39,6 +41,10 @@ fun ListeningChart(
     grid: HeatmapGrid,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
     val typo = LocalHmpTypo.current
     val weeks = grid.rows
     if (weeks.isEmpty()) return
@@ -47,12 +53,12 @@ fun ListeningChart(
     val maxValue = weeks.flatten().filter { it.date != null }.maxOfOrNull { it.minutes }?.coerceAtLeast(1) ?: 1
     val scrollState = rememberScrollState()
     val cell = CELL_DP.dp
-    val gap = metrics.micro
+    val gap = pMicro
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = metrics.cozy),
+            .padding(horizontal = pCozy),
         horizontalArrangement = Arrangement.spacedBy(gap),
     ) {
         // 左侧星期标签（行序 = ISO 1..7 = 周一至周日）
@@ -79,7 +85,7 @@ fun ListeningChart(
                         Box(
                             modifier = Modifier
                                 .size(cell)
-                                .clip(RoundedCornerShape(metrics.micro))
+                                .clip(RoundedCornerShape(pMicro))
                                 .background(
                                     when {
                                         // 窗口外的补齐格不上色：它不是"那天没听歌"

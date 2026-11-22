@@ -40,6 +40,8 @@ import com.hearablemusic.player.ui.common.design.metrics.HMPMetricTokens
 import com.hearablemusic.player.ui.common.design.metrics.LayoutConstraints
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.util.rememberPlatformHaptics
 import com.hearablemusic.player.ui.generated.resources.*
 import com.hearablemusic.player.ui.generated.resources.Res
@@ -130,6 +132,12 @@ internal fun MusicListItem(
     modifier: Modifier = Modifier,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     val typo = LocalHmpTypo.current
     val haptic = rememberPlatformHaptics()
     val height = itemConfig.itemHeight ?: when (itemConfig.variant) {
@@ -173,8 +181,8 @@ internal fun MusicListItem(
     val rowVisualModifier = Modifier
         .fillMaxWidth()
         .height(height)
-        .clip(RoundedCornerShape(metrics.base))
-        .padding(vertical = metrics.micro)
+        .clip(RoundedCornerShape(pBase))
+        .padding(vertical = pMicro)
     val rowModifier = rowVisualModifier.then(rowClickModifier)
 
     // 编辑模式且启用复选框时，复选框取代序号位；否则有序号则显示序号
@@ -184,14 +192,14 @@ internal fun MusicListItem(
     Row(
         modifier = modifier.then(rowModifier).padding(
             start = if (showIndexSlot) RowStartPaddingWithSlot else RowStartPaddingDefault,
-            end = metrics.micro,
+            end = pMicro,
         ),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(metrics.compact),
+        horizontalArrangement = Arrangement.spacedBy(pCompact),
     ) {
         if (showIndexSlot) {
             Box(
-                modifier = Modifier.size(width = IndexSlotWidth, height = metrics.section),
+                modifier = Modifier.size(width = IndexSlotWidth, height = pSection),
                 contentAlignment = Alignment.Center,
             ) {
                 if (showIndexAsCheckbox) {
@@ -255,6 +263,12 @@ private fun FullRow(
     modifier: Modifier = Modifier,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBar = proportional?.em(ProportionalSteps.BAR) ?: metrics.bar
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pHair = proportional?.em(ProportionalSteps.HAIR) ?: metrics.hair
     val typo = LocalHmpTypo.current
     val opts = options ?: FullItemOptions()
     var menuExpanded by remember { mutableStateOf(false) }
@@ -268,15 +282,15 @@ private fun FullRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(vertical = metrics.compact),
+            .padding(vertical = pCompact),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(metrics.cozy),
+        horizontalArrangement = Arrangement.spacedBy(pCozy),
     ) {
         AlbumCover(
             uri = musicInfo.music.albumArtUri,
-            size = metrics.bar,
-            corner = metrics.compact,
-            shadow = metrics.hair,
+            size = pBar,
+            corner = pCompact,
+            shadow = pHair,
         )
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -337,7 +351,7 @@ private fun FullRow(
                             haptic.perform(HapticEffect.TICK)
                             callbacks.onMenuClick(musicInfo)
                         },
-                        modifier = Modifier.size(width = MoreButtonWidth, height = metrics.bar),
+                        modifier = Modifier.size(width = MoreButtonWidth, height = pBar),
                     ) {
                         Icon(
                             painter = painterResource(Res.drawable.dot_grid_1x2),
@@ -352,7 +366,7 @@ private fun FullRow(
                                 haptic.perform(HapticEffect.TICK)
                                 menuExpanded = true
                             },
-                            modifier = Modifier.size(width = MoreButtonWidth, height = metrics.bar),
+                            modifier = Modifier.size(width = MoreButtonWidth, height = pBar),
                         ) {
                             Icon(
                                 painter = painterResource(Res.drawable.dot_grid_1x2),
@@ -406,6 +420,13 @@ private fun CompactRow(
     modifier: Modifier = Modifier,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBar = proportional?.em(ProportionalSteps.BAR) ?: metrics.bar
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pBlock = proportional?.em(ProportionalSteps.BLOCK) ?: metrics.block
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
     val typo = LocalHmpTypo.current
     val opts = options ?: CompactItemOptions()
     val haptic = rememberPlatformHaptics()
@@ -418,16 +439,16 @@ private fun CompactRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(vertical = metrics.compact, horizontal = metrics.compact),
+            .padding(vertical = pCompact, horizontal = pCompact),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(metrics.base),
+        horizontalArrangement = Arrangement.spacedBy(pBase),
     ) {
         AsyncImage(
             model = musicInfo.music.albumArtUri,
             contentDescription = stringResource(Res.string.album_art),
             modifier = Modifier
-                .size(metrics.bar)
-                .clip(RoundedCornerShape(metrics.compact)),
+                .size(pBar)
+                .clip(RoundedCornerShape(pCompact)),
             contentScale = ContentScale.Crop,
             placeholder = painterResource(Res.drawable.none),
             error = painterResource(Res.drawable.none),
@@ -455,12 +476,12 @@ private fun CompactRow(
                         haptic.perform(HapticEffect.CONFIRM)
                         callbacks.onPinToTop(musicInfo)
                     },
-                    modifier = Modifier.size(metrics.block),
+                    modifier = Modifier.size(pBlock),
                 ) {
                     Icon(
                         painter = painterResource(Res.drawable.chevron_up_circle),
                         contentDescription = stringResource(Res.string.pin_to_top),
-                        modifier = Modifier.size(metrics.cozy),
+                        modifier = Modifier.size(pCozy),
                         tint = actionTint,
                     )
                 }
@@ -471,12 +492,12 @@ private fun CompactRow(
                         haptic.perform(HapticEffect.TICK)
                         callbacks.onRemove(musicInfo)
                     },
-                    modifier = Modifier.size(metrics.block),
+                    modifier = Modifier.size(pBlock),
                 ) {
                     Icon(
                         painter = painterResource(Res.drawable.trash),
                         contentDescription = stringResource(Res.string.remove),
-                        modifier = Modifier.size(metrics.cozy),
+                        modifier = Modifier.size(pCozy),
                         tint = actionTint,
                     )
                 }
@@ -488,12 +509,12 @@ private fun CompactRow(
                             haptic.perform(HapticEffect.TICK)
                             callbacks.onMenuClick(musicInfo)
                         },
-                        modifier = Modifier.size(width = MoreButtonWidth, height = metrics.block),
+                        modifier = Modifier.size(width = MoreButtonWidth, height = pBlock),
                     ) {
                         Icon(
                             painter = painterResource(Res.drawable.dot_grid_1x2),
                             contentDescription = stringResource(Res.string.more),
-                            modifier = Modifier.size(metrics.cozy),
+                            modifier = Modifier.size(pCozy),
                             tint = actionTint,
                         )
                     }
@@ -505,12 +526,12 @@ private fun CompactRow(
                                 haptic.perform(HapticEffect.TICK)
                                 menuExpanded = true
                             },
-                            modifier = Modifier.size(width = MoreButtonWidth, height = metrics.block),
+                            modifier = Modifier.size(width = MoreButtonWidth, height = pBlock),
                         ) {
                             Icon(
                                 painter = painterResource(Res.drawable.dot_grid_1x2),
                                 contentDescription = stringResource(Res.string.more),
-                                modifier = Modifier.size(metrics.cozy),
+                                modifier = Modifier.size(pCozy),
                                 tint = actionTint,
                             )
                         }
@@ -560,6 +581,14 @@ private fun GalleryRow(
     modifier: Modifier = Modifier,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBar = proportional?.em(ProportionalSteps.BAR) ?: metrics.bar
+    val pBlock = proportional?.em(ProportionalSteps.BLOCK) ?: metrics.block
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pHair = proportional?.em(ProportionalSteps.HAIR) ?: metrics.hair
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     val typo = LocalHmpTypo.current
     val opts = options ?: GalleryItemOptions()
     val haptic = rememberPlatformHaptics()
@@ -572,20 +601,20 @@ private fun GalleryRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(vertical = metrics.compact),
+            .padding(vertical = pCompact),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(metrics.cozy),
+        horizontalArrangement = Arrangement.spacedBy(pCozy),
     ) {
         Row(
             modifier = Modifier.weight(1f),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(metrics.cozy),
+            horizontalArrangement = Arrangement.spacedBy(pCozy),
         ) {
             AlbumCover(
                 uri = musicInfo.music.albumArtUri,
-                size = metrics.bar,
-                corner = metrics.compact,
-                shadow = metrics.hair,
+                size = pBar,
+                corner = pCompact,
+                shadow = pHair,
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -618,12 +647,12 @@ private fun GalleryRow(
                         haptic.perform(HapticEffect.CONFIRM)
                         callbacks.onPinToTop(musicInfo)
                     },
-                    modifier = Modifier.size(metrics.block),
+                    modifier = Modifier.size(pBlock),
                 ) {
                     Icon(
                         painter = painterResource(Res.drawable.chevron_up_circle),
                         contentDescription = stringResource(Res.string.pin_to_top),
-                        modifier = Modifier.size(metrics.cozy),
+                        modifier = Modifier.size(pCozy),
                         tint = actionTint,
                     )
                 }
@@ -634,12 +663,12 @@ private fun GalleryRow(
                         haptic.perform(HapticEffect.TICK)
                         callbacks.onRemove(musicInfo)
                     },
-                    modifier = Modifier.size(metrics.block),
+                    modifier = Modifier.size(pBlock),
                 ) {
                     Icon(
                         painter = painterResource(Res.drawable.trash),
                         contentDescription = stringResource(Res.string.remove),
-                        modifier = Modifier.size(metrics.cozy),
+                        modifier = Modifier.size(pCozy),
                         tint = actionTint,
                     )
                 }
@@ -651,12 +680,12 @@ private fun GalleryRow(
                             haptic.perform(HapticEffect.TICK)
                             callbacks.onMenuClick(musicInfo)
                         },
-                        modifier = Modifier.size(width = MoreButtonWidth, height = metrics.bar),
+                        modifier = Modifier.size(width = MoreButtonWidth, height = pBar),
                     ) {
                         Icon(
                             painter = painterResource(Res.drawable.dot_grid_1x2),
                             contentDescription = stringResource(Res.string.more),
-                            modifier = Modifier.size(metrics.section),
+                            modifier = Modifier.size(pSection),
                             tint = actionTint,
                         )
                     }
@@ -668,12 +697,12 @@ private fun GalleryRow(
                                 haptic.perform(HapticEffect.TICK)
                                 menuExpanded = true
                             },
-                            modifier = Modifier.size(width = MoreButtonWidth, height = metrics.bar),
+                            modifier = Modifier.size(width = MoreButtonWidth, height = pBar),
                         ) {
                             Icon(
                                 painter = painterResource(Res.drawable.dot_grid_1x2),
                                 contentDescription = stringResource(Res.string.more),
-                                modifier = Modifier.size(metrics.section),
+                                modifier = Modifier.size(pSection),
                                 tint = actionTint,
                             )
                         }

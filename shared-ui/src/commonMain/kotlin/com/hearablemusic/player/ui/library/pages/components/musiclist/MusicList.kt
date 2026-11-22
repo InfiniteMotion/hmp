@@ -23,6 +23,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.hearablemusic.player.ui.common.design.animation.HmpMotion
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hmp.domain.music.MusicInfo
 
 /**
@@ -42,6 +44,10 @@ fun MusicList(
     isPlaying: Boolean = false,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     val state = rememberMusicListState()
     val density = LocalDensity.current
     val currentIndex = config.currentPlaying.index
@@ -97,10 +103,10 @@ fun MusicList(
             }
         }
         if (config.header !is HeaderConfig.None) {
-            Spacer(modifier = Modifier.height(metrics.base))
+            Spacer(modifier = Modifier.height(pBase))
         }
         // 索引条宽度，与 MusicListIndexStrip 一致，用于为列表预留右侧空间
-        val indexStripWidth = metrics.section
+        val indexStripWidth = pSection
         val showIndexStrip = config.indexJump.enabled && musicInfoList.size > 10
         val showScrollbar = config.scrollbar.enabled && !showIndexStrip
 
@@ -165,6 +171,9 @@ fun FixedMusicList(
     isPlaying: Boolean = false,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
     val state = rememberMusicListState()
     val currentIndex = config.currentPlaying.index
     val isCurrentPlaying: (Int) -> Boolean = { index -> currentIndex == index }
@@ -203,7 +212,7 @@ fun FixedMusicList(
                 )
             }
         }
-        Spacer(modifier = Modifier.height(metrics.base))
+        Spacer(modifier = Modifier.height(pBase))
         Box(modifier = Modifier.fillMaxWidth()) {
             FixedMusicListContent(
                 musicInfoList = musicInfoList,

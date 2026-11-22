@@ -29,6 +29,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import coil3.compose.AsyncImage
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.text.UiText
 import com.hearablemusic.player.ui.common.text.asString
 import com.hearablemusic.player.ui.common.text.asUiText
@@ -77,13 +79,21 @@ fun FusionSidebar(
     modifier: Modifier = Modifier,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBar = proportional?.em(ProportionalSteps.BAR) ?: metrics.bar
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pBlock = proportional?.em(ProportionalSteps.BLOCK) ?: metrics.block
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pRow = proportional?.em(ProportionalSteps.ROW) ?: metrics.row
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     val haptic = rememberHapticFeedback()
 
     Column(
         modifier = modifier
-            .width(metrics.row)
+            .width(pRow)
             .fillMaxHeight()
-            .padding(vertical = metrics.cozy),
+            .padding(vertical = pCozy),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceEvenly,
     ) {
@@ -98,8 +108,8 @@ fun FusionSidebar(
 
             Box(
                 modifier = Modifier
-                    .size(metrics.bar)
-                    .clip(RoundedCornerShape(metrics.base))
+                    .size(pBar)
+                    .clip(RoundedCornerShape(pBase))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -115,7 +125,7 @@ fun FusionSidebar(
                     ),
                     contentDescription = tab.label.asString(),
                     tint = iconTint,
-                    modifier = Modifier.size(metrics.section),
+                    modifier = Modifier.size(pSection),
                 )
             }
         }
@@ -139,7 +149,7 @@ fun FusionSidebar(
 
             Box(
                 modifier = Modifier
-                    .size(metrics.block)
+                    .size(pBlock)
                     .clip(CircleShape)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },

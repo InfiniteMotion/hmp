@@ -16,6 +16,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.generated.resources.*
 import com.hearablemusic.player.ui.generated.resources.Res
 import org.jetbrains.compose.resources.painterResource
@@ -29,18 +31,22 @@ fun DefaultError(
 ) {
     val metrics = LocalHmpMetrics.current
     val typo = LocalHmpTypo.current
+    val proportional = LocalProportionalScope.current
+    val containerPadding = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val iconSize = proportional?.em(ProportionalSteps.BAR) ?: metrics.bar
+    val blockGap = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
     Column(
-        modifier = modifier.padding(metrics.cozy),
+        modifier = modifier.padding(containerPadding),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
         Icon(
             painter = painterResource(Res.drawable.square),
             contentDescription = null,
-            modifier = Modifier.size(metrics.bar),
+            modifier = Modifier.size(iconSize),
             tint = MaterialTheme.colorScheme.error,
         )
-        Spacer(modifier = Modifier.height(metrics.cozy))
+        Spacer(modifier = Modifier.height(blockGap))
         Text(
             text = message,
             style = typo.body,
@@ -48,7 +54,7 @@ fun DefaultError(
             textAlign = TextAlign.Center,
         )
         if (onRetry != null) {
-            Spacer(modifier = Modifier.height(metrics.cozy))
+            Spacer(modifier = Modifier.height(blockGap))
             Button(onClick = onRetry) {
                 Text(stringResource(Res.string.retry))
             }

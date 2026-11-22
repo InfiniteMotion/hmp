@@ -20,6 +20,8 @@ import androidx.compose.ui.text.TextStyle
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
 import com.hearablemusic.player.ui.common.design.typography.medium
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.generated.resources.*
 import com.hearablemusic.player.ui.generated.resources.Res
 import com.hmp.domain.music.MusicExtra
@@ -33,6 +35,11 @@ fun Capsule(
     color: Color = MaterialTheme.colorScheme.primary,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
     Text(
         text = text,
         style = style,
@@ -40,9 +47,9 @@ fun Capsule(
         modifier = Modifier
             .background(
                 color = color,
-                shape = RoundedCornerShape(metrics.cozy),
+                shape = RoundedCornerShape(pCozy),
             )
-            .padding(horizontal = metrics.base, vertical = metrics.micro),
+            .padding(horizontal = pBase, vertical = pMicro),
     )
 }
 
@@ -53,17 +60,21 @@ fun LabelsCapsule(
     labels: List<MusicLabel?>,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
     val typo = LocalHmpTypo.current
     Column(
         modifier = Modifier.fillMaxSize()
-            .padding(vertical = metrics.cozy, horizontal = metrics.cozy),
+            .padding(vertical = pCozy, horizontal = pCozy),
         verticalArrangement = Arrangement.Center,
     ) {
         val color = MaterialTheme.colorScheme.tertiary
         var style = typo.footnote.medium()
 
         Column(
-            verticalArrangement = Arrangement.spacedBy(metrics.compact),
+            verticalArrangement = Arrangement.spacedBy(pCompact),
         ) {
             extra?.let { it1 ->
                 listOf(
@@ -76,14 +87,14 @@ fun LabelsCapsule(
                 }
             }
         }
-        Spacer(modifier = Modifier.height(metrics.cozy))
+        Spacer(modifier = Modifier.height(pCozy))
         style = typo.caption
         FlowRow(
             maxItemsInEachRow = 4,
             modifier = Modifier
                 .fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(metrics.compact),
-            horizontalArrangement = Arrangement.spacedBy(metrics.compact),
+            verticalArrangement = Arrangement.spacedBy(pCompact),
+            horizontalArrangement = Arrangement.spacedBy(pCompact),
         ) {
             labels.forEach {
                 it?.let {

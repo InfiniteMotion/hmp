@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -33,6 +34,8 @@ import com.hearablemusic.player.ui.common.design.metrics.LayoutConstraints
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
 import com.hearablemusic.player.ui.common.dialogs.base.ScrimDialog
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.util.HazeRenderSettings
 import com.hearablemusic.player.ui.common.util.ProvideHazeRenderSettings
 import com.hearablemusic.player.ui.common.util.hazeStyleForIntensity
@@ -60,16 +63,34 @@ fun MusicPickerDialog(
     hazeRenderSettings: HazeRenderSettings = HazeRenderSettings(),
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pCard = proportional?.em(ProportionalSteps.CARD) ?: metrics.card
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pHair = proportional?.em(ProportionalSteps.HAIR) ?: metrics.hair
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     var currentSelectedIds by remember(selectedIds) { mutableStateOf(selectedIds) }
     val typo = LocalHmpTypo.current
 
     ProvideHazeRenderSettings(settings = hazeRenderSettings) {
         ScrimDialog(onDismissRequest = onDismiss) {
-            val dialogShape = RoundedCornerShape(metrics.section)
+            // 7.7 弹窗尺寸统一：不超过 92% 视口宽，也不超过 em(HERO×1.5)≈480dp；
+            // 高度不超过 85% 视口。此前两个弹窗 fillMaxWidth 铺满平板整屏、四个 wrap 无上限。
+            val dialogScope = LocalProportionalScope.current
+            val dialogMaxWidth = dialogScope
+                ?.let { minOf(it.w(0.92f), it.em(ProportionalSteps.HERO * 1.5f)) }
+                ?: LayoutConstraints.DialogMaxWidth
+            val dialogMaxHeight = dialogScope?.h(0.85f) ?: LayoutConstraints.DialogMaxHeightLarge
+            val dialogShape = RoundedCornerShape(pSection)
             Card(
                 modifier = Modifier
+                    .widthIn(max = dialogMaxWidth)
+                    .heightIn(max = dialogMaxHeight)
                     .fillMaxWidth()
-                    .padding(horizontal = metrics.section)
+                    .padding(horizontal = pSection)
                     .clip(dialogShape)
                     .then(
                         if (hazeState != null) {
@@ -94,26 +115,26 @@ fun MusicPickerDialog(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(metrics.cozy),
+                        .padding(pCozy),
                 ) {
                     Text(
                         text = title,
                         style = typo.subtitle,
                         color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(bottom = metrics.cozy),
+                        modifier = Modifier.padding(bottom = pCozy),
                     )
                     Text(
                         text = stringResource(Res.string.selected_n_songs, currentSelectedIds.size),
                         style = typo.footnote,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(bottom = metrics.base),
+                        modifier = Modifier.padding(bottom = pBase),
                     )
 
                     if (allMusic.isEmpty()) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(metrics.card),
+                                .height(pCard),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,
                         ) {
@@ -128,7 +149,7 @@ fun MusicPickerDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(max = LayoutConstraints.DialogMaxHeightLarge),
-                            verticalArrangement = Arrangement.spacedBy(metrics.hair),
+                            verticalArrangement = Arrangement.spacedBy(pHair),
                         ) {
                             items(allMusic, key = { it.music.id }) { musicInfo ->
                                 val songId = musicInfo.music.id
@@ -143,7 +164,7 @@ fun MusicPickerDialog(
                                                 currentSelectedIds + songId
                                             }
                                         }
-                                        .padding(vertical = metrics.micro, horizontal = metrics.micro),
+                                        .padding(vertical = pMicro, horizontal = pMicro),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Checkbox(
@@ -158,7 +179,7 @@ fun MusicPickerDialog(
                                     )
                                     Column(
                                         modifier = Modifier
-                                            .padding(start = metrics.compact)
+                                            .padding(start = pCompact)
                                             .weight(1f),
                                     ) {
                                         Text(
@@ -184,13 +205,13 @@ fun MusicPickerDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = metrics.cozy),
+                            .padding(top = pCozy),
                         horizontalArrangement = Arrangement.End,
                     ) {
                         TextButton(onClick = onDismiss) {
                             Text(stringResource(Res.string.cancel))
                         }
-                        Spacer(modifier = Modifier.width(metrics.compact))
+                        Spacer(modifier = Modifier.width(pCompact))
                         TextButton(onClick = { onConfirm(currentSelectedIds) }) {
                             Text(stringResource(Res.string.confirm))
                         }

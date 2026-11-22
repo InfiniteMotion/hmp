@@ -86,6 +86,13 @@ SPRING_PARAMS = re.compile(r"spring(?:<[^>]+>)?\(\s*(?:dampingRatio|stiffness)\s
 ANIMATED_CALL = re.compile(r"\b(AnimatedVisibility|AnimatedContent|Crossfade)\(")
 MOTION_SIGNAL = re.compile(r"HmpMotion\.|animationSpec|transitionSpec")
 
+# R6：场景判据（窗口宽 / 尺寸档）只允许决定布局配置，不得直接参与尺寸计算。
+# 同行出现 .dp/.sp/padding/size/height/width 即视为「场景值进尺寸」。
+SCENE_TO_SIZE = re.compile(
+    r"\b(widthDp|heightDp|widthSizeClass|heightSizeClass)\b"
+    r"(?=[^\n]*?(?:\.dp\b|\.sp\b|padding\s*\(|\.size\s*\(|\.height\s*\(|\.width\s*\())"
+)
+
 
 @dataclass(frozen=True)
 class Rule:
@@ -155,6 +162,12 @@ RULES: tuple[Rule, ...] = (
         skips=_motion_skips(),
         window=10,
         require=MOTION_SIGNAL,
+    ),
+    Rule(
+        group="尺寸",
+        name="场景值进尺寸（R6）",
+        pattern=SCENE_TO_SIZE,
+        hint="场景判据只定布局配置；尺寸改用父容器比例 w()/h() 或 em() 台阶",
     ),
 )
 

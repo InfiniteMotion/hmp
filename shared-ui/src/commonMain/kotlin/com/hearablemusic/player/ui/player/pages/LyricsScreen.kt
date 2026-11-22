@@ -49,7 +49,9 @@ import com.hearablemusic.player.ui.common.design.metrics.LayoutConstraints
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
 import com.hearablemusic.player.ui.common.design.typography.medium
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
 import com.hearablemusic.player.ui.common.layout.LocalWindowSizeInfo
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.util.activityViewModel
 import com.hearablemusic.player.ui.common.util.nowEpochMillis
 import com.hearablemusic.player.ui.common.util.rememberHapticFeedback
@@ -101,6 +103,15 @@ fun LyricsScreen(
     onNavigateToSettings: () -> Unit = {},
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBlock = proportional?.em(ProportionalSteps.BLOCK) ?: metrics.block
+    val pCard = proportional?.em(ProportionalSteps.CARD) ?: metrics.card
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pHero = proportional?.em(ProportionalSteps.HERO) ?: metrics.hero
+    val pPanel = proportional?.em(ProportionalSteps.PANEL) ?: metrics.panel
+    val pRow = proportional?.em(ProportionalSteps.ROW) ?: metrics.row
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     // 播放页常驻：歌词页与播放页共用同一个应用级 VM 的单一出口，不再各自 collect 四条播放流。
     val playerViewModel: PlayerScreenViewModel = activityViewModel()
     val playerUiState by playerViewModel.uiState.collectAsState()
@@ -189,7 +200,7 @@ fun LyricsScreen(
         ) {
             // 歌词展示区域
             AdvancedLyrics(
-                modifier = if (!isSettingsPanelVisible) Modifier.weight(1f) else Modifier.padding(bottom = if (isLandscape) metrics.card else metrics.hero),
+                modifier = if (!isSettingsPanelVisible) Modifier.weight(1f) else Modifier.padding(bottom = if (isLandscape) pCard else pHero),
                 lyricsPresentation = lyricsPresentation,
                 currentPosition = currentPosition,
                 onSeek = {
@@ -213,7 +224,7 @@ fun LyricsScreen(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .then(if (isLandscape) Modifier.widthIn(max = LayoutConstraints.HeightBreakpointMedium) else Modifier.fillMaxWidth())
-                .padding(bottom = if (isLandscape) metrics.block else metrics.panel),
+                .padding(bottom = if (isLandscape) pBlock else pPanel),
             enter = fadeIn(HmpMotion.enter()) + slideInVertically(HmpMotion.enter()) { it },
             exit = fadeOut(HmpMotion.exit()) + slideOutVertically(HmpMotion.exit()) { it },
         ) {
@@ -242,8 +253,8 @@ fun LyricsScreen(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .navigationBarsPadding()
-                .padding(bottom = metrics.row)
-                .padding(metrics.cozy),
+                .padding(bottom = pRow)
+                .padding(pCozy),
             enter = fadeIn(HmpMotion.enter()),
             exit = fadeOut(HmpMotion.exit()),
         ) {
@@ -253,13 +264,13 @@ fun LyricsScreen(
                     isSettingsPanelVisible = !isSettingsPanelVisible
                     lastInteractionTime = nowEpochMillis()
                 },
-                modifier = Modifier.size(metrics.block),
+                modifier = Modifier.size(pBlock),
             ) {
                 Icon(
                     painter = painterResource(Res.drawable.ic_gallery_search_things),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     contentDescription = stringResource(Res.string.back),
-                    modifier = Modifier.size(metrics.section),
+                    modifier = Modifier.size(pSection),
                 )
             }
         }
@@ -288,22 +299,28 @@ private fun LyricsSettingsPanel(
     onNavigateToSettings: () -> Unit = {},
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     val typo = LocalHmpTypo.current
     val haptic = rememberHapticFeedback()
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(metrics.section)),
+            .clip(RoundedCornerShape(pSection)),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = metrics.base, horizontal = metrics.cozy),
-            verticalArrangement = Arrangement.spacedBy(metrics.compact),
+                .padding(vertical = pBase, horizontal = pCozy),
+            verticalArrangement = Arrangement.spacedBy(pCompact),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(metrics.compact),
+                horizontalArrangement = Arrangement.spacedBy(pCompact),
             ) {
                 VerticalSegmentedControl(
                     modifier = Modifier.weight(1f),
@@ -392,13 +409,13 @@ private fun LyricsSettingsPanel(
             // 逐字显示开关
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(metrics.cozy),
+                shape = RoundedCornerShape(pCozy),
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = metrics.cozy, vertical = metrics.compact),
+                        .padding(horizontal = pCozy, vertical = pCompact),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
@@ -435,27 +452,33 @@ private fun SizeControl(
     onValueChange: (Int) -> Unit,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     val typo = LocalHmpTypo.current
     val haptic = rememberHapticFeedback()
     Column(
         modifier = modifier
-            .border(width = metrics.stroke.thin, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), shape = RoundedCornerShape(metrics.cozy)),
+            .border(width = metrics.stroke.thin, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), shape = RoundedCornerShape(pCozy)),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Column(
-            modifier = Modifier.padding(metrics.compact),
+            modifier = Modifier.padding(pCompact),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(
                 modifier = Modifier
-                    .size(metrics.section) // 按钮整体尺寸
-                    .clip(RoundedCornerShape(metrics.micro)) // 圆角设为尺寸的一半，形成正圆
+                    .size(pSection) // 按钮整体尺寸
+                    .clip(RoundedCornerShape(pMicro)) // 圆角设为尺寸的一半，形成正圆
                     .border(
                         width = metrics.stroke.thin,
                         color = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
-                        shape = RoundedCornerShape(metrics.micro), // 边框圆角与外层保持一致
+                        shape = RoundedCornerShape(pMicro), // 边框圆角与外层保持一致
                     )
                     .clickable(
                         onClick = {
@@ -472,11 +495,11 @@ private fun SizeControl(
                     painter = painterResource(Res.drawable.plus),
                     contentDescription = stringResource(Res.string.increase),
                     tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(metrics.cozy), // 图标尺寸适配按钮
+                    modifier = Modifier.size(pCozy), // 图标尺寸适配按钮
                 )
             }
             Column(
-                modifier = Modifier.padding(metrics.compact),
+                modifier = Modifier.padding(pCompact),
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -488,12 +511,12 @@ private fun SizeControl(
             }
             Box(
                 modifier = Modifier
-                    .size(metrics.section) // 按钮整体尺寸
-                    .clip(RoundedCornerShape(metrics.micro)) // 圆角设为尺寸的一半，形成正圆
+                    .size(pSection) // 按钮整体尺寸
+                    .clip(RoundedCornerShape(pMicro)) // 圆角设为尺寸的一半，形成正圆
                     .border(
                         width = metrics.stroke.thin,
                         color = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
-                        shape = RoundedCornerShape(metrics.micro), // 边框圆角与外层保持一致
+                        shape = RoundedCornerShape(pMicro), // 边框圆角与外层保持一致
                     )
                     .clickable(
                         onClick = {
@@ -510,7 +533,7 @@ private fun SizeControl(
                     painter = painterResource(Res.drawable.minus),
                     contentDescription = stringResource(Res.string.decrease),
                     tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(metrics.cozy), // 图标尺寸适配按钮
+                    modifier = Modifier.size(pCozy), // 图标尺寸适配按钮
                 )
             }
         }

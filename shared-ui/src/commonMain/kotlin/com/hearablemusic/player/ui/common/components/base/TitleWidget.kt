@@ -18,6 +18,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 
 @Composable
 fun TitleWidget(
@@ -26,6 +28,15 @@ fun TitleWidget(
 ) {
     val metrics = LocalHmpMetrics.current
     val typo = LocalHmpTypo.current
+    val proportional = LocalProportionalScope.current
+    // 比例作用域内全部走「旧档位 → 比例」台阶；未接入页面回退旧 token。
+    val indicatorWidth = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
+    val indicatorHeight = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
+    val indicatorShape = RoundedCornerShape(
+        proportional?.em(ProportionalSteps.HAIR) ?: metrics.hair,
+    )
+    val titleGap = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val contentPadding = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
     HMPCard {
         // Header Section with enhanced visual hierarchy
         Row(
@@ -34,8 +45,8 @@ fun TitleWidget(
             // Enhanced accent indicator with gradient effect
             Box(
                 modifier = Modifier
-                    .width(metrics.micro)
-                    .height(metrics.section)
+                    .width(indicatorWidth)
+                    .height(indicatorHeight)
                     .background(
                         brush = Brush.verticalGradient(
                             colors = listOf(
@@ -43,11 +54,11 @@ fun TitleWidget(
                                 MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
                             ),
                         ),
-                        shape = RoundedCornerShape(metrics.hair),
+                        shape = indicatorShape,
                     ),
             )
 
-            Spacer(modifier = Modifier.width(metrics.cozy))
+            Spacer(modifier = Modifier.width(titleGap))
 
             Text(
                 text = title,
@@ -61,7 +72,7 @@ fun TitleWidget(
         // Content Section with subtle top padding
         Box(
             modifier = Modifier.fillMaxWidth()
-                .padding(vertical = metrics.cozy),
+                .padding(vertical = contentPadding),
         ) {
             content()
         }

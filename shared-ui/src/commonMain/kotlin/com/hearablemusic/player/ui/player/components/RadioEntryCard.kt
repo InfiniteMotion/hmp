@@ -25,6 +25,8 @@ import com.hearablemusic.player.ui.common.components.base.HMPCard
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
 import com.hearablemusic.player.ui.common.design.typography.medium
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.generated.resources.Res
 import com.hearablemusic.player.ui.generated.resources.agent_radio_anchor_thought
 import com.hearablemusic.player.ui.generated.resources.agent_radio_auto_theme
@@ -70,6 +72,13 @@ fun RadioEntryCard(
     modifier: Modifier = Modifier,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBar = proportional?.em(ProportionalSteps.BAR) ?: metrics.bar
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
     val typo = LocalHmpTypo.current
 
     val isBuilding = radioState is RadioState.BUILDING
@@ -93,7 +102,7 @@ fun RadioEntryCard(
         } else {
             MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
         },
-        contentPadding = Modifier.padding(metrics.cozy),
+        contentPadding = Modifier.padding(pCozy),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
@@ -108,9 +117,9 @@ fun RadioEntryCard(
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },
-                    modifier = Modifier.size(metrics.cozy),
+                    modifier = Modifier.size(pCozy),
                 )
-                Spacer(Modifier.size(metrics.compact))
+                Spacer(Modifier.size(pCompact))
                 Text(
                     text = stringResource(Res.string.radio_card_idle),
                     style = typo.body.medium(),
@@ -130,7 +139,7 @@ fun RadioEntryCard(
                 }
             }
 
-            Spacer(Modifier.height(metrics.base))
+            Spacer(Modifier.height(pBase))
 
             when {
                 isBuilding -> {
@@ -139,13 +148,13 @@ fun RadioEntryCard(
                         style = typo.subtitle,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
-                    Spacer(Modifier.height(metrics.compact))
+                    Spacer(Modifier.height(pCompact))
                     val building = radioState as? RadioState.BUILDING
                     LinearProgressIndicator(
                         progress = { ((building?.progressPercent ?: 0) / 100f).coerceIn(0f, 1f) },
-                        modifier = Modifier.fillMaxWidth().height(metrics.micro),
+                        modifier = Modifier.fillMaxWidth().height(pMicro),
                     )
-                    Spacer(Modifier.height(metrics.compact))
+                    Spacer(Modifier.height(pCompact))
                     Text(
                         text = building?.actionText ?: stringResource(Res.string.radio_card_enable_hint),
                         style = typo.caption,
@@ -162,7 +171,7 @@ fun RadioEntryCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Spacer(Modifier.height(metrics.micro))
+                    Spacer(Modifier.height(pMicro))
                     Text(
                         text = stringResource(
                             Res.string.agent_radio_status_line,
@@ -173,7 +182,7 @@ fun RadioEntryCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     radioCard.lastAdjust?.takeIf { it.isNotBlank() }?.let { thought ->
-                        Spacer(Modifier.height(metrics.compact))
+                        Spacer(Modifier.height(pCompact))
                         Text(
                             text = stringResource(Res.string.agent_radio_anchor_thought),
                             style = typo.caption,
@@ -195,7 +204,7 @@ fun RadioEntryCard(
                         style = typo.subtitle,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
-                    Spacer(Modifier.height(metrics.micro))
+                    Spacer(Modifier.height(pMicro))
                     Text(
                         text = stringResource(Res.string.radio_entry_seed_desc),
                         style = typo.footnote,
@@ -204,13 +213,13 @@ fun RadioEntryCard(
                 }
             }
 
-            Spacer(Modifier.height(metrics.cozy))
+            Spacer(Modifier.height(pCozy))
 
             when {
                 isBuilding -> {
                     OutlinedButton(
                         onClick = onStopRadio,
-                        modifier = Modifier.fillMaxWidth().height(metrics.bar),
+                        modifier = Modifier.fillMaxWidth().height(pBar),
                     ) {
                         Text(stringResource(Res.string.cancel))
                     }
@@ -219,12 +228,12 @@ fun RadioEntryCard(
                 isActive -> {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(metrics.compact),
+                        horizontalArrangement = Arrangement.spacedBy(pCompact),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Button(
                             onClick = onOpenConsole,
-                            modifier = Modifier.weight(1f).height(metrics.bar),
+                            modifier = Modifier.weight(1f).height(pBar),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = MaterialTheme.colorScheme.primary,
                             ),
@@ -233,7 +242,7 @@ fun RadioEntryCard(
                         }
                         TextButton(
                             onClick = onOpenConsole,
-                            modifier = Modifier.height(metrics.bar),
+                            modifier = Modifier.height(pBar),
                         ) {
                             Text(
                                 text = stringResource(Res.string.radio_card_end_session),
@@ -247,7 +256,7 @@ fun RadioEntryCard(
                     Button(
                         onClick = ::start,
                         enabled = !quotaExhausted,
-                        modifier = Modifier.fillMaxWidth().height(metrics.bar),
+                        modifier = Modifier.fillMaxWidth().height(pBar),
                     ) {
                         Text(
                             text = if (quotaExhausted) {

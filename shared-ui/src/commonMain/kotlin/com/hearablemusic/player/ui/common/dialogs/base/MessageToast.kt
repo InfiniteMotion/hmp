@@ -31,6 +31,8 @@ import com.hearablemusic.player.ui.common.design.metrics.LayoutConstraints
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
 import com.hearablemusic.player.ui.common.dialogs.viewmodel.MessageDuration
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.util.HazeRenderSettings
 import com.hearablemusic.player.ui.common.util.LocalHazeRenderSettings
 import com.hearablemusic.player.ui.common.util.ProvideHazeRenderSettings
@@ -52,6 +54,12 @@ fun MessageToast(
     onDismiss: () -> Unit,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBar = proportional?.em(ProportionalSteps.BAR) ?: metrics.bar
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pBlock = proportional?.em(ProportionalSteps.BLOCK) ?: metrics.block
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
     val typo = LocalHmpTypo.current
     val resolvedHazeRenderSettings = hazeRenderSettings ?: LocalHazeRenderSettings.current
     // 每次消息变化时，重新创建可见性状态
@@ -93,13 +101,13 @@ fun MessageToast(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = metrics.bar),
+                    .padding(top = pBar),
                 contentAlignment = Alignment.TopCenter,
             ) {
                 Box(
                     modifier = Modifier
                         .width(LayoutConstraints.ToastMaxWidth) // 宽度缩减一半
-                        .clip(RoundedCornerShape(metrics.block)) // 扩大圆角成胶囊形状
+                        .clip(RoundedCornerShape(pBlock)) // 扩大圆角成胶囊形状
                         .then(
                             if (hazeState != null) {
                                 Modifier.hazeEffect(
@@ -122,9 +130,9 @@ fun MessageToast(
                                 width = metrics.stroke.hairline,
                                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.14f),
                             ),
-                            shape = RoundedCornerShape(metrics.block),
+                            shape = RoundedCornerShape(pBlock),
                         )
-                        .padding(horizontal = metrics.cozy, vertical = metrics.base),
+                        .padding(horizontal = pCozy, vertical = pBase),
                 ) {
                     Box(
                         modifier = Modifier.fillMaxWidth(),

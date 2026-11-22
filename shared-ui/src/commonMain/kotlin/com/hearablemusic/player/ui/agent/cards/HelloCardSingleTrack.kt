@@ -6,13 +6,18 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -23,14 +28,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.hearablemusic.player.ui.common.design.colors.HelloCardPalette
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
-import com.hearablemusic.player.ui.common.design.typography.medium
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.text.UiText
 import com.hearablemusic.player.ui.common.text.asString
 import com.hearablemusic.player.ui.generated.resources.Res
@@ -46,6 +58,7 @@ import com.hmp.domain.agent.card.RecommendContent
 import com.hmp.domain.agent.card.SlideCard
 import com.hmp.domain.music.MusicInfo
 import org.jetbrains.compose.resources.painterResource
+
 // ═══════════════════════════════════════════════════════════════════
 // 家族 B：单曲展示卡（RECOMMEND / FORGOTTEN 共用骨架）
 // ═══════════════════════════════════════════════════════════════════
@@ -59,7 +72,16 @@ internal fun FamilySingleTrackCard(
     onLongClick: ((SlideCard) -> Unit)? = null,
 ) {
     val metrics = LocalHmpMetrics.current
-    val clickMod = modifier.clip(RoundedCornerShape(metrics.section)).let { m ->
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pHair = proportional?.em(ProportionalSteps.HAIR) ?: metrics.hair
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
+    val pRow = proportional?.em(ProportionalSteps.ROW) ?: metrics.row
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
+    val clickMod = modifier.clip(RoundedCornerShape(pSection)).let { m ->
         when {
             onLongClick != null -> m.pointerInput(card.cardId) {
                 detectTapGestures(
@@ -83,10 +105,12 @@ internal fun FamilySingleTrackCard(
 
     Card(
         modifier = clickMod,
-        shape = RoundedCornerShape(metrics.section),
+        shape = RoundedCornerShape(pSection),
         colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+        // 与全项目其它 Card 一致：关闭 Material3 默认 1dp 阴影（深底上会在圆角边缘显出一圈假描边）
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
@@ -94,112 +118,140 @@ internal fun FamilySingleTrackCard(
                         colors = listOf(meta.themeColor.copy(alpha = 0.95f), meta.themeColor.copy(alpha = 0.80f)),
                     ),
                 )
-                .padding(metrics.cozy),
+                .padding(pCozy),
         ) {
-            // 主体：文字 Column（填满空间）
-            Column(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.Center,
-            ) {
-                // 标签
-                Text(
-                    text = meta.label.asString(),
-                    style = typo.footnote.medium(),
-                    color = Color.White.copy(alpha = 0.65f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            // 左栏宽 = 封面边长：封面在栏内不再有居中留白（此前栏宽 100.8、封面 62.5，居中多出 19dp）。
+            // columnWidth 保留为中间量，便于单处调整封面占比。
+            val columnWidth = maxWidth * SINGLE_LEFT_FRACTION
+            val coverSide = columnWidth * COVER_WIDTH_FRACTION
 
-                // 歌曲名（加大字号，作为视觉焦点）
-                Text(
-                    text = meta.title.asString(),
-                    style = typo.title,
-                    color = Color.White,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = metrics.micro, end = metrics.row),
-                )
-
-                // 艺术家（VM 补全后显示）
-                artist?.let { artistName ->
+            Column(modifier = Modifier.fillMaxSize()) {
+                // ── 第一行：标签 · 数字条，横排跨全宽 ──
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Text(
-                        text = artistName,
-                        style = typo.footnote,
-                        color = Color.White.copy(alpha = 0.75f),
+                        text = meta.label.asString(),
+                        style = typo.caption,
+                        color = Color.White.copy(alpha = 0.7f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = metrics.hair),
+                        modifier = Modifier.weight(1f, fill = false),
                     )
-                }
-
-                // 分割线
-                // 原写法 `height(1.dp).background(...).padding(vertical = 8.dp)` 是**错的顺序**：
-                // padding 在 background 之后 ⇒ 先画 1dp 细线、再在外侧套 8dp 空白，
-                // 但 Modifier 链是从外到内 apply，padding 在内层意味着总高仍是 1dp，
-                // 8dp 间距**从未生效**（线被压扁、与上下文字挤在一起）。正确写法是
-                // `padding(vertical).height(1.dp).background(...)`：先占 17dp 外部空间，内部才是 1dp 线。
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = metrics.compact)
-                        .height(metrics.stroke.thin)
-                        .background(Color.White.copy(alpha = 0.2f)),
-                )
-
-                // 补充文案（LLM 生成的推荐语 / 怀旧随笔）
-                // `weight(1f, fill = false)`：允许该行吸收余量，但**不必填满** ——
-                // 用 `fill = false` 后它只取内容实际需要的高度，剩余空间交还给父 Column 的
-                // `Arrangement.Center` 去居中整组内容。原 `weight(1f)`（fill 默认 true）
-                // 会把该行**强行撑满**所有余量，于是顶部标签/曲名与底部数字条被推到两端、
-                // 中间留下大块空白 —— 这正是宽窗下卡片"一大坨死紫"的直接成因。
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f, fill = false),
-                ) {
-                    meta.subtitle?.let {
+                    meta.footer?.let { footerText ->
                         Text(
-                            text = it.asString(),
-                            style = typo.footnote,
-                            color = Color.White.copy(alpha = 0.82f),
-                            maxLines = 12,
+                            text = footerText.asString(),
+                            style = typo.caption,
+                            color = Color.White.copy(alpha = 0.5f),
+                            maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
+                Spacer(Modifier.height(pCompact))
 
-                // 底部数字条
-                meta.footer?.let { footerText ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(metrics.micro),
+                // ── 第二行：左封面 + 竖排文字，右主文案 ──
+                Row(
+                    // 左右两栏统一顶部间距：封面顶端与右栏文案顶端落在同一条线上
+                    modifier = Modifier.weight(1f).fillMaxWidth().padding(top = pCompact),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    // 左栏：封面 + 竖排（歌名/艺人），整栏撑满第二段高度。
+                    // 封面与竖排文字块共用水平中心线，居中对齐。
+                    Column(
+                        modifier = Modifier.width(coverSide).fillMaxHeight(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Text(
-                            text = footerText.asString(),
-                            style = typo.footnote,
-                            color = Color.White.copy(alpha = 0.55f),
-                        )
-                        if (meta.durationSec > 0) {
+                        Box(
+                            modifier = Modifier
+                                .size(coverSide)
+                                .clip(RoundedCornerShape(pBase))
+                                .background(Color.White.copy(alpha = 0.12f)),
+                        ) {
+                            if (coverUri != null) {
+                                AsyncImage(
+                                    model = coverUri,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            } else {
+                                Image(
+                                    painter = painterResource(Res.drawable.unknown),
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+                        }
+                        // 封面与下方竖排文字的间距（略大于常规 pCompact）
+                        Spacer(Modifier.height(pCozy))
+
+                        // 竖排块 weight 吃掉剩余全部高度；RotatedColumn 用 Layout
+                        // 交换测量实现旋转，视觉块完全落在容器内、贴封面底部。
+                        // 竖排块与封面同宽、共用中心线。旋转测量按这个框走，收窄后需实机确认不被裁。
+                        Box(
+                            modifier = Modifier
+                                .width(coverSide)
+                                .weight(1f),
+                            contentAlignment = Alignment.TopCenter,
+                        ) {
+                            RotatedColumn(modifier = Modifier.fillMaxSize()) {
+                                // 旋转前先按左端（Start）对齐：顺时针转 90° 后左端变成顶端，
+                                // 两列才会齐头（用 Center 会各自居中、顶部参差）。
+                                // 顺序：艺人在前、歌名在后 → 旋转后歌名在外侧（靠卡片边缘）。
+                                artist?.let { artistName ->
+                                    Text(
+                                        text = artistName,
+                                        style = typo.footnote,
+                                        color = Color.White.copy(alpha = 0.72f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        textAlign = TextAlign.Start,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+                                Spacer(Modifier.height(pMicro))
+                                Text(
+                                    text = meta.title.asString(),
+                                    style = typo.subtitle.copy(fontWeight = FontWeight.Bold),
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.Start,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.width(pSection))
+
+                    // 右栏：主文案，撑满剩余高度、从顶端排到卡片底部
+                    Column(
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                        verticalArrangement = Arrangement.Top,
+                    ) {
+                        meta.subtitle?.let {
                             Text(
-                                text = "· ${formatDurationSec(meta.durationSec)}",
+                                text = it.asString(),
                                 style = typo.footnote,
-                                color = Color.White.copy(alpha = 0.4f),
+                                color = Color.White.copy(alpha = 0.85f),
+                                maxLines = 16,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f).fillMaxWidth(),
                             )
                         }
                     }
                 }
             }
-
-            // 右上角小封面（64dp，装饰性）
-            AsyncCoverForTrack(
-                coverUri = coverUri,
-                size = metrics.row,
-                modifier = Modifier.align(Alignment.TopEnd),
-            )
         }
     }
-}
 
 // ═══════════════════════════════════════════════════════════════════
+}
 // 家族 B 辅助：SingleTrackMeta + buildSingleTrackMeta
 // ═══════════════════════════════════════════════════════════════════
 
@@ -260,10 +312,13 @@ private fun AsyncCoverForTrack(
     modifier: Modifier = Modifier,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
     Box(
         modifier = modifier
             .size(size)
-            .clip(RoundedCornerShape(metrics.base))
+            .clip(RoundedCornerShape(pBase))
             .background(Color.White.copy(alpha = 0.1f)),
         contentAlignment = Alignment.Center,
     ) {
@@ -284,3 +339,48 @@ private fun AsyncCoverForTrack(
         }
     }
 }
+
+/**
+ * 整组旋转 90° 的竖排容器。
+ *
+ * 用 [Layout] 做**宽高交换测量**：子项按「旋转后的约束」测量（maxWidth = 容器高），
+ * 容器占位 = （子项高 × 子项宽），再绕**左上角**旋转 —— 视觉块完全落在容器内，
+ * 没有 `Modifier.rotate` 绕中心旋转导致的向上溢出（实测盖住封面）。
+ * 旋转方向为顺时针：原第一行位于最右列、自上而下阅读。
+ */
+@Composable
+private fun RotatedColumn(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Layout(
+        content = {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                content = content,
+            )
+        },
+        modifier = modifier,
+    ) { measurables, constraints ->
+        val inner = Constraints(maxWidth = constraints.maxHeight)
+        val column = measurables.first().measure(inner)
+        // 旋转后文字块的视觉尺寸 = (column.height 宽 × column.width 高)，正好等于声明框。
+        // 绕**中心**旋转（中心不动），再把 column 中心放到声明框中心 —— 文字块中心严格居中，
+        // 与旋转方向无关。旧写法绕左上角 place(0,0)，文字落到框外、中心偏、缩窄即被裁。
+        layout(column.height, column.width) {
+            column.placeWithLayer(
+                (column.height - column.width) / 2,
+                (column.width - column.height) / 2,
+            ) {
+                rotationZ = 90f
+                transformOrigin = TransformOrigin.Center
+            }
+        }
+    }
+}
+
+/** 左栏占可用宽的比例：只承载封面与竖排文字，主文案需要更宽的右栏。 */
+private const val SINGLE_LEFT_FRACTION = 0.32f
+
+/** 封面边长占左栏宽的比例：封面缩小，让竖排歌名/艺人成为左栏主体。 */
+private const val COVER_WIDTH_FRACTION = 0.62f

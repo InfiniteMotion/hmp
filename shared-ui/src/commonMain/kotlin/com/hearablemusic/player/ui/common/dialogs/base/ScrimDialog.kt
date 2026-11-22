@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.hearablemusic.player.ui.common.layout.ProportionalBox
 
 /**
  * 平台差异化弹窗属性：
@@ -35,29 +36,36 @@ fun ScrimDialog(
         onDismissRequest = onDismissRequest,
         properties = scrimDialogProperties(),
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .then(
-                    if (enableScrimDismiss) {
-                        Modifier.clickable(
-                            indication = null,
-                            interactionSource = remember { MutableInteractionSource() },
-                            onClick = onDismissRequest,
-                        )
-                    } else {
-                        Modifier
-                    },
-                ),
-            contentAlignment = Alignment.Center,
+        // 7.7 比例布局：弹窗可能挂在页面作用域之外（scope 为 null），在弹窗窗口内重建一次；
+        // 字号保持旧档位（scaleTypography = false），避免弹窗文字在手机竖屏被整体缩小。
+        ProportionalBox(
+            modifier = Modifier.fillMaxSize(),
+            scaleTypography = false,
         ) {
-            // 全屏半透明遮罩（视觉层，不单独处理点击，由外层 Box 统一处理）
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.5f)),
-            )
-            content()
+                    .then(
+                        if (enableScrimDismiss) {
+                            Modifier.clickable(
+                                indication = null,
+                                interactionSource = remember { MutableInteractionSource() },
+                                onClick = onDismissRequest,
+                            )
+                        } else {
+                            Modifier
+                        },
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                // 全屏半透明遮罩（视觉层，不单独处理点击，由外层 Box 统一处理）
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.5f)),
+                )
+                content()
+            }
         }
     }
 }

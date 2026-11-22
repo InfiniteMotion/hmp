@@ -34,7 +34,9 @@ import com.hearablemusic.player.ui.common.components.base.TitleWidget
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
 import com.hearablemusic.player.ui.common.dialogs.viewmodel.DialogManagerViewModel
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
 import com.hearablemusic.player.ui.common.layout.LocalWindowSizeInfo
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.pages.base.SubScreen
 import com.hearablemusic.player.ui.common.text.resolveForEffect
 import com.hearablemusic.player.ui.common.util.activityViewModel
@@ -73,6 +75,10 @@ fun BackupSettingsScreen(
     dialogManagerViewModel: DialogManagerViewModel = activityViewModel(),
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBar = proportional?.em(ProportionalSteps.BAR) ?: metrics.bar
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     val dialogManager = dialogManagerViewModel.dialogManager
     // 唯一状态出口：备份列表与待确认恢复路径都在这里
     val uiState by viewModel.uiState.collectAsState()
@@ -101,19 +107,19 @@ fun BackupSettingsScreen(
             modifier = Modifier
                 .verticalScroll(rememberScrollState())
                 .fillMaxWidth()
-                .padding(metrics.section),
-            verticalArrangement = Arrangement.spacedBy(metrics.section),
+                .padding(pSection),
+            verticalArrangement = Arrangement.spacedBy(pSection),
         ) {
             if (isLandscape) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(metrics.section),
+                    horizontalArrangement = Arrangement.spacedBy(pSection),
                 ) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(metrics.section)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(pSection)) {
                         ExportBackupSection(onExportBackup = viewModel::onExportBackup, isBusy = uiState.isBusy)
                         ImportBackupSection(onPickBackupFile = viewModel::onPickBackupFile, isBusy = uiState.isBusy)
                     }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(metrics.section)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(pSection)) {
                         ManageBackupsSection(
                             localBackups = uiState.localBackups,
                             onRestoreRequested = viewModel::onRestoreRequested,
@@ -139,7 +145,7 @@ fun BackupSettingsScreen(
                     isBusy = uiState.isBusy,
                 )
             } // else
-            MiniPlayerSafeSpacer(height = metrics.bar)
+            MiniPlayerSafeSpacer(height = pBar)
         }
     }
 
@@ -159,12 +165,17 @@ private fun ExportBackupSection(
     isBusy: Boolean,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pHair = proportional?.em(ProportionalSteps.HAIR) ?: metrics.hair
     val typo = LocalHmpTypo.current
 
     TitleWidget(title = stringResource(Res.string.export_backup)) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(metrics.cozy),
-            verticalArrangement = Arrangement.spacedBy(metrics.cozy),
+            modifier = Modifier.fillMaxWidth().padding(pCozy),
+            verticalArrangement = Arrangement.spacedBy(pCozy),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
@@ -193,13 +204,13 @@ private fun ExportBackupSection(
             ) {
                 if (isBusy) {
                     CircularProgressIndicator(
-                        modifier = Modifier.size(metrics.compact),
-                        strokeWidth = metrics.hair,
+                        modifier = Modifier.size(pCompact),
+                        strokeWidth = pHair,
                         color = MaterialTheme.colorScheme.onPrimary,
                     )
                 } else {
                     Icon(painter = painterResource(Res.drawable.externaldrive), contentDescription = null)
-                    Spacer(modifier = Modifier.width(metrics.compact))
+                    Spacer(modifier = Modifier.width(pCompact))
                     Text(stringResource(Res.string.export_backup))
                 }
             }
@@ -213,13 +224,18 @@ private fun ImportBackupSection(
     isBusy: Boolean,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pHair = proportional?.em(ProportionalSteps.HAIR) ?: metrics.hair
     val typo = LocalHmpTypo.current
 
     TitleWidget(title = stringResource(Res.string.restore_backup)) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(metrics.cozy),
+            modifier = Modifier.fillMaxWidth().padding(pCozy),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(metrics.cozy),
+            verticalArrangement = Arrangement.spacedBy(pCozy),
         ) {
             Text(
                 text = stringResource(Res.string.restore_backup_desc),
@@ -236,13 +252,13 @@ private fun ImportBackupSection(
             ) {
                 if (isBusy) {
                     CircularProgressIndicator(
-                        modifier = Modifier.size(metrics.compact),
-                        strokeWidth = metrics.hair,
+                        modifier = Modifier.size(pCompact),
+                        strokeWidth = pHair,
                         color = MaterialTheme.colorScheme.onPrimary,
                     )
                 } else {
                     Icon(painter = painterResource(Res.drawable.ic_gallery_material_select_checkbox), contentDescription = null)
-                    Spacer(modifier = Modifier.width(metrics.compact))
+                    Spacer(modifier = Modifier.width(pCompact))
                     Text(stringResource(Res.string.restore_backup))
                 }
             }
@@ -259,12 +275,16 @@ private fun ManageBackupsSection(
     isBusy: Boolean,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
     val typo = LocalHmpTypo.current
 
     TitleWidget(title = stringResource(Res.string.local_backup)) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(metrics.cozy),
-            verticalArrangement = Arrangement.spacedBy(metrics.compact),
+            modifier = Modifier.fillMaxWidth().padding(pCozy),
+            verticalArrangement = Arrangement.spacedBy(pCompact),
         ) {
             Text(
                 text = stringResource(Res.string.local_backup_desc),
@@ -292,7 +312,7 @@ private fun ManageBackupsSection(
                     text = stringResource(Res.string.no_local_backups),
                     style = typo.body,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.align(Alignment.CenterHorizontally).padding(metrics.cozy),
+                    modifier = Modifier.align(Alignment.CenterHorizontally).padding(pCozy),
                 )
             } else {
                 localBackups.forEach { filePath ->
@@ -316,6 +336,10 @@ private fun BackupItem(
     isBusy: Boolean,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
     val typo = LocalHmpTypo.current
     // commonMain 不使用平台文件 API：文件名取路径末段；
     // 备份命名固定为 hearable-backup-v{N}-yyyyMMdd-HHmmss.json，日期从文件名解析（与旧 File.lastModified() 展示一致）
@@ -325,13 +349,13 @@ private fun BackupItem(
     } ?: ""
     Surface(
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-        shape = RoundedCornerShape(metrics.base),
+        shape = RoundedCornerShape(pBase),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
-            modifier = Modifier.padding(metrics.base),
+            modifier = Modifier.padding(pBase),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(metrics.compact),
+            horizontalArrangement = Arrangement.spacedBy(pCompact),
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(

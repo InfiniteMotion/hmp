@@ -37,6 +37,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.hearablemusic.player.ui.common.design.animation.HmpMotion
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.util.rememberHapticFeedback
 import com.hmp.data.database.currentTimeMillis
 import com.hmp.domain.agent.card.SlideCard
@@ -95,9 +97,18 @@ internal fun HelloCardCoverflow(
     onCardClick: ((SlideCard) -> Unit)? = null,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pHair = proportional?.em(ProportionalSteps.HAIR) ?: metrics.hair
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
     val state = rememberHelloCardsState()
     val cards = state.cards
-    val locked = state.permanentLock
+    // 播放聚焦态：播放开始滑到 ANCHOR 并停轮播；用户手动拖走后置 false（恢复轮播）。
+    var focusAnchor by remember { mutableStateOf(false) }
+    // 电台锁的「用户拖走」解除标记：两个锁的语义现已统一 —— 锁定只负责"滑过去 + 停轮播"，
+    // 用户一旦主动拖拽就视为接管，轮播恢复（电台重新激活时重置）。
+    var radioLockBroken by remember { mutableStateOf(false) }
+    val locked = (state.permanentLock && !radioLockBroken) || focusAnchor
 
     // 当前"焦点索引"（浮点：拖动时是中间值，动画/静止时是整数）。
     // ⚠️ 循环模式下这个值是**不钳制**的：它可以无限增大/减小，通过 ringDelta()
@@ -139,9 +150,27 @@ internal fun HelloCardCoverflow(
         }
     }
 
+    // 电台锁重新激活（或关闭）时，清掉"已被拖走"的标记，下一次仍会滑过去。
+    LaunchedEffect(state.permanentLock) {
+        radioLockBroken = false
+    }
+
     // 永久锁（电台激活）—— 滑到 RADIO_STATUS 并停住（**只停自动轮播，不限制拖拽**）。
     // 用 ringDelta 取环形最短路径：从第 1 张滑到第 n-1 张时，应该**往回**走一格，
     // 而不是绕一整圈。
+    // 播放聚焦（与「电台永久锁」同构）：播放开始时滑到 ANCHOR 卡并停掉轮播。
+    // 只在 isPlaying 变化时触发一次 —— 用户随后手动拖走会置 focusAnchor = false，
+    // 轮播随之恢复，不会被强行弹回。
+    LaunchedEffect(state.isPlaying, cards.size) {
+        focusAnchor = state.isPlaying
+        if (!focusAnchor || cards.isEmpty()) return@LaunchedEffect
+        val idx = cards.indexOfFirst { it.type == SlideType.ANCHOR }
+        if (idx < 0) return@LaunchedEffect
+        val delta = ringDelta(idx.toFloat() - offset.value, cards.size)
+        offset.animateTo(offset.value + delta, animationSpec = settleSpec)
+        offset.snapTo(normalize(offset.value, cards.size))
+    }
+
     LaunchedEffect(locked, cards.size) {
         if (!locked || cards.isEmpty()) return@LaunchedEffect
         val idx = cards.indexOfFirst { it.type == SlideType.RADIO_STATUS }
@@ -161,9 +190,11 @@ internal fun HelloCardCoverflow(
             cardWidth = maxWidth
             cardHeight = maxHeight
         } else {
-            // 横屏：按容器高定卡高，卡宽 = 卡高 × aspect（受容器宽封顶）
+            // 横屏：按容器高定卡高，卡宽 = 卡高 × aspect。
+            // 必须再用容器宽封顶 —— 否则窄栏里卡片比栏还宽、左右被 clip 裁掉（看起来像"比例偏小"）。
             val h = (maxHeight.value * tuning.cardHeightFraction)
                 .coerceAtMost(tuning.maxCardHeightDp)
+                .coerceAtMost(maxWidth.value / tuning.aspect)
             cardHeight = h.dp
             cardWidth = cardHeight * tuning.aspect
         }
@@ -251,6 +282,9 @@ internal fun HelloCardCoverflow(
                         // 手势被系统打断（如父级滚动抢占）时同样要落定，否则卡停在半路
                         onDragCancel = { settleToNearest() },
                         onVerticalDrag = { _, delta ->
+                            // 用户主动拖拽 → 解除播放聚焦与电台锁，恢复自动轮播
+                            focusAnchor = false
+                            radioLockBroken = true
                             acc += delta
                             total += kotlin.math.abs(delta)
                             // 估速：用 delta / Δt，Δt 取事件间隔；忽略过大的间隔（停顿后首个 delta 不代表速度）
@@ -285,6 +319,9 @@ internal fun HelloCardCoverflow(
 
             if (n > 0) {
                 for (step in -2..2) {
+                    // 单卡不成环：只有一张时不渲染 ±1 / ±2 的「邻卡」，否则会把本卡
+                    // 复制到上下邻卡位（横屏 neighborAlpha > 0 时肉眼可见）。
+                    if (n == 1 && step != 0) continue
                     val rawIndex = base + step
                     val d = rawIndex - center // 展开索引下的带符号距离：>0 在下方
                     val absD = kotlin.math.abs(d)
@@ -356,7 +393,6 @@ internal fun HelloCardCoverflow(
                                 isCurrentPage = isCenter,
                                 radioMessage = state.radioMessage,
                                 radioCard = state.radioCard,
-                                currentLyricLine = state.currentLyricLine,
                             )
                         }
                     }
@@ -368,8 +404,8 @@ internal fun HelloCardCoverflow(
             Column(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
-                    .padding(end = metrics.micro),
-                verticalArrangement = Arrangement.spacedBy(metrics.micro),
+                    .padding(end = pMicro),
+                verticalArrangement = Arrangement.spacedBy(pMicro),
             ) {
                 cards.forEachIndexed { index, _ ->
                     // 高亮判据也必须走**环形距离**：直接用 |index − offset| 在循环模式下会跳
@@ -377,8 +413,8 @@ internal fun HelloCardCoverflow(
                     val active = kotlin.math.abs(ringDelta(index.toFloat() - offset.value, n)) < 0.5f
                     Box(
                         modifier = Modifier
-                            .size(metrics.micro)
-                            .clip(RoundedCornerShape(metrics.hair))
+                            .size(pMicro)
+                            .clip(RoundedCornerShape(pHair))
                             .background(
                                 if (active) dotColor else dotColor.copy(alpha = 0.3f),
                             ),

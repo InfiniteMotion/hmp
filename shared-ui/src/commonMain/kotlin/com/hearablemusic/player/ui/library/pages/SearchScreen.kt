@@ -28,6 +28,8 @@ import com.hearablemusic.player.ui.common.components.base.LoadStateContent
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
 import com.hearablemusic.player.ui.common.dialogs.viewmodel.DialogViewModel
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.pages.base.SubScreen
 import com.hearablemusic.player.ui.common.util.activityViewModel
 import com.hearablemusic.player.ui.common.util.rememberHapticFeedback
@@ -72,6 +74,14 @@ fun SearchScreen(
     val metrics = LocalHmpMetrics.current
     val haptic = rememberHapticFeedback()
     val typo = LocalHmpTypo.current
+    // 7.7 比例布局：SubScreen 内容区已 provide scope；未接入时回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pageGap = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
+    val itemGap = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val hPadding = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val leadingIconSize = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val heroIconSize = proportional?.em(ProportionalSteps.ROW) ?: metrics.row
+    val sideGap = proportional?.em(ProportionalSteps.BLOCK) ?: metrics.block
 
     // 唯一状态出口：输入框、伙伴条带偏好与异步结果都在这里
     val uiState by searchViewModel.uiState.collectAsState()
@@ -102,8 +112,8 @@ fun SearchScreen(
     ) {
         Column(
             modifier = Modifier.fillMaxSize()
-                .padding(top = metrics.cozy),
-            verticalArrangement = Arrangement.spacedBy(metrics.section),
+                .padding(top = hPadding),
+            verticalArrangement = Arrangement.spacedBy(pageGap),
         ) {
             HMPTextField(
                 value = searchQuery,
@@ -111,13 +121,13 @@ fun SearchScreen(
                 placeholder = stringResource(Res.string.search_placeholder),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = metrics.cozy),
+                    .padding(horizontal = hPadding),
                 leadingContent = {
                     Icon(
                         painter = painterResource(Res.drawable.magnifyingglass),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         contentDescription = stringResource(Res.string.search),
-                        modifier = Modifier.padding(end = metrics.compact).size(metrics.cozy),
+                        modifier = Modifier.padding(end = itemGap).size(leadingIconSize),
                     )
                 },
                 keyboardOptions = KeyboardOptions(
@@ -129,9 +139,9 @@ fun SearchScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = metrics.cozy),
+                        .padding(horizontal = hPadding),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(metrics.compact),
+                    horizontalArrangement = Arrangement.spacedBy(itemGap),
                 ) {
                     Text(
                         text = stringResource(Res.string.search_intent_hint),
@@ -157,19 +167,19 @@ fun SearchScreen(
                         painter = painterResource(Res.drawable.magnifyingglass),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         contentDescription = stringResource(Res.string.search),
-                        modifier = Modifier.size(metrics.row),
+                        modifier = Modifier.size(heroIconSize),
                     )
                     Text(
                         text = stringResource(Res.string.search_placeholder),
                         style = typo.subtitle,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = metrics.cozy),
+                        modifier = Modifier.padding(top = hPadding),
                     )
                     Text(
                         text = stringResource(Res.string.search_hint),
                         style = typo.body,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = metrics.compact, start = metrics.block, end = metrics.block),
+                        modifier = Modifier.padding(top = itemGap, start = sideGap, end = sideGap),
                         textAlign = TextAlign.Center,
                     )
                 }

@@ -13,6 +13,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.generated.resources.*
 import com.hearablemusic.player.ui.generated.resources.Res
 import org.jetbrains.compose.resources.stringResource
@@ -24,16 +26,19 @@ fun DefaultLoading(
 ) {
     val metrics = LocalHmpMetrics.current
     val typo = LocalHmpTypo.current
+    val proportional = LocalProportionalScope.current
+    val indicatorSize = proportional?.em(ProportionalSteps.BAR) ?: metrics.bar
+    val blockGap = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
         CircularProgressIndicator(
-            modifier = Modifier.size(metrics.bar),
+            modifier = Modifier.size(indicatorSize),
             color = MaterialTheme.colorScheme.primary,
         )
-        Spacer(modifier = Modifier.height(metrics.cozy))
+        Spacer(modifier = Modifier.height(blockGap))
         Text(
             text = message,
             style = typo.body,

@@ -42,7 +42,9 @@ import com.hearablemusic.player.ui.common.design.metrics.LayoutConstraints
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
 import com.hearablemusic.player.ui.common.design.typography.medium
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
 import com.hearablemusic.player.ui.common.layout.LocalWindowSizeInfo
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.pages.base.SubScreen
 import com.hearablemusic.player.ui.common.text.asString
 import com.hearablemusic.player.ui.generated.resources.Res
@@ -126,6 +128,12 @@ fun AgentConfigScreen(
     viewModel: AgentConfigViewModel = koinViewModel(),
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBar = proportional?.em(ProportionalSteps.BAR) ?: metrics.bar
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     // 唯一状态出口：19 处表单草稿与策略配置快照都由 VM 提供
     val state by viewModel.uiState.collectAsState()
     val policyConfig = state.config
@@ -199,8 +207,8 @@ fun AgentConfigScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = metrics.section, vertical = metrics.section),
-                    horizontalArrangement = Arrangement.spacedBy(metrics.section),
+                        .padding(horizontal = pSection, vertical = pSection),
+                    horizontalArrangement = Arrangement.spacedBy(pSection),
                     verticalAlignment = Alignment.Top,
                 ) {
                     Column(
@@ -208,7 +216,7 @@ fun AgentConfigScreen(
                             .weight(0.85f)
                             .fillMaxHeight()
                             .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(metrics.cozy),
+                        verticalArrangement = Arrangement.spacedBy(pCozy),
                     ) {
                         ConfigFormLeftColumn(
                             agentRole = agentRole,
@@ -253,7 +261,7 @@ fun AgentConfigScreen(
                                 .weight(1f)
                                 .fillMaxWidth()
                                 .verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(metrics.cozy),
+                            verticalArrangement = Arrangement.spacedBy(pCozy),
                         ) {
                             SystemPromptSection(
                                 multiPrompt = multiPrompt,
@@ -277,10 +285,10 @@ fun AgentConfigScreen(
                                 placeholderCheck = placeholderCheck,
                             )
                         }
-                        Spacer(Modifier.height(metrics.cozy))
+                        Spacer(Modifier.height(pCozy))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(metrics.compact),
+                            horizontalArrangement = Arrangement.spacedBy(pCompact),
                         ) {
                             Button(onClick = reset, modifier = Modifier.weight(1f)) { Text(stringResource(Res.string.agent_cfg_restore_default)) }
                             Button(onClick = save, modifier = Modifier.weight(1f)) { Text(stringResource(Res.string.agent_cfg_save)) }
@@ -293,8 +301,8 @@ fun AgentConfigScreen(
                         .widthIn(max = formMaxWidth)
                         .verticalScroll(rememberScrollState())
                         .fillMaxWidth()
-                        .padding(metrics.section),
-                    verticalArrangement = Arrangement.spacedBy(metrics.section),
+                        .padding(pSection),
+                    verticalArrangement = Arrangement.spacedBy(pSection),
                 ) {
                     // ①-⑥ 与横屏分支共用同一组卡片：单双栏只差外层容器，不再各写一遍。
                     ConfigFormLeftColumn(
@@ -354,13 +362,13 @@ fun AgentConfigScreen(
                     // ═══ ⑦ 底部操作（随内容滚动到底，不悬浮）═══
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(metrics.compact),
+                        horizontalArrangement = Arrangement.spacedBy(pCompact),
                     ) {
                         Button(onClick = reset, modifier = Modifier.weight(1f)) { Text(stringResource(Res.string.agent_cfg_restore_default)) }
                         Button(onClick = save, modifier = Modifier.weight(1f)) { Text(stringResource(Res.string.agent_cfg_save)) }
                     }
                     // 给全局悬浮音乐胶囊预留底部空间
-                    MiniPlayerSafeSpacer(height = metrics.bar)
+                    MiniPlayerSafeSpacer(height = pBar)
                 }
             }
         }
@@ -409,25 +417,32 @@ private fun ConfigFormLeftColumn(
     onAutoRenewChange: (Boolean) -> Unit,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBar = proportional?.em(ProportionalSteps.BAR) ?: metrics.bar
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
     val typo = LocalHmpTypo.current
     // ═══ ① 身份与启用 ═══
     HMPCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(agentLabelFor(agentRole), style = typo.subtitle, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(metrics.micro))
+                Spacer(Modifier.height(pMicro))
                 Text(agentDescFor(agentRole), style = typo.footnote, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Switch(checked = agentEnabled, onCheckedChange = onAgentEnabledChange)
         }
-        Spacer(Modifier.height(metrics.compact))
+        Spacer(Modifier.height(pCompact))
         Text(stringResource(Res.string.agent_cfg_disabled_hint), style = typo.footnote, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 
     // ═══ ② 模型与语言 ═══
     HMPCard {
         Text(stringResource(Res.string.agent_cfg_language), style = typo.subtitle, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(metrics.compact))
+        Spacer(Modifier.height(pCompact))
         SegmentedControl(
             modifier = Modifier.fillMaxWidth(),
             options = listOf(
@@ -439,15 +454,15 @@ private fun ConfigFormLeftColumn(
             selectedOption = preferredLang,
             onOptionSelected = onPreferredLangSelected,
         )
-        Spacer(Modifier.height(metrics.micro))
+        Spacer(Modifier.height(pMicro))
         Text(
             stringResource(Res.string.agent_cfg_lang_desc),
             style = typo.footnote,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(Modifier.height(metrics.cozy))
+        Spacer(Modifier.height(pCozy))
         Text(stringResource(Res.string.agent_cfg_temperature), style = typo.subtitle, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(metrics.compact))
+        Spacer(Modifier.height(pCompact))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Slider(
                 value = temperature,
@@ -455,15 +470,15 @@ private fun ConfigFormLeftColumn(
                 valueRange = 0f..2f,
                 modifier = Modifier.weight(1f),
             )
-            Spacer(Modifier.width(metrics.compact))
-            Text(temperature.toString(), modifier = Modifier.width(metrics.bar))
+            Spacer(Modifier.width(pCompact))
+            Text(temperature.toString(), modifier = Modifier.width(pBar))
         }
     }
 
     // ═══ ③ AI 端点配置 ═══
     HMPCard {
         Text(stringResource(Res.string.agent_cfg_endpoint_config), style = typo.subtitle, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(metrics.compact))
+        Spacer(Modifier.height(pCompact))
         SegmentedControl(
             modifier = Modifier.fillMaxWidth(),
             options = listOf(
@@ -473,7 +488,7 @@ private fun ConfigFormLeftColumn(
             selectedOption = if (useCustomEndpoint) "custom" else "global",
             onOptionSelected = { onUseCustomEndpointChange(it == "custom") },
         )
-        Spacer(Modifier.height(metrics.compact))
+        Spacer(Modifier.height(pCompact))
         if (useCustomEndpoint) {
             OutlinedTextField(
                 value = customEndpoint,
@@ -482,7 +497,7 @@ private fun ConfigFormLeftColumn(
                 modifier = Modifier.fillMaxWidth(),
                 placeholder = { Text("https://api.deepseek.com/v1") },
             )
-            Spacer(Modifier.height(metrics.compact))
+            Spacer(Modifier.height(pCompact))
             OutlinedTextField(
                 value = customApiKey,
                 onValueChange = onCustomApiKeyChange,
@@ -490,7 +505,7 @@ private fun ConfigFormLeftColumn(
                 modifier = Modifier.fillMaxWidth(),
                 placeholder = { Text("sk-...") },
             )
-            Spacer(Modifier.height(metrics.compact))
+            Spacer(Modifier.height(pCompact))
             OutlinedTextField(
                 value = customModel,
                 onValueChange = onCustomModelChange,
@@ -504,7 +519,7 @@ private fun ConfigFormLeftColumn(
                 style = typo.body,
                 fontWeight = FontWeight.Medium,
             )
-            Spacer(Modifier.height(metrics.micro))
+            Spacer(Modifier.height(pMicro))
             Text(
                 if (!endpointLoaded) {
                     stringResource(Res.string.agent_cfg_loading)
@@ -518,14 +533,14 @@ private fun ConfigFormLeftColumn(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (endpointLoaded && !globalEndpoint.isConfigured) {
-                Spacer(Modifier.height(metrics.micro))
+                Spacer(Modifier.height(pMicro))
                 Text(
                     stringResource(Res.string.agent_cfg_global_unavailable),
                     style = typo.footnote,
                     color = MaterialTheme.colorScheme.error,
                 )
             }
-            Spacer(Modifier.height(metrics.micro))
+            Spacer(Modifier.height(pMicro))
             Text(
                 stringResource(Res.string.agent_cfg_change_global_hint),
                 style = typo.footnote,
@@ -537,13 +552,13 @@ private fun ConfigFormLeftColumn(
     // ═══ ④ 信任与权限 ═══
     HMPCard {
         Text(stringResource(Res.string.agent_cfg_trust_title), style = typo.subtitle, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(metrics.compact))
+        Spacer(Modifier.height(pCompact))
         Text(
             stringResource(Res.string.agent_cfg_trust_desc),
             style = typo.footnote,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(Modifier.height(metrics.compact))
+        Spacer(Modifier.height(pCompact))
         SegmentedControl(
             modifier = Modifier.fillMaxWidth(),
             options = listOf(
@@ -554,7 +569,7 @@ private fun ConfigFormLeftColumn(
             selectedOption = trustLevel.toString(),
             onOptionSelected = { onTrustLevelChange(it.toIntOrNull() ?: TrustLevel.SUGGEST) },
         )
-        Spacer(Modifier.height(metrics.micro))
+        Spacer(Modifier.height(pMicro))
         Text(
             stringResource(Res.string.agent_cfg_always_allow_count, alwaysAllowCount),
             style = typo.footnote,
@@ -566,7 +581,7 @@ private fun ConfigFormLeftColumn(
     when (agentRole) {
         "hello" -> HMPCard {
             Text(stringResource(Res.string.agent_cfg_reco_params), style = typo.subtitle, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(metrics.base))
+            Spacer(Modifier.height(pBase))
             Text(stringResource(Res.string.agent_cfg_daily_count))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Slider(
@@ -578,7 +593,7 @@ private fun ConfigFormLeftColumn(
                 )
                 Text(stringResource(Res.string.agent_cfg_daily_count_value, dailyRecommendCount))
             }
-            Spacer(Modifier.height(metrics.compact))
+            Spacer(Modifier.height(pCompact))
             Text(stringResource(Res.string.agent_cfg_playlist_len))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Slider(
@@ -594,7 +609,7 @@ private fun ConfigFormLeftColumn(
 
         "enrich" -> HMPCard {
             Text(stringResource(Res.string.agent_cfg_target_cov), style = typo.subtitle, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(metrics.compact))
+            Spacer(Modifier.height(pCompact))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Slider(
                     value = targetCoverage,
@@ -602,14 +617,14 @@ private fun ConfigFormLeftColumn(
                     valueRange = 0.5f..1f,
                     modifier = Modifier.weight(1f),
                 )
-                Spacer(Modifier.width(metrics.compact))
+                Spacer(Modifier.width(pCompact))
                 Text("${(targetCoverage * 100).toInt()}%")
             }
         }
 
         "radio" -> HMPCard {
             Text(stringResource(Res.string.agent_cfg_radio_params), style = typo.subtitle, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(metrics.base))
+            Spacer(Modifier.height(pBase))
             Text(stringResource(Res.string.agent_cfg_target_count))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Slider(
@@ -621,7 +636,7 @@ private fun ConfigFormLeftColumn(
                 )
                 Text(stringResource(Res.string.agent_cfg_count_tracks, targetCount))
             }
-            Spacer(Modifier.height(metrics.base))
+            Spacer(Modifier.height(pBase))
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -666,6 +681,11 @@ private fun SystemPromptSection(
     wideRowMaxWidth: Dp = Dp.Unspecified,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
     val typo = LocalHmpTypo.current
     // 生效语言提示
     val effectiveLang = when (preferredLang) {
@@ -700,7 +720,7 @@ private fun SystemPromptSection(
                     color = if (overriddenCount > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Spacer(Modifier.height(metrics.micro))
+            Spacer(Modifier.height(pMicro))
             Text(
                 stringResource(Res.string.agent_cfg_hello_prompt_desc, effectiveLang),
                 style = typo.footnote,
@@ -708,13 +728,13 @@ private fun SystemPromptSection(
             )
 
             helloPromptGroups().forEach { (groupName, entries) ->
-                Spacer(Modifier.height(metrics.base))
+                Spacer(Modifier.height(pBase))
                 Text(
                     groupName.asString(),
                     style = typo.footnote.medium(),
                     color = MaterialTheme.colorScheme.onSurface,
                 )
-                Spacer(Modifier.height(metrics.micro))
+                Spacer(Modifier.height(pMicro))
                 entries.forEach { entry ->
                     val isOpen = expandedPromptKey == entry.key
                     val edited = multiPromptTexts[entry.key].orEmpty()
@@ -726,15 +746,15 @@ private fun SystemPromptSection(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(metrics.compact))
+                                .clip(RoundedCornerShape(pCompact))
                                 .clickable { onExpandedPromptKeyChange(if (isOpen) null else entry.key) }
-                                .padding(vertical = metrics.compact, horizontal = metrics.micro),
+                                .padding(vertical = pCompact, horizontal = pMicro),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(entry.label.asString(), style = typo.body)
-                                    Spacer(Modifier.width(metrics.micro))
+                                    Spacer(Modifier.width(pMicro))
                                     val badge = when {
                                         changed -> stringResource(Res.string.agent_cfg_status_unsaved)
                                         overridden -> stringResource(Res.string.agent_cfg_status_overridden)
@@ -764,7 +784,7 @@ private fun SystemPromptSection(
                         }
 
                         if (isOpen) {
-                            Spacer(Modifier.height(metrics.micro))
+                            Spacer(Modifier.height(pMicro))
                             OutlinedTextField(
                                 value = edited,
                                 onValueChange = { new -> onMultiPromptEntryChange(entry.key, new) },
@@ -774,10 +794,10 @@ private fun SystemPromptSection(
                                     .height(LayoutConstraints.CardHeight),
                                 placeholder = { Text(stringResource(Res.string.agent_cfg_placeholder_default)) },
                             )
-                            Spacer(Modifier.height(metrics.micro))
+                            Spacer(Modifier.height(pMicro))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(metrics.compact),
+                                horizontalArrangement = Arrangement.spacedBy(pCompact),
                             ) {
                                 androidx.compose.material3.TextButton(
                                     onClick = { onMultiPromptRestoreFactory(entry.key) },
@@ -789,7 +809,7 @@ private fun SystemPromptSection(
                                 }
                             }
                         }
-                        Spacer(Modifier.height(metrics.micro))
+                        Spacer(Modifier.height(pMicro))
                     }
                 }
             }
@@ -809,19 +829,19 @@ private fun SystemPromptSection(
                     color = if (hasOverride) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Spacer(Modifier.height(metrics.micro))
+            Spacer(Modifier.height(pMicro))
             Text(
                 stringResource(Res.string.agent_cfg_prompt_desc),
                 style = typo.footnote,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(Modifier.height(metrics.compact))
+            Spacer(Modifier.height(pCompact))
             Text(
                 stringResource(Res.string.agent_cfg_effective_lang, effectiveLang),
                 style = typo.footnote,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(Modifier.height(metrics.compact))
+            Spacer(Modifier.height(pCompact))
 
             OutlinedTextField(
                 value = systemPrompt,
@@ -835,7 +855,7 @@ private fun SystemPromptSection(
 
             // 占位符护栏（编辑时实时显示）—— 校验结果由 VM 派生，这里只渲染
             placeholderCheck?.let { check ->
-                Spacer(Modifier.height(metrics.micro))
+                Spacer(Modifier.height(pMicro))
                 Text(
                     stringResource(Res.string.agent_cfg_placeholders_needed, check.present.size, check.required.size),
                     style = typo.footnote,
@@ -858,10 +878,10 @@ private fun SystemPromptSection(
             }
 
             // 操作：恢复出厂默认 / 放弃改动
-            Spacer(Modifier.height(metrics.compact))
+            Spacer(Modifier.height(pCompact))
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(metrics.compact),
+                horizontalArrangement = Arrangement.spacedBy(pCompact),
             ) {
                 val templateLang = when (preferredLang) {
                     "en" -> stringResource(Res.string.agent_ai_lang_en)

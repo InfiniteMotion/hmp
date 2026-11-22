@@ -1,5 +1,7 @@
 # HMP Design System —— 一套 Compose UI 与一套设计 token 的长相契约
 
+> **7.7 口径切换（2026-11-15）**：本文件描述的「12 档 × 3 窗口档 / 9 角色 × 3 窗口档 + 共用 `scaleWidthClassFor`」是 **7.3 期存量体系**，对**已接入 `ProportionalBox` 的页面**不再适用。7.7 起新增代码的尺寸与布局判据见 [hmp-proportional-layout.md](hmp-proportional-layout.md)（**当前生效**，首页样板屏已实机验证）。本文件的 §3 颜色 / §6 动效 / §7 毛玻璃 / 9 角色语义命名 / 开篇判据①「业务代码零硬编码」仍生效；逐章适用边界见新规范 §6。**本文件正文保留为历史定义与证据，不重写、不删**。
+>
 > **约束**：三端只有一套 UI（`shared-ui` 的 `commonMain` → `AppRoot`）与一套 token（颜色 / 字体 / 尺寸 / 动效 / 毛玻璃）；改外观一律改 `shared-ui`，平台壳不得自绘第二套视觉。
 > **适用范围**：`shared-ui` 的 `commonMain` 与三端 actual、Android / iOS / Desktop 壳层的视觉改动、新增组件与页面 ｜ **最后核对**：2026-11-04（五类 token 全部落地后整篇重排）
 > **判据**：① 业务代码零硬编码——裸 `.dp/.sp`、`Color(0x…)`、`MaterialTheme.typography`、动效裸时长 / 裸弹簧一律红，机械守门 = `./gradlew-smart checkDesignTokens`；确属例外的行写 `// design-token-exception: <理由>` ② `grep -c "BottomTabItem(" shared-ui/.../agent/shell/BottomFusionBar.kt` = **3**，且 `tabIndexForPage(page) = page - 1`（门面页无 Tab）③ 布局分支只经 `AppWindowSizeInfo`（`useFusionSidebar = isLandscape && heightSizeClass == Compact`），不得另设断点 ④ 毛玻璃只经 `hazeEffect(state, hazeStyleForIntensity())`，强度 / 模糊 / 噪点取自 `LocalHazeRenderSettings`
@@ -21,6 +23,7 @@
 | §11 | 修订记录 | — | — |
 
 读法：改外观 → §2 找对应 token 的真源与入口；新增组件 → §5 档位 + §4 角色；判断「能不能写死数字」→ 看对应章的「业务禁令与守门」。
+**已迁移到比例布局的页面**（`ProportionalBox` 子树）请改读 [hmp-proportional-layout.md](hmp-proportional-layout.md)，本文件 §2.2 / §4.3 / §5.3 / §5.4 对其不适用。
 
 ## 1. 设计原则
 

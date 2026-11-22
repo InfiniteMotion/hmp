@@ -22,11 +22,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import com.hearablemusic.player.ui.common.design.colors.HelloCardPalette
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
-import com.hearablemusic.player.ui.common.design.typography.medium
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.text.asString
 import com.hearablemusic.player.ui.generated.resources.Res
 import com.hearablemusic.player.ui.generated.resources.card_narrative_avg_daily
@@ -54,9 +55,17 @@ internal fun FamilyNarrativeCard(
     onLongClick: ((SlideCard) -> Unit)? = null,
 ) {
     val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pHair = proportional?.em(ProportionalSteps.HAIR) ?: metrics.hair
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     val c = card.content as NarrativeContent
     val typo = LocalHmpTypo.current
-    val clickMod = modifier.clip(RoundedCornerShape(metrics.section)).let { m ->
+    val clickMod = modifier.clip(RoundedCornerShape(pSection)).let { m ->
         when {
             onLongClick != null -> m.pointerInput(card.cardId) {
                 detectTapGestures(
@@ -73,8 +82,10 @@ internal fun FamilyNarrativeCard(
 
     Card(
         modifier = clickMod,
-        shape = RoundedCornerShape(metrics.section),
+        shape = RoundedCornerShape(pSection),
         colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+        // 与全项目其它 Card 一致：关闭 Material3 默认 1dp 阴影（深底上会在圆角边缘显出一圈假描边）
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Box(
             modifier = Modifier
@@ -84,7 +95,7 @@ internal fun FamilyNarrativeCard(
                         colors = listOf(HelloCardPalette.Narrative.Start.copy(alpha = 0.95f), HelloCardPalette.Narrative.End.copy(alpha = 0.90f)),
                     ),
                 )
-                .padding(horizontal = metrics.section, vertical = metrics.cozy),
+                .padding(horizontal = pSection, vertical = pCozy),
         ) {
             // `SpaceBetween` → `Center`：本卡是"顶部标签 + 一段正文 + 可选脚注"的三段式，
             // 但**中间那段并不存在**。SpaceBetween 会把首尾两段硬推到上下两端，
@@ -95,15 +106,15 @@ internal fun FamilyNarrativeCard(
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.Center,
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(metrics.base)) {
+                Column(verticalArrangement = Arrangement.spacedBy(pBase)) {
                     // ① 顶部标签：时间维度 + 生成时间
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(metrics.compact),
+                        horizontalArrangement = Arrangement.spacedBy(pCompact),
                     ) {
                         Text(
                             text = stringResource(Res.string.card_narrative_header, c.timeRange.zhName()),
-                            style = typo.footnote.medium(),
+                            style = typo.subtitle,
                             color = Color.White.copy(alpha = 0.7f),
                         )
                         Text(
@@ -111,27 +122,24 @@ internal fun FamilyNarrativeCard(
                             style = typo.micro,
                             color = Color.White.copy(alpha = 0.45f),
                             modifier = Modifier
-                                .clip(RoundedCornerShape(metrics.micro))
+                                .clip(RoundedCornerShape(pMicro))
                                 .background(Color.White.copy(alpha = 0.10f))
-                                .padding(horizontal = metrics.micro, vertical = metrics.hair),
+                                .padding(horizontal = pMicro, vertical = pHair),
                         )
                     }
 
-                    // ② 叙事正文（长文案，最多 6 行，超出省略）
-                    // 字号/行高按横屏大卡上调：卡高可达 420dp，13sp 的正文在大卡里会显得"飘"。
+                    // ② 叙事正文：不限制行数，让生成的报告文案完整显示（用户 2026-11-16 定）
                     Text(
                         text = c.narrative,
-                        style = typo.body,
+                        style = typo.footnote,
                         color = Color.White,
-                        maxLines = 6,
-                        overflow = TextOverflow.Ellipsis,
                     )
                 }
 
                 // ③ 底部：日均听歌时长（有值才显示）
                 val avg = c.avgDailyMinutes
                 if (avg != null && avg > 0f) {
-                    Spacer(Modifier.height(metrics.cozy))
+                    Spacer(Modifier.height(pCozy))
                     Text(
                         text = stringResource(Res.string.card_narrative_avg_daily, formatAvgMinutes(avg).asString()),
                         style = typo.caption,
