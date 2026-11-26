@@ -110,12 +110,6 @@ class UserSettingsUseCase(
 
     suspend fun saveGlobalAgentConfig(config: com.hmp.domain.agent.runtime.GlobalAgentConfig) = settingsRepository.saveGlobalAgentConfig(config)
 
-    val autoBatchProcess: Flow<Boolean> = settingsRepository.autoBatchProcess
-
-    suspend fun saveAutoBatchProcess(enabled: Boolean) {
-        settingsRepository.saveAutoBatchProcess(enabled)
-    }
-
     /**
      * 目录管理配置（扫描目录 / 屏蔽目录）。
      *

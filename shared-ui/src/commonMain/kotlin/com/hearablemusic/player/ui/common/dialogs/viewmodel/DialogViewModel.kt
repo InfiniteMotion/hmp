@@ -2,7 +2,6 @@ package com.hearablemusic.player.ui.common.dialogs.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.hearablemusic.player.ui.common.dialogs.controller.DialogManager
 import com.hearablemusic.player.ui.common.navigation.Routes
 import com.hearablemusic.player.ui.generated.resources.Res
 import com.hearablemusic.player.ui.generated.resources.added_to_next_play
@@ -19,30 +18,64 @@ import com.hmp.domain.music.usecase.RemoveFromLibraryUseCase
 import com.hmp.domain.playlist.Playlist
 import com.hmp.domain.playlist.usecase.ManagePlaylistUseCase
 import com.hmp.domain.setting.SettingsRepository
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.jetbrains.compose.resources.getString
 
 /**
- * 统一弹窗 ViewModel。
+ * 统一弹窗 ViewModel：承载所有全局 UI 反馈——弹窗状态 + toast / 导航 / 分享事件。
  *
  * - 文案经 CMP 挂起 getString 获取；歌单名校验为挂起函数，
  *   调用点需在协程内调用。
  * - 音乐详情菜单在渲染端按 menuConfig 组装，VM 不再吐 Compose 资源与 lambda。
+ * - 全局事件总线原在 DialogManager 单例中，现已并入本 VM（应用级，生命周期等同 App）。
  */
 class DialogViewModel(
     private val playbackController: PlaybackController,
     private val managePlaylistUseCase: ManagePlaylistUseCase,
     private val settingsRepository: SettingsRepository,
-    private val dialogManager: DialogManager,
     private val removeFromLibraryUseCase: RemoveFromLibraryUseCase,
 ) : ViewModel() {
 
     // 统一弹窗状态：唯一出口。子状态由消费端从 activeDialog 解构（不再派生 4 条重复 StateFlow）。
     private val _activeDialog = MutableStateFlow<DialogUiState?>(null)
     val activeDialog: StateFlow<DialogUiState?> = _activeDialog.asStateFlow()
+
+    // 全局事件总线：toast / 导航请求 / 分享。容量 16、SUSPEND —— 同帧连发多条不丢事件。
+    private val _dialogEvent = MutableSharedFlow<DialogEvent>(
+        replay = 0,
+        extraBufferCapacity = 16,
+        onBufferOverflow = kotlinx.coroutines.channels.BufferOverflow.SUSPEND,
+    )
+    val dialogEvent: SharedFlow<DialogEvent> = _dialogEvent.asSharedFlow()
+
+    private val idMutex = Mutex()
+    private var nextEventId = 0L
+    private suspend fun allocateEventId(): Long = idMutex.withLock { ++nextEventId }
+
+    /** toast：id 单调取号，同文同毫秒的两条消息也能各自驱动一次。 */
+    fun showMessage(message: String, duration: MessageDuration = MessageDuration.Short) {
+        viewModelScope.launch {
+            _dialogEvent.emit(DialogEvent.Message(message, duration, allocateEventId()))
+        }
+    }
+
+    /** 导航 / 分享等一次性事件。 */
+    fun showDialog(event: DialogEvent) {
+        viewModelScope.launch { _dialogEvent.emit(event) }
+    }
+
+    /** 分享事件（区别于无参的菜单动作 [shareMusic]）。 */
+    fun emitShare(title: String, artist: String, album: String, filePath: String) {
+        showDialog(DialogEvent.ShareMusic(title, artist, album, filePath))
+    }
 
     private var pendingMusicForPlaylist: MusicInfo? = null
 
@@ -130,7 +163,7 @@ class DialogViewModel(
         val currentState = (_activeDialog.value as? DialogViewModel.DialogUiState.MusicDetail)?.state ?: return
         val musicInfo = currentState.musicInfo
 
-        dialogManager.shareMusic(
+        emitShare(
             title = musicInfo.music.title,
             artist = musicInfo.music.artist,
             album = musicInfo.music.album,
@@ -143,7 +176,7 @@ class DialogViewModel(
     fun viewDetail() {
         val currentState = (_activeDialog.value as? DialogUiState.MusicDetail)?.state ?: return
         val musicInfo = currentState.musicInfo
-        dialogManager.showDialog(DialogEvent.NavRequest(Routes.Library.SongDetail(musicInfo.music.id)))
+        showDialog(DialogEvent.NavRequest(Routes.Library.SongDetail(musicInfo.music.id)))
         dismissMusicDetailDialog()
     }
 
@@ -151,20 +184,20 @@ class DialogViewModel(
     fun editTags() {
         val currentState = (_activeDialog.value as? DialogUiState.MusicDetail)?.state ?: return
         val musicInfo = currentState.musicInfo
-        dialogManager.showDialog(DialogEvent.NavRequest(Routes.Library.EditMusicTags(musicInfo.music.id)))
+        showDialog(DialogEvent.NavRequest(Routes.Library.EditMusicTags(musicInfo.music.id)))
         dismissMusicDetailDialog()
     }
 
     // 艺术家 / 专辑：与详情页、编辑页共用同一条 NavRequest 出口（不再让 UI 持 RouteNavigator）
     fun viewArtist() {
         val currentState = (_activeDialog.value as? DialogUiState.MusicDetail)?.state ?: return
-        dialogManager.showDialog(DialogEvent.NavRequest(Routes.Library.Artist(currentState.musicInfo.music.artist)))
+        showDialog(DialogEvent.NavRequest(Routes.Library.Artist(currentState.musicInfo.music.artist)))
         dismissMusicDetailDialog()
     }
 
     fun viewAlbum() {
         val currentState = (_activeDialog.value as? DialogUiState.MusicDetail)?.state ?: return
-        dialogManager.showDialog(DialogEvent.NavRequest(Routes.Library.Album(currentState.musicInfo.music.album)))
+        showDialog(DialogEvent.NavRequest(Routes.Library.Album(currentState.musicInfo.music.album)))
         dismissMusicDetailDialog()
     }
 
@@ -187,14 +220,14 @@ class DialogViewModel(
                 val playlists = allPlaylists.filter { it.id !in systemIds }
 
                 if (playlists.isEmpty()) {
-                    dialogManager.showMessage(getString(Res.string.no_playlists_available))
+                    showMessage(getString(Res.string.no_playlists_available))
                     return@launch
                 }
 
                 // 显示播放列表选择弹窗（详情弹窗自己完成落库）
                 showPlaylistPickerForMusic(playlists = playlists, musicInfo = musicInfo)
             } catch (e: Exception) {
-                dialogManager.showMessage(e.message ?: getString(Res.string.load_playlists_failed))
+                showMessage(e.message ?: getString(Res.string.load_playlists_failed))
             }
         }
     }
@@ -206,7 +239,7 @@ class DialogViewModel(
 
         playbackController.addToNextPlay(musicInfo)
         viewModelScope.launch {
-            dialogManager.showMessage(getString(Res.string.added_to_next_play))
+            showMessage(getString(Res.string.added_to_next_play))
         }
         dismissMusicDetailDialog()
     }
@@ -218,7 +251,7 @@ class DialogViewModel(
 
         playbackController.removeFromPlaylist(musicInfo)
         viewModelScope.launch {
-            dialogManager.showMessage(getString(Res.string.removed_from_current_list))
+            showMessage(getString(Res.string.removed_from_current_list))
         }
         dismissMusicDetailDialog()
     }
@@ -233,7 +266,7 @@ class DialogViewModel(
             playbackController.removeFromPlaylist(musicInfo)
             // 使用标记删除法从音乐库中删除
             removeFromLibraryUseCase(listOf(musicInfo.music.id))
-            dialogManager.showMessage(getString(Res.string.music_deleted))
+            showMessage(getString(Res.string.music_deleted))
             dismissMusicDetailDialog()
         }
     }
@@ -258,7 +291,7 @@ class DialogViewModel(
         if (musicInfo == null) return
         viewModelScope.launch {
             managePlaylistUseCase.addToPlaylist(playlistId = playlist.id, musicId = musicInfo.music.id)
-            dialogManager.showMessage(getString(Res.string.added_to_playlist))
+            showMessage(getString(Res.string.added_to_playlist))
         }
     }
 

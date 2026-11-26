@@ -103,7 +103,7 @@ fun RadioCard(
 
     fun toggle() {
         haptic.performClick()
-        // 额度判定在 HomeViewModel：拦截时由它发 Effect，本卡不再直连 DialogManager
+        // 额度判定在 HomeViewModel：拦截时由它发 Effect，本卡不直接发全局事件
         onToggleRadio(isActive)
     }
 

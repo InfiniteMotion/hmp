@@ -64,7 +64,7 @@ import com.hearablemusic.player.ui.common.design.metrics.LayoutConstraints
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
 import com.hearablemusic.player.ui.common.design.typography.medium
-import com.hearablemusic.player.ui.common.dialogs.viewmodel.DialogManagerViewModel
+import com.hearablemusic.player.ui.common.dialogs.viewmodel.DialogViewModel
 import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
 import com.hearablemusic.player.ui.common.layout.LocalWindowSizeInfo
 import com.hearablemusic.player.ui.common.layout.ProportionalSteps
@@ -157,7 +157,7 @@ fun AIScreen(
     aiSettingsViewModel: AiSettingsViewModel = koinViewModel(),
     navController: NavBackStack<NavKey>,
 ) {
-    val dialogManager = activityViewModel<DialogManagerViewModel>().dialogManager
+    val dialogViewModel = activityViewModel<DialogViewModel>()
     val metrics = LocalHmpMetrics.current
     // 7.7 比例布局：scope 为空时逐项回退旧 token
     val proportional = LocalProportionalScope.current
@@ -208,7 +208,7 @@ fun AIScreen(
                 is AiSettingsEffect.ShowMessage -> {
                     // 单条文案解析失败不能杀掉 collector，否则之后的测试/拉模型提示全部丢失
                     val text = runCatching { effect.text.resolveForEffect() }.getOrNull() ?: return@collect
-                    dialogManager.showMessage(text)
+                    dialogViewModel.showMessage(text)
                 }
             }
         }

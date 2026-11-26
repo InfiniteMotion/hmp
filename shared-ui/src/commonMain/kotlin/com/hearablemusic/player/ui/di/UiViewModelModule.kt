@@ -10,8 +10,6 @@ import com.hearablemusic.player.ui.agent.monitor.AgentMonitorViewModel
 import com.hearablemusic.player.ui.agent.monitor.AuditLogViewModel
 import com.hearablemusic.player.ui.agent.shell.RadioConsoleController
 import com.hearablemusic.player.ui.agent.shell.RadioConsoleViewModel
-import com.hearablemusic.player.ui.common.dialogs.controller.DialogManager
-import com.hearablemusic.player.ui.common.dialogs.viewmodel.DialogManagerViewModel
 import com.hearablemusic.player.ui.common.dialogs.viewmodel.DialogViewModel
 import com.hearablemusic.player.ui.common.pages.IntroViewModel
 import com.hearablemusic.player.ui.common.viewmodel.ThemeViewModel
@@ -33,7 +31,6 @@ import com.hearablemusic.player.ui.settings.viewmodel.BackupViewModel
 import com.hearablemusic.player.ui.settings.viewmodel.LyricsSettingsPageViewModel
 import com.hearablemusic.player.ui.settings.viewmodel.LyricsSettingsViewModel
 import com.hearablemusic.player.ui.settings.viewmodel.ProfileSettingsViewModel
-import com.hearablemusic.player.ui.settings.viewmodel.RecommendationViewModel
 import com.hearablemusic.player.ui.settings.viewmodel.SettingsViewModel
 import com.hearablemusic.player.ui.settings.viewmodel.UserUsageDataViewModel
 import org.koin.core.module.dsl.viewModel
@@ -58,11 +55,9 @@ val uiViewModelModule = module {
     includes(chatGatewayModule)
 
     // 跨端单例（无平台依赖）
-    single { DialogManager() }
     single { RadioConsoleController() }
 
-    viewModel { DialogManagerViewModel(get()) }
-    viewModel { DialogViewModel(get(), get(), get(), get(), get()) }
+    viewModel { DialogViewModel(get(), get(), get(), get()) }
 
     viewModel { GalleryViewModel(get(), get(), get(), get(), get()) }
     viewModel { LibrarySettingsViewModel(get(), get(), get(), get(), get(), get(), get()) }
@@ -86,8 +81,7 @@ val uiViewModelModule = module {
     viewModel { AgentConfigViewModel(get(), get()) }
     viewModel { LyricsSettingsViewModel(get()) }
     viewModel { LyricsSettingsPageViewModel(get(), get()) }
-    viewModel { RecommendationViewModel(get(), get()) }
-    viewModel { UserUsageDataViewModel(get<com.hmp.domain.music.MusicRepository>(), get<com.hmp.domain.agent.runtime.MasterAgent>()) }
+    viewModel { UserUsageDataViewModel(get<com.hmp.domain.music.MusicRepository>(), get<com.hmp.domain.agent.runtime.MasterAgent>(), get()) }
     viewModel { ChatViewModel(get(), get(), get(), get(), get()) }
     viewModel { AuditLogViewModel(get()) }
     viewModel { AgentMonitorViewModel(get(), get(), get()) }

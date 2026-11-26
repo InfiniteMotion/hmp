@@ -6,7 +6,7 @@ sealed class DialogEvent {
     data class Message(
         val message: String,
         val duration: MessageDuration = MessageDuration.Short,
-        /** 由 DialogManager 单调取号：同文同毫秒的两条消息也要能重新驱动 toast。 */
+        /** 由 DialogViewModel 单调取号：同文同毫秒的两条消息也要能重新驱动 toast。 */
         val id: Long,
     ) : DialogEvent()
 

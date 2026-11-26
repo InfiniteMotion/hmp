@@ -7,12 +7,8 @@ import com.hmp.domain.music.usecase.GetAllMusicUseCase
 import com.hmp.domain.music.usecase.LibraryScanUseCase
 import com.hmp.domain.setting.model.AiAccessMode
 import com.hmp.domain.setting.usecase.UserSettingsUseCase
-import kotlinx.coroutines.channels.BufferOverflow
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -37,11 +33,6 @@ data class IntroUiState(
     val aiAccessMode: AiAccessMode = AiAccessMode.FREE,
 )
 
-/** 引导页的跨屏动作：AI 补全在 RecommendationViewModel，由组合点转发（扫描已收进本 VM）。 */
-sealed interface IntroEffect {
-    data object StartAiAutoProcess : IntroEffect
-}
-
 class IntroViewModel(
     userSettingsUseCase: UserSettingsUseCase,
     private val scanUseCase: LibraryScanUseCase,
@@ -50,13 +41,6 @@ class IntroViewModel(
 
     private val _uiState = MutableStateFlow(IntroUiState())
     val uiState: StateFlow<IntroUiState> = _uiState.asStateFlow()
-
-    private val _effect = MutableSharedFlow<IntroEffect>(
-        replay = 0,
-        extraBufferCapacity = 1,
-        onBufferOverflow = BufferOverflow.DROP_OLDEST,
-    )
-    val effect: SharedFlow<IntroEffect> = _effect.asSharedFlow()
 
     init {
         // 原来在 composable 里 koinInject<UserSettingsUseCase>() 直接读，现在经 VM。
@@ -117,12 +101,10 @@ class IntroViewModel(
 
     /** 扫描结束：推进步骤，并按 AI 接入模式决定是否自动触发批量补全（UI 不再读业务态分支）。 */
     fun onScanCompleted() {
-        val autoProcess = _uiState.value.aiAccessMode == AiAccessMode.FREE
         _uiState.update {
             it.copy(showScanDialog = false, scanCompleted = true, step = 2)
         }
-        if (autoProcess) {
-            viewModelScope.launch { _effect.emit(IntroEffect.StartAiAutoProcess) }
-        }
+        // AI 富化已全托管给 MasterAgent（启动即 initialize → startEnrich，且幂等），
+        // 引导页不再手动触发 —— 原 RecommendationViewModel 的转发入口已随该 VM 一起删除。
     }
 }

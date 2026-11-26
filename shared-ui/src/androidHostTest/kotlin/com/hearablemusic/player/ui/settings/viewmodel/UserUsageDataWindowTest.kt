@@ -2,12 +2,14 @@ package com.hearablemusic.player.ui.settings.viewmodel
 
 import com.hmp.domain.agent.runtime.MasterAgent
 import com.hmp.domain.music.MusicRepository
+import com.hmp.domain.music.usecase.GetDailyMusicRecommendationUseCase
 import com.hmp.domain.setting.model.WindowedUsageAnalytics
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -35,6 +37,7 @@ class UserUsageDataWindowTest {
     private val dispatcher: TestDispatcher = StandardTestDispatcher()
     private val repository = mockk<MusicRepository>()
     private val masterAgent = mockk<MasterAgent>()
+    private val getDailyMusicRecommendationUseCase = mockk<GetDailyMusicRecommendationUseCase>()
 
     private val emptyAnalytics = WindowedUsageAnalytics(
         totalListeningMinutes = 0,
@@ -48,6 +51,7 @@ class UserUsageDataWindowTest {
     fun setUp() {
         Dispatchers.setMain(dispatcher)
         every { masterAgent.userMemory } returns null
+        every { getDailyMusicRecommendationUseCase.getRecentListeningDurations() } returns emptyFlow()
     }
 
     @After
@@ -64,7 +68,7 @@ class UserUsageDataWindowTest {
     fun defaultWindowIsThirtyDays_andThatIsWhatTheCardMeans() = runTest(dispatcher) {
         stubOverviewOk()
 
-        UserUsageDataViewModel(repository, masterAgent)
+        UserUsageDataViewModel(repository, masterAgent, getDailyMusicRecommendationUseCase)
         runCurrent()
 
         // D5-09：卡片写「总听歌时长」，取数却是这条 30 天窗口 —— 先钉住"确实是 30"，
@@ -77,7 +81,7 @@ class UserUsageDataWindowTest {
         coEvery { repository.getWindowedAnalytics(any()) } throws IllegalStateException("迁移后缺列")
         coEvery { repository.getWindowedSourceBreakdown(any()) } returns emptyMap()
 
-        val vm = UserUsageDataViewModel(repository, masterAgent)
+        val vm = UserUsageDataViewModel(repository, masterAgent, getDailyMusicRecommendationUseCase)
         runCurrent()
 
         assertEquals(Dimension.OVERVIEW, vm.uiState.value.windowed.failedDimension)
@@ -90,7 +94,7 @@ class UserUsageDataWindowTest {
     fun genuinelyEmptyWindow_isNotReportedAsFailure() = runTest(dispatcher) {
         stubOverviewOk()
 
-        val vm = UserUsageDataViewModel(repository, masterAgent)
+        val vm = UserUsageDataViewModel(repository, masterAgent, getDailyMusicRecommendationUseCase)
         runCurrent()
 
         // 这条与上一条是成对的：只断言"失败会标记"，很容易顺手把空结果也标成失败
@@ -102,7 +106,7 @@ class UserUsageDataWindowTest {
     fun firstFrameIsLoading_notEmptyHint() = runTest(dispatcher) {
         stubOverviewOk()
 
-        val vm = UserUsageDataViewModel(repository, masterAgent)
+        val vm = UserUsageDataViewModel(repository, masterAgent, getDailyMusicRecommendationUseCase)
         // init 里的协程还没跑：首帧必须是加载态，而不是先闪一次"暂无数据"再跳变
         assertTrue(vm.uiState.value.windowed.isLoading)
 

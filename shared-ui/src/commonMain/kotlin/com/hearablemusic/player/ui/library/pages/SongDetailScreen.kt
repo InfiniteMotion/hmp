@@ -117,7 +117,8 @@ fun SongDetailScreen(
     val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     // 手动调用 loadSongDetail 方法，传入 musicId
     // 同时监听返回栈变化：从标签编辑页返回后重新加载，展示最新标签
-    LaunchedEffect(musicId, navController.size) {
+    // VM 绑定 entry；owner 变化会换新实例，故把 VM 也作为 key —— VM 一换就重新加载，避免停在空初值。
+    LaunchedEffect(musicId, navController.size, viewModel) {
         viewModel.loadSongDetail(musicId)
     }
     val uiState by viewModel.uiState.collectAsState()

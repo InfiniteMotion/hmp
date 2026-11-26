@@ -185,12 +185,6 @@ class FakeSettingsRepository : SettingsRepository {
         _customEqualizerLevels.value = levels
     }
 
-    private val _autoBatchProcess = MutableStateFlow(true)
-    override val autoBatchProcess: Flow<Boolean> = _autoBatchProcess.asStateFlow()
-    override suspend fun saveAutoBatchProcess(enabled: Boolean) {
-        _autoBatchProcess.value = enabled
-    }
-
     private val _lyricsPlayerConfig = MutableStateFlow("{}")
     override val lyricsPlayerConfig: Flow<String> = _lyricsPlayerConfig.asStateFlow()
     override suspend fun saveLyricsPlayerConfig(json: String) {

@@ -5,7 +5,7 @@
 不计入退出码 —— 它们依赖变量名/类型名启发式，需要人看一眼才能定性。
 
 按注入类型判定，不按关键字一刀切：
-`koinInject<PlatformServices>` / `PlaybackController` / `DialogManager` 等平台门面是允许的，
+`koinInject<PlatformServices>` / `PlaybackController` / `PresenceBus` 等平台门面是允许的，
 只有 Repository / UseCase / MasterAgent 这类业务对象才算违规。
 
 用法：
@@ -27,7 +27,6 @@ SRC = ROOT / "shared-ui" / "src" / "commonMain" / "kotlin"
 PLATFORM_FACADES = {
     "PlatformServices",
     "PlaybackController",
-    "DialogManager",
     "PresenceBus",
     "ChatEntryBroker",
     "RadioConsoleController",
@@ -51,24 +50,25 @@ SCATTERED_ALLOWLIST: set[tuple[str, str]] = set()
 # 跨屏共享数据投影白名单（§2 第 7 条）：这些 VM 允许暴露多个公开 StateFlow。
 SHARED_VM_ALLOWLIST = {
     "SettingsViewModel",
-    "RecommendationViewModel",
 }
 
 # 应用级（activity scope）VM 白名单：只有这些类型允许用 activityViewModel()。
-# 屏级 VM 必须用 koinViewModel() 绑定 entry —— 否则状态会跨屏共享、并在离开页面后残留，
-# 那正是 7.5 拆分（Gallery / 曲库设置 / 歌单详情 / 歌单管理）要消灭的形态。
-# 例外说明：PlayerScreenViewModel 是**常驻页**（播放页与四个 Tab 一样出栈不销毁，用户 2026-11-10 口径），
-# 因此按应用级登记；不要把它当漏网形态再改回 koinViewModel()。
+# 判据见 docs/spec/hmp-viewmodel-scoping.md：作用域由状态归属决定，数据靠可自恢复数据源存活。
+# 属于应用级的情况：① 跨屏共享 / 用户持久数据 / 全局运行态（AppRoot/Theme/Dialog/Settings/
+#   Playlist/Player/UserUsageData）；② 常驻 Tab 页的数据承载（Gallery / Home）。
+# 不在白名单者一律 koinViewModel()（绑 entry）：交互态离屏即清理；数据型须能自恢复。
+#   参数驱动一次性加载的页面（ArtistAlbum/SongDetail/PlaylistScreen）也是页面级 ——
+#   其 LaunchedEffect(参数) 必须把 VM 实例也作为 key，VM 换实例时重新加载（见规范 §2.1）。
 APP_SCOPED_VMS = {
     "AppRootViewModel",
-    "DialogManagerViewModel",
     "DialogViewModel",
     "ThemeViewModel",
     "SettingsViewModel",
     "PlaylistViewModel",
     "PlayerScreenViewModel",
-    "RecommendationViewModel",
     "UserUsageDataViewModel",
+    "GalleryViewModel",
+    "HomeViewModel",
 }
 
 
@@ -259,11 +259,29 @@ def hint_pseudo_events(path: Path, text: str):
     return []
 
 
+def hint_param_driven_load(path: Path, text: str):
+    """Screen 用导航参数一次性触发 VM 加载，且 VM 内是 MutableStateFlow 存结果。
+
+    这是「参数驱动的一次性加载」脆弱形态（见 hmp-viewmodel-scoping.md §2/§6）：
+    entry 回收后参数没变、effect 不重跑，页面会空掉且无法自恢复。
+    仅提示不阻塞：部分场景（表单草稿）重建回空是可接受的。
+    """
+    if not path.name.endswith(SCREEN_SUFFIXES):
+        return []
+    if not re.search(r"LaunchedEffect\s*\([^)]*\w+[^)]*\)\s*\{", text):
+        return []
+    loads = re.findall(r"(?:viewModel|viewModelName|\w+ViewModel)\.(load\w*|getSelected\w*)\s*\(", text)
+    if not loads:
+        return []
+    return [(1, f"参数驱动的加载：{', '.join(sorted(set(loads)))}（确认数据源可自恢复，见 VM 作用域规范 §2）")]
+
+
 HINT_RULES = (
     ("R1-state-in-ui", hint_screen_state),
     ("R3-vm-action", hint_screen_actions),
     ("R4-business-type", hint_screen_business_types),
     ("R5-pseudo-event", hint_pseudo_events),
+    ("R6-param-driven-load", hint_param_driven_load),
 )
 
 

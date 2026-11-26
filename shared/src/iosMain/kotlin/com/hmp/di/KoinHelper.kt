@@ -104,8 +104,6 @@ suspend fun getSettingsCustomMode(): String = getUserSettingsUseCase().customMod
 
 suspend fun getSettingsBackgroundStyle(): String = getUserSettingsUseCase().backgroundStyle.first()
 
-suspend fun getSettingsAutoBatchProcess(): Boolean = getUserSettingsUseCase().autoBatchProcess.first()
-
 suspend fun getLabelNamesByTypeFirst(category: LabelCategory): List<LabelName> = getMusicLabelUseCase().getLabelNamesByType(category).first()
 
 suspend fun getMusicWithExtraCount(): Int = getGetAllMusicUseCase().getMusicWithExtraCount().first()

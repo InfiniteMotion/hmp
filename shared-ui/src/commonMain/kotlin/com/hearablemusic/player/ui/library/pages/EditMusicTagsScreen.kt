@@ -44,10 +44,11 @@ import androidx.navigation3.runtime.NavKey
 import com.hearablemusic.player.ui.common.components.base.TitleWidget
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
-import com.hearablemusic.player.ui.common.dialogs.controller.DialogManager
+import com.hearablemusic.player.ui.common.dialogs.viewmodel.DialogViewModel
 import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
 import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.pages.base.ScrollableSubScreen
+import com.hearablemusic.player.ui.common.util.activityViewModel
 import com.hearablemusic.player.ui.common.util.decodeToImageBitmap
 import com.hearablemusic.player.ui.generated.resources.Res
 import com.hearablemusic.player.ui.generated.resources.chevron_down
@@ -81,7 +82,6 @@ import com.hearablemusic.player.ui.player.components.MiniPlayerSafeSpacer
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
-import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 
 @Composable
@@ -100,7 +100,7 @@ fun EditMusicTagsScreen(
     val pHair = proportional?.em(ProportionalSteps.HAIR) ?: metrics.hair
     val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
     val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
-    val dialogManager: DialogManager = koinInject()
+    val dialogViewModel: DialogViewModel = activityViewModel()
     // 唯一状态出口：业务态、加载态、保存态都在这里
     val uiState by viewModel.uiState.collectAsState()
     val typo = LocalHmpTypo.current
@@ -109,23 +109,23 @@ fun EditMusicTagsScreen(
         viewModel.loadTags(musicId)
     }
 
-    // 一次性效果：VM 不持有导航器与 DialogManager，toast / 返回由组合点消费
+    // 一次性效果：VM 不持有导航器与事件总线，toast / 返回由组合点消费
     LaunchedEffect(Unit) {
         viewModel.effect.collect { effect ->
             when (effect) {
                 is EditMusicTagsEffect.Saved -> {
-                    dialogManager.showMessage(getString(Res.string.tags_saved))
+                    dialogViewModel.showMessage(getString(Res.string.tags_saved))
                     navController.removeLastOrNull()
                 }
 
                 is EditMusicTagsEffect.Failed -> {
-                    dialogManager.showMessage(
+                    dialogViewModel.showMessage(
                         getString(Res.string.tags_save_failed, effect.message.orEmpty()),
                     )
                 }
 
                 is EditMusicTagsEffect.MusicNotFound -> {
-                    dialogManager.showMessage(getString(Res.string.music_not_found))
+                    dialogViewModel.showMessage(getString(Res.string.music_not_found))
                 }
             }
         }

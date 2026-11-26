@@ -35,7 +35,7 @@ data class BackupUiState(
     val isBusy: Boolean = false,
 )
 
-/** 一次性效果：toast 由组合点消费，VM 不持有 DialogManager / NavBackStack。 */
+/** 一次性效果：toast 由组合点消费，VM 不持有全局事件总线 / NavBackStack。 */
 sealed interface BackupEffect {
     data class Message(val text: UiText) : BackupEffect
     data object RestoreSucceeded : BackupEffect

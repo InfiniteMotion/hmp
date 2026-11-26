@@ -66,7 +66,6 @@ import com.hearablemusic.player.ui.common.dialogs.PlaylistPickerDialog
 import com.hearablemusic.player.ui.common.dialogs.TimerDialog
 import com.hearablemusic.player.ui.common.dialogs.base.MessageToast
 import com.hearablemusic.player.ui.common.dialogs.viewmodel.DialogEvent
-import com.hearablemusic.player.ui.common.dialogs.viewmodel.DialogManagerViewModel
 import com.hearablemusic.player.ui.common.dialogs.viewmodel.DialogViewModel
 import com.hearablemusic.player.ui.common.layout.LocalShellInsets
 import com.hearablemusic.player.ui.common.layout.LocalTitleBarInset
@@ -126,7 +125,6 @@ fun AppRoot(darkTheme: Boolean) {
 
     val settingsViewModel: SettingsViewModel = activityViewModel()
     val themeViewModel: ThemeViewModel = activityViewModel()
-    val dialogManagerViewModel: DialogManagerViewModel = activityViewModel()
     val dialogViewModel: DialogViewModel = activityViewModel()
     val platformServices = koinInject<com.hearablemusic.player.ui.platform.PlatformServices>()
     // 7.5 P1：播放态投影与动作直接走平台门面（旧 VM 是 controller 的零逻辑包装）
@@ -149,7 +147,6 @@ fun AppRoot(darkTheme: Boolean) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    val dialogManager = dialogManagerViewModel.dialogManager
     // 订阅调色板、当前曲目与播放状态
     val currentMusic by playbackController.currentPlayingMusic.collectAsState()
     val paletteColors by themeViewModel.paletteColors.collectAsState()
@@ -207,7 +204,7 @@ fun AppRoot(darkTheme: Boolean) {
     // 全局对话框事件的唯一消费点：toast / 导航 / 分享都在这里直达，
     // 不再把 SharedFlow 变成 StateFlow 后让两个 LaunchedEffect 分头读同一份状态。
     LaunchedEffect(Unit) {
-        dialogManager.dialogEvent.collect { event ->
+        dialogViewModel.dialogEvent.collect { event ->
             when (event) {
                 is DialogEvent.Message -> messageQueue = (messageQueue + event).takeLast(5)
 

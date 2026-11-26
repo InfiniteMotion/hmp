@@ -128,9 +128,6 @@ class MinimalSettingsRepository : SettingsRepository {
     override val customEqualizerLevels: Flow<FloatArray> get() = kotlinx.coroutines.flow.flowOf(FloatArray(0))
     override suspend fun saveCustomEqualizerLevels(levels: FloatArray) = unused()
 
-    override val autoBatchProcess: Flow<Boolean> get() = kotlinx.coroutines.flow.flowOf(true)
-    override suspend fun saveAutoBatchProcess(enabled: Boolean) = unused()
-
     override val lyricsPlayerConfig: Flow<String> get() = kotlinx.coroutines.flow.flowOf("{}")
     override suspend fun saveLyricsPlayerConfig(json: String) = unused()
     override suspend fun getLyricsPlayerConfig(): String = "{}"

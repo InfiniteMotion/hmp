@@ -109,15 +109,4 @@ class UserSettingsUseCaseTest {
         useCase.saveIsLoadMusic(true)
         assertTrue(useCase.isLoadMusic.first())
     }
-
-    @Test
-    fun autoBatchProcess_defaultTrue() = runTest {
-        assertTrue(useCase.autoBatchProcess.first())
-    }
-
-    @Test
-    fun saveAndReadAutoBatchProcess() = runTest {
-        useCase.saveAutoBatchProcess(false)
-        assertFalse(useCase.autoBatchProcess.first())
-    }
 }

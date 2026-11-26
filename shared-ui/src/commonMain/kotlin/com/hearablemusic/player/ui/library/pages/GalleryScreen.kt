@@ -17,9 +17,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import com.hearablemusic.player.ui.common.components.base.SearchButton
@@ -27,7 +31,6 @@ import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
 import com.hearablemusic.player.ui.common.dialogs.PlaylistPickerDialog
 import com.hearablemusic.player.ui.common.dialogs.base.ConfirmDialog
-import com.hearablemusic.player.ui.common.dialogs.viewmodel.DialogManagerViewModel
 import com.hearablemusic.player.ui.common.dialogs.viewmodel.DialogViewModel
 import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
 import com.hearablemusic.player.ui.common.layout.LocalTopInset
@@ -69,17 +72,15 @@ import com.hearablemusic.player.ui.playlist.viewmodel.PlaylistViewModel
 import com.hmp.domain.music.MusicInfo
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
-import org.koin.compose.viewmodel.koinViewModel
 
 @Composable
 fun GalleryScreen(
     // 屏级 VM：列表 / 排序 / 两条确认链都归本屏，entry 随 Tabs 常驻
-    galleryViewModel: GalleryViewModel = koinViewModel(),
+    galleryViewModel: GalleryViewModel = activityViewModel(),
     // 7.5 P1：旧 VM 是 controller 的零逻辑包装，直接用平台门面（白名单允许）
     playbackController: PlaybackController = koinInject(),
     dialogViewModel: DialogViewModel = activityViewModel(),
     playlistViewModel: PlaylistViewModel = activityViewModel(),
-    dialogManagerViewModel: DialogManagerViewModel = activityViewModel(),
     navController: NavBackStack<NavKey>,
 ) {
     val isPlaying by playbackController.isPlaying.collectAsState()
@@ -91,7 +92,6 @@ fun GalleryScreen(
     val userCustomPlaylistsState by playlistViewModel.userCustomPlaylistsState.collectAsState()
     val userCustomPlaylists = (userCustomPlaylistsState as? LoadState.Success)?.data ?: emptyList()
     val currentPlayingIndex = musicInfoList.indexOfFirst { it.music.id == currentPlayingMusic?.music?.id }.takeIf { it >= 0 }
-    val dialogManager = dialogManagerViewModel.dialogManager
 
     val onPlay: (MusicInfo) -> Unit = galleryViewModel::onPlay
     val addToPlaylist = playbackController::addToPlaylist
@@ -122,7 +122,7 @@ fun GalleryScreen(
         galleryViewModel.effect.collect { effect ->
             when (effect) {
                 is GalleryEffect.SongsAdded ->
-                    dialogManager.showMessage(commonFormat(addedNSongsMessageFormat, effect.count))
+                    dialogViewModel.showMessage(commonFormat(addedNSongsMessageFormat, effect.count))
             }
         }
     }
@@ -198,7 +198,11 @@ fun GalleryScreen(
     // rememberLazyListState，弹窗或播放状态触发重组时会被重建、滚动位置回到顶部。
     // 由本页持有并传入，位置跨重组稳定。
     val scrollState = rememberLazyListState()
+    // 顶栏实测高度（px）：排序面板展开时顶栏变高，离焦窗口须跟随。
+    // 放在 ProportionalBox 外，避免 SubcomposeLayout 重组时 remember 被重建；0 表示尚未测量。
+    var measuredTopBarHeightPx by remember { mutableStateOf(0f) }
     val topInset = LocalTopInset.current
+    val density = LocalDensity.current
     ProportionalBox(modifier = Modifier.fillMaxSize()) { pageScope ->
         val titleGap = pageScope.em(ProportionalSteps.COZY)
         val hPadding = pageScope.w(0.04f)
@@ -228,7 +232,12 @@ fun GalleryScreen(
                     listState = scrollState,
                     isPlaying = isPlaying,
                     state = musicListState,
-                    headerBlurHeight = glassBarHeight,
+                    // 离焦高度跟随顶栏实测高度（含排序面板展开动画）；首帧未测量时用静态公式兜底。
+                    headerBlurHeight = if (measuredTopBarHeightPx > 0f) {
+                        with(density) { measuredTopBarHeightPx.toDp() }
+                    } else {
+                        glassBarHeight
+                    },
                 )
             }
 
@@ -237,7 +246,9 @@ fun GalleryScreen(
             Column(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .fillMaxWidth(),
+                    .fillMaxWidth()
+                    // 实测顶栏高度：排序面板展开/收起（含动画）时同步离焦窗口高度。
+                    .onGloballyPositioned { measuredTopBarHeightPx = it.size.height.toFloat() },
             ) {
                 // 状态栏让位区（玻璃覆盖，内容不顶到状态栏图标）
                 Spacer(Modifier.height(topInset))

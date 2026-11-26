@@ -61,7 +61,7 @@ data class EditMusicTagsUiState(
 
 /**
  * 一次性效果：toast / 返回 / 错误提示，消费一次即消失，不进 [EditMusicTagsUiState]。
- * 形态同 `DialogManager` 的 `SharedFlow<DialogEvent>`；VM 不持有 NavBackStack / RouteNavigator。
+ * 形态同全局事件总线的 `SharedFlow<DialogEvent>`；VM 不持有 NavBackStack / RouteNavigator。
  */
 sealed interface EditMusicTagsEffect {
     data object Saved : EditMusicTagsEffect
@@ -84,7 +84,7 @@ class EditMusicTagsViewModel(
     )
     val uiState: StateFlow<EditMusicTagsUiState> = _uiState.asStateFlow()
 
-    /** 一次性效果通道：与 DialogManager 同配置，缓冲 1 条，消费方还没订阅也不丢。 */
+    /** 一次性效果通道：缓冲 1 条，消费方还没订阅也不丢。 */
     private val _effect = MutableSharedFlow<EditMusicTagsEffect>(
         replay = 0,
         extraBufferCapacity = 1,

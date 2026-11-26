@@ -17,7 +17,9 @@ import com.hmp.domain.agent.profile.ProfileNarrativeState
 import com.hmp.domain.agent.runtime.MasterAgent
 import com.hmp.domain.music.HourlyDistributionRow
 import com.hmp.domain.music.MusicRepository
+import com.hmp.domain.music.usecase.GetDailyMusicRecommendationUseCase
 import com.hmp.domain.setting.model.LabelCountEntry
+import com.hmp.domain.setting.model.ListeningDuration
 import com.hmp.domain.setting.model.RecentPlaybackEntry
 import com.hmp.domain.setting.model.TopPlayedEntry
 import com.hmp.domain.setting.model.WindowedUsageAnalytics
@@ -68,11 +70,14 @@ data class UserUsageDataUiState(
     val dimension: Dimension = Dimension.OVERVIEW,
     val timeRange: NarrativeTimeRange = NarrativeTimeRange.MONTH,
     val windowed: WindowedBundle = WindowedBundle(),
+    /** 近 7 日收听时长（用户页折线；原属 RecommendationViewModel）。 */
+    val recentListeningDurations: List<ListeningDuration> = emptyList(),
 )
 
 class UserUsageDataViewModel(
     private val musicRepository: MusicRepository,
     private val masterAgent: MasterAgent,
+    getDailyMusicRecommendationUseCase: GetDailyMusicRecommendationUseCase,
 ) : ViewModel() {
 
     // ── ① 累计画像区：init 加载一次，只需要人格数据 ──
@@ -96,9 +101,14 @@ class UserUsageDataViewModel(
     private val _windowed = MutableStateFlow(WindowedBundle())
     private val windowed: StateFlow<WindowedBundle> = _windowed.asStateFlow()
 
+    // ── ④ 近 7 日收听时长（原 RecommendationViewModel 折线数据）──
+    private val recentListeningDurations: StateFlow<List<ListeningDuration>> =
+        getDailyMusicRecommendationUseCase.getRecentListeningDurations()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     /**
-     * 唯一状态出口；内部仍用 4 条私有流驱动加载，UI 不再逐字段订阅。
-     * 用 `Eagerly` 而不是 `WhileSubscribed`：四个源都是本地 MutableStateFlow，
+     * 唯一状态出口；内部用 5 条私有流驱动加载，UI 不再逐字段订阅。
+     * 用 `Eagerly` 而不是 `WhileSubscribed`：四个筛选/画像源都是本地 MutableStateFlow，
      * 常驻收集无额外开销，且能让 `uiState.value` 始终反映最新值（测试直读 `.value` 依赖这一点）。
      */
     val uiState: StateFlow<UserUsageDataUiState> = combine(
@@ -106,8 +116,9 @@ class UserUsageDataViewModel(
         dimension,
         timeRange,
         windowed,
-    ) { personality, dimension, timeRange, windowed ->
-        UserUsageDataUiState(personality, dimension, timeRange, windowed)
+        recentListeningDurations,
+    ) { personality, dimension, timeRange, windowed, durations ->
+        UserUsageDataUiState(personality, dimension, timeRange, windowed, durations)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, UserUsageDataUiState())
 
     init {

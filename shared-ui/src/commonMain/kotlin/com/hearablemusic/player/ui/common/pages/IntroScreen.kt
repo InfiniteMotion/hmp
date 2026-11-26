@@ -75,7 +75,6 @@ import com.hearablemusic.player.ui.generated.resources.scan_finished
 import com.hearablemusic.player.ui.generated.resources.start_experience
 import com.hearablemusic.player.ui.generated.resources.welcome_to
 import com.hearablemusic.player.ui.platform.PlatformServices
-import com.hearablemusic.player.ui.settings.viewmodel.RecommendationViewModel
 import com.hearablemusic.player.ui.settings.viewmodel.SettingsViewModel
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
@@ -88,7 +87,6 @@ import org.koin.compose.viewmodel.koinViewModel
 @Composable
 fun IntroScreen(
     settingsViewModel: SettingsViewModel,
-    recommendationViewModel: RecommendationViewModel,
     onFinished: () -> Unit,
     /**
      * 是否跳过首个「权限」步（桌面：无运行时权限体系，该步无意义）。
@@ -110,16 +108,9 @@ fun IntroScreen(
     // 7.5 P1：引导阶段态收进 IntroViewModel 的单一 uiState
     val introState by viewModel.uiState.collectAsState()
     LaunchedEffect(Unit) { viewModel.onStart(skipPermissionStep) }
-    // 扫描进度与总量在统一 uiState 里；扫描动作也在 VM 内发起，经组合点转发的只剩 AI 补全。
+    // 扫描进度与总量在统一 uiState 里；扫描动作与 AI 补全都在 VM 内发起，组合点只渲染。
     val isScanning = introState.isScanning
     val musicCount = introState.musicCount
-    LaunchedEffect(Unit) {
-        viewModel.effect.collect { effect ->
-            when (effect) {
-                IntroEffect.StartAiAutoProcess -> recommendationViewModel.startAutoProcessWithCurrentProvider()
-            }
-        }
-    }
     val hazeMode by settingsViewModel.hazeMode.collectAsState(DEFAULT_HAZE_MODE)
     val hazeMaterialPreset by settingsViewModel.hazeMaterialPreset.collectAsState(DEFAULT_HAZE_MATERIAL_PRESET)
     val hazeBlurRadius by settingsViewModel.hazeBlurRadius.collectAsState(DEFAULT_HAZE_BLUR_RADIUS)

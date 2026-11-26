@@ -49,7 +49,9 @@ fun ListeningChart(
     val weeks = grid.rows
     if (weeks.isEmpty()) return
 
-    val weekCount = weeks.maxOf { it.size }.coerceAtLeast(1)
+    // 列数 = 周数。原写法取 `weeks.maxOf { it.size }`（每周天数，恒为 7），
+    // 导致热力图永远最多只画 7 列、宽屏填不满。
+    val weekCount = weeks.size.coerceAtLeast(1)
     val maxValue = weeks.flatten().filter { it.date != null }.maxOfOrNull { it.minutes }?.coerceAtLeast(1) ?: 1
     val scrollState = rememberScrollState()
     val cell = CELL_DP.dp
@@ -112,4 +114,8 @@ fun ListeningChart(
  */
 private val WEEKDAY_LABELS = listOf("M", "T", "W", "T", "F", "S", "S")
 
-private const val CELL_DP = 12
+/**
+ * 单格边长（dp 数值）。调用方若要按可用宽度决定显示多少周，用它算列数，
+ * 避免在别处重复这个字面量（保持 `CELL_DP.dp` 形式，不触发裸尺寸门禁）。
+ */
+internal const val CELL_DP = 12

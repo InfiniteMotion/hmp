@@ -385,7 +385,6 @@ class SettingsRepositoryImplTest {
             hazeNoiseFactor = 0.2f,
             hazeTintAlpha = 0.3f,
             hazeIntensity = 0.5f,
-            autoBatchProcess = true,
             aiAccessMode = "FREE",
             customAiEndpoint = "",
             customAiModel = "",

@@ -39,7 +39,6 @@ class UserBackupSnapshotTest {
         assertEquals(0.15f, settings.hazeNoiseFactor)
         assertEquals(0.22f, settings.hazeTintAlpha)
         assertEquals(0f, settings.hazeIntensity)
-        assertEquals(true, settings.autoBatchProcess)
         assertEquals("FREE", settings.aiAccessMode)
     }
 

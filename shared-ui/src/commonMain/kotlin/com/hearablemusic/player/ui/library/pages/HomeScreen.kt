@@ -33,7 +33,7 @@ import com.hearablemusic.player.ui.common.components.base.HMPCard
 import com.hearablemusic.player.ui.common.components.base.HMPTextField
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
-import com.hearablemusic.player.ui.common.dialogs.viewmodel.DialogManagerViewModel
+import com.hearablemusic.player.ui.common.dialogs.viewmodel.DialogViewModel
 import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
 import com.hearablemusic.player.ui.common.layout.LocalShellInsets
 import com.hearablemusic.player.ui.common.layout.LocalTopInset
@@ -70,7 +70,6 @@ import com.hmp.domain.agent.runtime.sub.radio.RadioCardState
 import com.hmp.domain.agent.runtime.sub.radio.RadioState
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
-import org.koin.compose.viewmodel.koinViewModel
 import com.hearablemusic.player.ui.common.navigation.Routes as NavRoutes
 
 /**
@@ -93,23 +92,23 @@ import com.hearablemusic.player.ui.common.navigation.Routes as NavRoutes
 @Composable
 fun HomeScreen(
     navController: NavBackStack<NavKey>,
-    viewModel: HomeViewModel = koinViewModel(),
+    viewModel: HomeViewModel = activityViewModel(),
 ) {
     // 两个推荐入口数据 + hello 桶额度 + 按 id 查曲目，全部经 HomeViewModel（7.5 P1 收尾）
     val homeState by viewModel.uiState.collectAsState()
 
     // 7.5 P1：查询、入队、定位、导航与额度拦截都收进 HomeViewModel，UI 只上送动作、收效果
-    val dialogManager = activityViewModel<DialogManagerViewModel>().dialogManager
+    val dialogViewModel = activityViewModel<DialogViewModel>()
     val quotaExhaustedText = stringResource(Res.string.ai_quota_exhausted_hint)
     LaunchedEffect(quotaExhaustedText) {
         viewModel.effect.collect { effect ->
             when (effect) {
                 HomeEffect.NavigateToPlayer -> navController.add(NavRoutes.Player.Player)
 
-                HomeEffect.RadioQuotaExhausted -> dialogManager.showMessage(quotaExhaustedText)
+                HomeEffect.RadioQuotaExhausted -> dialogViewModel.showMessage(quotaExhaustedText)
 
                 // 2026-11-14 决策 B：失败原因由 VM 在启动失败时带出，UI 只负责显示。
-                is HomeEffect.RadioUnavailable -> dialogManager.showMessage(effect.reason)
+                is HomeEffect.RadioUnavailable -> dialogViewModel.showMessage(effect.reason)
             }
         }
     }

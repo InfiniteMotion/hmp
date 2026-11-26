@@ -1,5 +1,6 @@
 package com.hearablemusic.player.ui.library.pages
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -63,7 +65,7 @@ import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
 import com.hearablemusic.player.ui.common.design.typography.medium
 import com.hearablemusic.player.ui.common.dialogs.CreatePlaylistDialog
 import com.hearablemusic.player.ui.common.dialogs.MusicPickerDialog
-import com.hearablemusic.player.ui.common.dialogs.viewmodel.DialogManagerViewModel
+import com.hearablemusic.player.ui.common.dialogs.viewmodel.DialogViewModel
 import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
 import com.hearablemusic.player.ui.common.layout.LocalTopInset
 import com.hearablemusic.player.ui.common.layout.LocalWindowSizeInfo
@@ -86,7 +88,10 @@ import com.hearablemusic.player.ui.generated.resources.banner_daily_CC
 import com.hearablemusic.player.ui.generated.resources.banner_daily_D
 import com.hearablemusic.player.ui.generated.resources.banner_daily_DD
 import com.hearablemusic.player.ui.generated.resources.banner_daily_GG
+import com.hearablemusic.player.ui.generated.resources.default_list
 import com.hearablemusic.player.ui.generated.resources.explore
+import com.hearablemusic.player.ui.generated.resources.heart_list
+import com.hearablemusic.player.ui.generated.resources.history_list
 import com.hearablemusic.player.ui.generated.resources.manage_playlists
 import com.hearablemusic.player.ui.generated.resources.minutes_format
 import com.hearablemusic.player.ui.generated.resources.more
@@ -104,6 +109,7 @@ import com.hearablemusic.player.ui.playlist.viewmodel.PlaylistEditorViewModel
 import com.hearablemusic.player.ui.playlist.viewmodel.PlaylistViewModel
 import com.hmp.domain.enum.LabelName
 import com.hmp.domain.playlist.Playlist
+import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
@@ -119,7 +125,7 @@ private val HDOrange = ColorTokens.HDOrange
 fun ListScreen(
     playlistViewModel: PlaylistViewModel = activityViewModel(),
     editorViewModel: PlaylistEditorViewModel = koinViewModel(),
-    dialogManagerViewModel: DialogManagerViewModel = activityViewModel(),
+    dialogViewModel: DialogViewModel = activityViewModel(),
     navController: NavBackStack<NavKey>,
 ) {
     val genreList by playlistViewModel.genrePlaylistName.collectAsState()
@@ -130,7 +136,6 @@ fun ListScreen(
     val userCustomPlaylistsState by playlistViewModel.userCustomPlaylistsState.collectAsState()
     val userCustomPlaylists = (userCustomPlaylistsState as? LoadState.Success)?.data ?: emptyList()
     val editorState by editorViewModel.uiState.collectAsState()
-    val dialogManager = dialogManagerViewModel.dialogManager
     val playlistCreatedMessage = stringResource(Res.string.playlist_created)
     val metrics = LocalHmpMetrics.current
     // 7.7 比例布局：scope 为空时逐项回退旧 token
@@ -138,6 +143,7 @@ fun ListScreen(
     val pBlock = proportional?.em(ProportionalSteps.BLOCK) ?: metrics.block
     val pCard = proportional?.em(ProportionalSteps.CARD) ?: metrics.card
     val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pHero = proportional?.em(ProportionalSteps.HERO) ?: metrics.hero
     val pRow = proportional?.em(ProportionalSteps.ROW) ?: metrics.row
     val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     val haptic = rememberHapticFeedback()
@@ -147,11 +153,11 @@ fun ListScreen(
         editorViewModel.effect.collect { effect ->
             when (effect) {
                 is PlaylistEditorEffect.Saved -> {
-                    dialogManager.showMessage(playlistCreatedMessage)
+                    dialogViewModel.showMessage(playlistCreatedMessage)
                     navController.add(Routes.Playlist.CustomPlaylist(effect.playlistId))
                 }
 
-                is PlaylistEditorEffect.Message -> dialogManager.showMessage(effect.text.resolveForEffect())
+                is PlaylistEditorEffect.Message -> dialogViewModel.showMessage(effect.text.resolveForEffect())
             }
         }
     }
@@ -168,6 +174,25 @@ fun ListScreen(
     val sortedUserPlaylists = remember(userCustomPlaylists) {
         sortedForManagement(userCustomPlaylists)
     }
+
+    // 系统歌单空封面时的默认图：靠 id 判定（歌单名可重名，id 唯一）。
+    val currentId = playlistViewModel.currentPlaylistId
+    val likedId = playlistViewModel.likedPlaylistId
+    val recentId = playlistViewModel.recentPlaylistId
+    fun defaultCoverFor(playlistId: Long): DrawableResource? = if (playlistId == currentId) {
+        Res.drawable.default_list
+    } else if (playlistId == likedId) {
+        Res.drawable.heart_list
+    } else if (playlistId == recentId) {
+        Res.drawable.history_list
+    } else {
+        null
+    }
+
+    // 标签分组全空（只有默认+自建歌单）时，下方没有其它分组撑高度，
+    // 第一行歌单改用多行网格铺满空间；否则保持原横向单行。
+    val noTagGroups = scenarioList.isEmpty() && genreList.isEmpty() &&
+        moodList.isEmpty() && languageList.isEmpty() && eraList.isEmpty()
 
     // 脱离 TabScreen：自绘 overlay 顶栏 + 列表铺满整屏，滚动时内容钻入栏下被离焦。
     val listState = rememberLazyListState()
@@ -204,20 +229,56 @@ fun ListScreen(
                         }
                     },
                 )
-                LazyRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = contentHorizontalPadding),
-                    horizontalArrangement = Arrangement.spacedBy(pCozy),
-                ) {
-                    items(sortedUserPlaylists, key = { it.id }) { playlist ->
-                        UserListCard(
-                            playlist = playlist,
-                            onClick = {
-                                haptic.performClick()
-                                navController.add(Routes.Playlist.CustomPlaylist(playlist.id))
-                            },
-                            sizeClass = sizeClass,
-                        )
+                if (noTagGroups) {
+                    // 只有默认+自建歌单：下方无其它分组，用网格铺满空间。
+                    // 竖屏 2 列 / 横屏 4 列：按列数分块，每行 Row 用 weight 均分 + aspectRatio 保正方形，
+                    // 列数由结构保证（不依赖宽度测量，避免 LazyColumn 内约束传递问题）。
+                    val columns = if (isLandscape) 4 else 2
+                    Column(
+                        modifier = Modifier.fillMaxWidth()
+                            .padding(horizontal = contentHorizontalPadding),
+                        verticalArrangement = Arrangement.spacedBy(pCozy),
+                    ) {
+                        sortedUserPlaylists.chunked(columns).forEach { rowPlaylists ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(pCozy),
+                            ) {
+                                rowPlaylists.forEach { playlist ->
+                                    UserListCard(
+                                        playlist = playlist,
+                                        onClick = {
+                                            haptic.performClick()
+                                            navController.add(Routes.Playlist.CustomPlaylist(playlist.id))
+                                        },
+                                        defaultCover = defaultCoverFor(playlist.id),
+                                        modifier = Modifier.weight(1f).aspectRatio(1f),
+                                    )
+                                }
+                                // 末行不足列数时用空 weight 补齐，避免剩余卡片被拉宽。
+                                repeat(columns - rowPlaylists.size) {
+                                    Spacer(Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    LazyRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(horizontal = contentHorizontalPadding),
+                        horizontalArrangement = Arrangement.spacedBy(pCozy),
+                    ) {
+                        items(sortedUserPlaylists, key = { it.id }) { playlist ->
+                            UserListCard(
+                                playlist = playlist,
+                                onClick = {
+                                    haptic.performClick()
+                                    navController.add(Routes.Playlist.CustomPlaylist(playlist.id))
+                                },
+                                defaultCover = defaultCoverFor(playlist.id),
+                                modifier = Modifier.size(pHero),
+                            )
+                        }
                     }
                 }
             }
@@ -606,22 +667,20 @@ private fun ScenarioCard(
 fun UserListCard(
     playlist: Playlist,
     onClick: () -> Unit,
+    /** 系统歌单空封面时的默认图（当前 / 心动 / 最近）；普通歌单传 null 走图标占位。 */
+    defaultCover: DrawableResource? = null,
+    /** 尺寸由调用方决定：横向单行给固定 pHero，网格给 weight(1f)+aspectRatio(1f)。 */
     modifier: Modifier = Modifier,
-    sizeClass: WindowWidthSizeClass,
 ) {
     val metrics = LocalHmpMetrics.current
     // 7.7 比例布局：scope 为空时逐项回退旧 token
     val proportional = LocalProportionalScope.current
     val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
-    val pHero = proportional?.em(ProportionalSteps.HERO) ?: metrics.hero
     val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
     val pPanel = proportional?.em(ProportionalSteps.PANEL) ?: metrics.panel
     val typo = LocalHmpTypo.current
     Card(
-        modifier = modifier
-            .width(pHero)
-            .height(pHero)
-            .clickable(onClick = onClick),
+        modifier = modifier.clickable(onClick = onClick),
         shape = RoundedCornerShape(pCozy),
         elevation = CardDefaults.cardElevation(defaultElevation = pMicro),
     ) {
@@ -629,6 +688,14 @@ fun UserListCard(
             if (playlist.coverUri != null && playlist.coverUri!!.isNotBlank()) {
                 AsyncImage(
                     model = playlist.coverUri,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else if (defaultCover != null) {
+                // 系统歌单空封面：用专属默认图（当前 / 心动 / 最近）。
+                Image(
+                    painter = painterResource(defaultCover),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),

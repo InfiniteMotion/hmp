@@ -9,28 +9,38 @@ import com.hmp.domain.agent.card.RecommendListPayload
 import com.hmp.domain.agent.card.RecommendSource
 import com.hmp.domain.agent.runtime.MasterAgent
 import com.hmp.domain.music.MusicRepository
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+
+/** 单个推荐来源的渲染数据：payload 是原始投影，items 是按 trackId hydrate 后的渲染条目。 */
+@Stable
+data class RecommendListData(
+    val payload: RecommendListPayload? = null,
+    val items: List<RecommendItem> = emptyList(),
+)
 
 /**
  * 推荐列表页整屏状态（7.5 P1）。
  *
- * `payload` 是 MasterAgent 的固定转发流投影；`items` 是它按 trackId 展开后的渲染数据。
- * 此前两步都在 composable 的 `produceState` 里做，UI 直接调 `MusicRepository`，
- * 现在收进 VM：payload 一来就 hydrate，UI 只订阅唯一出口。
+ * daily / private 两份数据都由 VM 直接订阅 MasterAgent 的 app 级 StateFlow 得到 ——
+ * 不再依赖 Screen 上报导航参数来启动一次性 collect。这样 VM 随 entry 重建后，
+ * stateIn 重订阅会立即从上游拿到当前 payload，页面不会停在空初值；Screen 只按 source 选一份渲染。
  */
 @Stable
 data class RecommendListUiState(
-    val payload: RecommendListPayload? = null,
-    val items: List<RecommendItem> = emptyList(),
+    val daily: RecommendListData = RecommendListData(),
+    val private: RecommendListData = RecommendListData(),
 )
 
 /** 推荐页一次性效果：入队/定位完成后由组合点导航到播放页。 */
@@ -44,8 +54,17 @@ class RecommendListViewModel(
     private val playbackController: PlaybackController,
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(RecommendListUiState())
-    val uiState: StateFlow<RecommendListUiState> = _uiState.asStateFlow()
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun dataFlow(payloadFlow: StateFlow<RecommendListPayload?>): Flow<RecommendListData> = payloadFlow.flatMapLatest { payload ->
+        flow { emit(RecommendListData(payload, hydrate(payload))) }
+    }
+
+    /** 两个来源都常驻订阅；重建后 stateIn 重订阅即拿到当前值，无空窗。 */
+    val uiState: StateFlow<RecommendListUiState> = combine(
+        dataFlow(masterAgent.dailyRecommendList),
+        dataFlow(masterAgent.privateRecommendList),
+    ) { daily, private -> RecommendListUiState(daily, private) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), RecommendListUiState())
 
     private val _effect = MutableSharedFlow<RecommendListEffect>(
         replay = 0,
@@ -54,35 +73,12 @@ class RecommendListViewModel(
     )
     val effect: SharedFlow<RecommendListEffect> = _effect.asSharedFlow()
 
-    private var collectJob: Job? = null
-
-    /**
-     * 导航参数由 Screen 在 `LaunchedEffect(source)` 里上送。
-     * 不把 `source` 放进构造参数：Koin 的 graph verification 无法解析 `parametersOf` 提供的类型，
-     * 会让三端 `GraphVerificationTest` 报 MissingKoinDefinitionException。
-     */
-    fun onSourceChanged(source: RecommendSource) {
-        collectJob?.cancel()
-        val payloadFlow = if (source == RecommendSource.DAILY) {
-            masterAgent.dailyRecommendList
-        } else {
-            masterAgent.privateRecommendList
-        }
-        collectJob = viewModelScope.launch {
-            payloadFlow.collect { payload ->
-                _uiState.update {
-                    it.copy(payload = payload, items = hydrate(payload))
-                }
-            }
-        }
-    }
-
     /**
      * 点单曲 / 播放全部：追加到现有队列（不清空）→ 定位播放 → 发导航效果。
-     * 原来整段编排在 composable 的 `scope.launch` 里。
+     * source 由组合点传入（用户点击时页面必然在组合中），不再在 VM 内保留当前导航参数。
      */
-    fun onPlayFrom(index: Int) {
-        val items = _uiState.value.items
+    fun onPlayFrom(source: RecommendSource, index: Int) {
+        val items = if (source == RecommendSource.DAILY) uiState.value.daily.items else uiState.value.private.items
         if (items.isEmpty()) return
         viewModelScope.launch {
             items.forEach { playbackController.addToPlaylist(it.musicInfo) }

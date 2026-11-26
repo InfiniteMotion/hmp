@@ -97,9 +97,6 @@ fun RecommendListScreen(
     val themeViewModel: ThemeViewModel = activityViewModel()
     val viewModel: RecommendListViewModel = koinViewModel()
 
-    LaunchedEffect(source) {
-        viewModel.onSourceChanged(source)
-    }
     // 入队/定位已在 VM；这里只消费导航效果
     LaunchedEffect(Unit) {
         viewModel.effect.collect { effect ->
@@ -119,8 +116,10 @@ fun RecommendListScreen(
 
     // 唯一状态出口：payload 与按 trackId 展开后的渲染条目由 VM 提供，UI 不再直连仓库
     val uiState by viewModel.uiState.collectAsState()
-    val payload = uiState.payload
-    val items = uiState.items
+    // VM 常驻订阅两个 app 级推荐流；本屏按导航参数选一份渲染。
+    val data = if (source == RecommendSource.DAILY) uiState.daily else uiState.private
+    val payload = data.payload
+    val items = data.items
 
     // 种子曲封面取色 → 整页深色基调
     val seedUri = items.firstOrNull()?.musicInfo?.music?.albumArtUri?.takeIf { it.isNotBlank() }
@@ -165,11 +164,11 @@ fun RecommendListScreen(
                             coverUri = seedUri,
                             label = label,
                             title = heroTitle,
-                            overview = payload?.overview.orEmpty(),
+                            overview = payload.overview,
                             scrim = pageBg,
                             ink = ink,
                             onBack = { navController.removeLastOrNull() },
-                            onPlayAll = { viewModel.onPlayFrom(0) },
+                            onPlayAll = { viewModel.onPlayFrom(source, 0) },
                         )
                         LazyColumn(modifier = Modifier.weight(0.58f).fillMaxHeight()) {
                             itemsIndexed(items) { index, item ->
@@ -179,7 +178,7 @@ fun RecommendListScreen(
                                     secondaryColor = inkSecondary,
                                     tertiaryColor = inkTertiary,
                                     thumbBg = thumbBg,
-                                    onClick = { viewModel.onPlayFrom(index) },
+                                    onClick = { viewModel.onPlayFrom(source, index) },
                                 )
                                 if (index != items.lastIndex) {
                                     Box(
@@ -202,11 +201,11 @@ fun RecommendListScreen(
                                 coverUri = seedUri,
                                 label = label,
                                 title = heroTitle,
-                                overview = payload?.overview.orEmpty(),
+                                overview = payload.overview,
                                 scrim = pageBg,
                                 ink = ink,
                                 onBack = { navController.removeLastOrNull() },
-                                onPlayAll = { viewModel.onPlayFrom(0) },
+                                onPlayAll = { viewModel.onPlayFrom(source, 0) },
                             )
                         }
                         itemsIndexed(items) { index, item ->
@@ -216,7 +215,7 @@ fun RecommendListScreen(
                                 secondaryColor = inkSecondary,
                                 tertiaryColor = inkTertiary,
                                 thumbBg = thumbBg,
-                                onClick = { viewModel.onPlayFrom(index) },
+                                onClick = { viewModel.onPlayFrom(source, index) },
                             )
                             if (index != items.lastIndex) {
                                 Box(

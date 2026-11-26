@@ -35,7 +35,6 @@ import com.hearablemusic.player.ui.common.dialogs.CreatePlaylistDialog
 import com.hearablemusic.player.ui.common.dialogs.MusicPickerDialog
 import com.hearablemusic.player.ui.common.dialogs.PlaylistPickerDialog
 import com.hearablemusic.player.ui.common.dialogs.base.InputDialog
-import com.hearablemusic.player.ui.common.dialogs.viewmodel.DialogManagerViewModel
 import com.hearablemusic.player.ui.common.dialogs.viewmodel.DialogViewModel
 import com.hearablemusic.player.ui.common.layout.LocalTopInset
 import com.hearablemusic.player.ui.common.layout.ProportionalBox
@@ -95,10 +94,8 @@ fun PlaylistScreen(
     // 7.5 P1：旧 VM 是 controller 的零逻辑包装，直接用平台门面（白名单允许）
     playbackController: PlaybackController = koinInject(),
     dialogViewModel: DialogViewModel = activityViewModel(),
-    dialogManagerViewModel: DialogManagerViewModel = activityViewModel(),
 ) {
     val haptic = rememberHapticFeedback()
-    val dialogManager = dialogManagerViewModel.dialogManager
     val addSongsDialogTitle = stringResource(Res.string.add_songs_to_playlist)
     val selectPlaylistTitle = stringResource(Res.string.select_playlist)
     val addedNSongsMessageFormat = stringResource(Res.string.added_n_songs_to_playlist)
@@ -108,7 +105,7 @@ fun PlaylistScreen(
         screenViewModel.effect.collect { effect ->
             when (effect) {
                 is PlaylistEffect.SongsAdded ->
-                    dialogManager.showMessage(commonFormat(addedNSongsMessageFormat, effect.count))
+                    dialogViewModel.showMessage(commonFormat(addedNSongsMessageFormat, effect.count))
             }
         }
     }
@@ -124,10 +121,10 @@ fun PlaylistScreen(
             when (effect) {
                 is PlaylistEditorEffect.Saved -> {
                     screenViewModel.loadPlaylistById(effect.playlistId)
-                    dialogManager.showMessage(playlistUpdatedMessage)
+                    dialogViewModel.showMessage(playlistUpdatedMessage)
                 }
 
-                is PlaylistEditorEffect.Message -> dialogManager.showMessage(effect.text.resolveForEffect())
+                is PlaylistEditorEffect.Message -> dialogViewModel.showMessage(effect.text.resolveForEffect())
             }
         }
     }
@@ -135,7 +132,8 @@ fun PlaylistScreen(
     val isPlaying by playbackController.isPlaying.collectAsState()
     val userCustomPlaylistsState by playlistViewModel.userCustomPlaylistsState.collectAsState()
 
-    LaunchedEffect(playlistId, playlistName) {
+    // VM 绑定 entry；owner 变化会换新实例，故把 VM 也作为 key —— VM 一换就重新加载，避免停在空初值。
+    LaunchedEffect(playlistId, playlistName, screenViewModel) {
         when {
             playlistId != null -> screenViewModel.loadPlaylistById(playlistId)
             playlistName != null -> screenViewModel.getSelectedPlaylist(playlistName)

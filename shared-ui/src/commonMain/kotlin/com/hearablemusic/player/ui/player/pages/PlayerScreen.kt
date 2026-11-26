@@ -75,7 +75,6 @@ import com.hearablemusic.player.ui.common.design.metrics.LayoutConstraints
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
 import com.hearablemusic.player.ui.common.design.typography.medium
-import com.hearablemusic.player.ui.common.dialogs.viewmodel.DialogManagerViewModel
 import com.hearablemusic.player.ui.common.dialogs.viewmodel.DialogViewModel
 import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
 import com.hearablemusic.player.ui.common.layout.LocalWindowSizeInfo
@@ -192,11 +191,10 @@ fun PlayerScreen(navController: NavBackStack<NavKey>) {
     val paletteColors by themeViewModel.paletteColors.collectAsState()
 
     // 2026-11-14：播放页电台入口不再静默失败，失败原因由 VM 的 effect 带出。
-    val dialogManager = activityViewModel<DialogManagerViewModel>().dialogManager
     LaunchedEffect(playerScreenViewModel) {
         playerScreenViewModel.effect.collect { effect ->
             when (effect) {
-                is PlayerScreenViewModel.Effect.RadioUnavailable -> dialogManager.showMessage(effect.reason)
+                is PlayerScreenViewModel.Effect.RadioUnavailable -> dialogViewModel.showMessage(effect.reason)
             }
         }
     }

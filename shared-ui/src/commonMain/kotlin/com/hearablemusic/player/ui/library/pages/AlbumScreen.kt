@@ -43,7 +43,8 @@ fun AlbumScreen(
 ) {
     val haptic = rememberHapticFeedback()
 
-    LaunchedEffect(albumName) {
+    // VM 绑定 entry；owner 变化会换新实例，故把 VM 也作为 key —— VM 一换就重新加载，避免停在空初值。
+    LaunchedEffect(albumName, artistAlbumViewModel) {
         artistAlbumViewModel.getSelectedAlbumMusicList(albumName)
     }
     // 唯一状态出口；播放态与当前曲目是组合根投影白名单

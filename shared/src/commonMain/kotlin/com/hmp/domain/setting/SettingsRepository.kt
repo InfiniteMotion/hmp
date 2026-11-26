@@ -129,10 +129,6 @@ interface SettingsRepository {
     val customEqualizerLevels: Flow<FloatArray>
     suspend fun saveCustomEqualizerLevels(levels: FloatArray)
 
-    // AI Batch Process
-    val autoBatchProcess: Flow<Boolean>
-    suspend fun saveAutoBatchProcess(enabled: Boolean)
-
     // Lyrics Configuration (per-component)
     val lyricsPlayerConfig: Flow<String>
     suspend fun saveLyricsPlayerConfig(json: String)

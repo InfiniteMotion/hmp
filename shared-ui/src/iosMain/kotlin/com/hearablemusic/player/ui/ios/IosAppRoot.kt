@@ -12,7 +12,6 @@ import com.hearablemusic.player.ui.common.design.theme.HearableMusicPlayerTheme
 import com.hearablemusic.player.ui.common.pages.IntroScreen
 import com.hearablemusic.player.ui.common.util.LocalAppViewModelStoreOwner
 import com.hearablemusic.player.ui.common.util.activityViewModel
-import com.hearablemusic.player.ui.settings.viewmodel.RecommendationViewModel
 import com.hearablemusic.player.ui.settings.viewmodel.SettingsViewModel
 import platform.UIKit.UIViewController
 
@@ -44,10 +43,8 @@ fun IosAppRootShell() {
         }
         HearableMusicPlayerTheme(darkTheme = darkTheme) {
             if (isFirstLaunch) {
-                val recommendationViewModel: RecommendationViewModel = activityViewModel()
                 IntroScreen(
                     settingsViewModel = settingsViewModel,
-                    recommendationViewModel = recommendationViewModel,
                     onFinished = {
                         settingsViewModel.saveIsFirstLaunchStatus(false)
                     },

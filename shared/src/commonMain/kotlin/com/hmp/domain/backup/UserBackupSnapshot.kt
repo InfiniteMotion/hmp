@@ -41,7 +41,6 @@ data class AppSettingsSnapshot(
     val hazeNoiseFactor: Float = 0.15f,
     val hazeTintAlpha: Float = 0.22f,
     val hazeIntensity: Float = 0f,
-    val autoBatchProcess: Boolean = true,
     val aiAccessMode: String = "FREE",
     val customAiEndpoint: String = "",
     val customAiModel: String = "",

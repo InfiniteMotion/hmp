@@ -68,6 +68,18 @@ class PlaylistViewModel(
     private val _systemPlaylistIds = MutableStateFlow<Set<Long>>(emptySet())
     val systemPlaylistIds: StateFlow<Set<Long>> = _systemPlaylistIds.asStateFlow()
 
+    /**
+     * 三个系统歌单各自的 id：UI 在歌单空封面时据此选默认封面图
+     * （当前→default_list / 心动→heart_list / 最近→history_list）。
+     * 与 [systemPlaylistIds] 同源，只是保留区分以免 UI 再猜名字。
+     */
+    var currentPlaylistId: Long? = null
+        private set
+    var likedPlaylistId: Long? = null
+        private set
+    var recentPlaylistId: Long? = null
+        private set
+
     init {
         initializeDefaultPlaylists()
         // 唯一一条歌单订阅：原来每个动作后都调一次 loadUserCustomPlaylists()，
@@ -97,10 +109,13 @@ class PlaylistViewModel(
                 }
                 .collect { all ->
                     // 口径只有一份：见 `UserPlaylistVisibility.kt`（D3-06 / D3-17①）
+                    currentPlaylistId = settingsRepository.getCurrentPlaylistId()
+                    likedPlaylistId = settingsRepository.getLikedPlaylistId()
+                    recentPlaylistId = settingsRepository.getRecentPlaylistId()
                     _systemPlaylistIds.value = SystemPlaylists.ids(
-                        currentId = settingsRepository.getCurrentPlaylistId(),
-                        likedId = settingsRepository.getLikedPlaylistId(),
-                        recentId = settingsRepository.getRecentPlaylistId(),
+                        currentId = currentPlaylistId,
+                        likedId = likedPlaylistId,
+                        recentId = recentPlaylistId,
                     )
                     val playlists = userVisiblePlaylists(all)
                     _userCustomPlaylistsState.value = if (playlists.isEmpty()) {

@@ -31,7 +31,7 @@ import androidx.navigation3.runtime.NavKey
 import com.hearablemusic.player.ui.common.components.base.TitleWidget
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
-import com.hearablemusic.player.ui.common.dialogs.viewmodel.DialogManagerViewModel
+import com.hearablemusic.player.ui.common.dialogs.viewmodel.DialogViewModel
 import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
 import com.hearablemusic.player.ui.common.layout.LocalWindowSizeInfo
 import com.hearablemusic.player.ui.common.layout.ProportionalSteps
@@ -70,27 +70,26 @@ import org.koin.compose.viewmodel.koinViewModel
 fun BackupSettingsScreen(
     navController: NavBackStack<NavKey>,
     viewModel: BackupViewModel = koinViewModel(),
-    dialogManagerViewModel: DialogManagerViewModel = activityViewModel(),
+    dialogViewModel: DialogViewModel = activityViewModel(),
 ) {
     val metrics = LocalHmpMetrics.current
     // 7.7 比例布局：scope 为空时逐项回退旧 token
     val proportional = LocalProportionalScope.current
     val pBar = proportional?.em(ProportionalSteps.BAR) ?: metrics.bar
     val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
-    val dialogManager = dialogManagerViewModel.dialogManager
     // 唯一状态出口：备份列表与待确认恢复路径都在这里
     val uiState by viewModel.uiState.collectAsState()
 
-    // 一次性效果：VM 不持有 DialogManager，toast 由组合点消费
+    // 一次性效果：VM 不持有全局事件总线，toast 由组合点消费
     LaunchedEffect(Unit) {
         viewModel.effect.collect { effect ->
             when (effect) {
                 is BackupEffect.Message -> {
-                    dialogManager.showMessage(effect.text.resolveForEffect())
+                    dialogViewModel.showMessage(effect.text.resolveForEffect())
                 }
 
                 is BackupEffect.RestoreSucceeded -> {
-                    dialogManager.showMessage(getString(Res.string.restore_successful))
+                    dialogViewModel.showMessage(getString(Res.string.restore_successful))
                 }
             }
         }

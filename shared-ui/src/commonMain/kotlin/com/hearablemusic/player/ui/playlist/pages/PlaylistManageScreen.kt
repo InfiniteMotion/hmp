@@ -48,7 +48,7 @@ import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
 import com.hearablemusic.player.ui.common.design.typography.medium
 import com.hearablemusic.player.ui.common.dialogs.CreatePlaylistDialog
 import com.hearablemusic.player.ui.common.dialogs.MusicPickerDialog
-import com.hearablemusic.player.ui.common.dialogs.viewmodel.DialogManagerViewModel
+import com.hearablemusic.player.ui.common.dialogs.viewmodel.DialogViewModel
 import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
 import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.navigation.Routes
@@ -105,11 +105,10 @@ fun PlaylistManageScreen(
     // 跨屏数据 VM：自建歌单列表与系统歌单 id
     playlistViewModel: PlaylistViewModel = activityViewModel(),
     editorViewModel: PlaylistEditorViewModel = koinViewModel(),
-    dialogManagerViewModel: DialogManagerViewModel = activityViewModel(),
+    dialogViewModel: DialogViewModel = activityViewModel(),
     navController: NavBackStack<NavKey>,
 ) {
     val editorState by editorViewModel.uiState.collectAsState()
-    val dialogManager = dialogManagerViewModel.dialogManager
     val playlistCreatedMessage = stringResource(Res.string.playlist_created)
     val metrics = LocalHmpMetrics.current
     // 7.7 比例布局：scope 为空时逐项回退旧 token
@@ -127,11 +126,11 @@ fun PlaylistManageScreen(
         editorViewModel.effect.collect { effect ->
             when (effect) {
                 is PlaylistEditorEffect.Saved -> {
-                    dialogManager.showMessage(playlistCreatedMessage)
+                    dialogViewModel.showMessage(playlistCreatedMessage)
                     navController.add(Routes.Playlist.CustomPlaylist(effect.playlistId))
                 }
 
-                is PlaylistEditorEffect.Message -> dialogManager.showMessage(effect.text.resolveForEffect())
+                is PlaylistEditorEffect.Message -> dialogViewModel.showMessage(effect.text.resolveForEffect())
             }
         }
     }

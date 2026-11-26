@@ -1,14 +1,11 @@
 package com.hearablemusic.player.ui.settings.pages
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,9 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -32,16 +26,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
-import com.hearablemusic.player.ui.common.components.Avatar
 import com.hearablemusic.player.ui.common.components.HeaderBlurWindow
 import com.hearablemusic.player.ui.common.components.base.HMPCard
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
-import com.hearablemusic.player.ui.common.design.typography.medium
 import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
 import com.hearablemusic.player.ui.common.layout.LocalTopInset
 import com.hearablemusic.player.ui.common.layout.LocalWindowSizeInfo
@@ -71,15 +61,13 @@ import com.hearablemusic.player.ui.generated.resources.music_note_list
 import com.hearablemusic.player.ui.generated.resources.skipped_count
 import com.hearablemusic.player.ui.generated.resources.slider_vertical_3
 import com.hearablemusic.player.ui.generated.resources.sort_play_count
-import com.hearablemusic.player.ui.generated.resources.square_fill_grid_2x2
 import com.hearablemusic.player.ui.generated.resources.theme_customization
 import com.hearablemusic.player.ui.generated.resources.title_user_usage_data
 import com.hearablemusic.player.ui.generated.resources.total_listening_minutes
 import com.hearablemusic.player.ui.platform.PlaybackController
 import com.hearablemusic.player.ui.player.components.MiniPlayerSafeSpacer
-import com.hearablemusic.player.ui.settings.components.ListeningChart
+import com.hearablemusic.player.ui.settings.components.ProfileUsageCard
 import com.hearablemusic.player.ui.settings.components.buildListeningHeatmapFromDurations
-import com.hearablemusic.player.ui.settings.viewmodel.RecommendationViewModel
 import com.hearablemusic.player.ui.settings.viewmodel.SettingsViewModel
 import com.hearablemusic.player.ui.settings.viewmodel.UserUsageDataViewModel
 import com.hmp.domain.agent.card.zhName
@@ -175,17 +163,16 @@ private fun SettingsListCard(
 @Composable
 fun UserScreen(
     settingsViewModel: SettingsViewModel = activityViewModel(),
-    recommendationViewModel: RecommendationViewModel = activityViewModel(),
     navController: NavBackStack<NavKey>,
     // 7.5 P1：activity 作用域共享实例 —— 与使用数据页共用一份，且不触发其画像加载（见 onScreenEnter）
     usageDataViewModel: UserUsageDataViewModel = activityViewModel(),
 ) {
     val userName by settingsViewModel.userName.collectAsState("")
     val avatarUri by settingsViewModel.avatarUri.collectAsState()
-    val listeningData by recommendationViewModel.recentListeningDurations.collectAsState()
     // 7.5 P1：UserUsageDataViewModel 收成单一 uiState，这里同步改订阅（跨屏数据投影）
     val usageUiState by usageDataViewModel.uiState.collectAsState()
     val windowed = usageUiState.windowed
+    val listeningData = usageUiState.recentListeningDurations
 
     /**
      * 这三个统计数字所属的时间窗口（D5-09）。
@@ -224,127 +211,47 @@ fun UserScreen(
         }
         val haptic = rememberHapticFeedback()
 
-        val profileCard: @Composable () -> Unit = {
-            HMPCard(
-                modifier = Modifier
-                    .clickable {
-                        haptic.performClick()
-                        navController.add(Routes.Settings.ProfileSettings)
-                    },
-                contentPadding = Modifier.padding(pCozy),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Avatar(aSize = pPanel.value.toInt(), imageUri = avatarUri)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
-                    ) {
-                        userName?.let {
-                            Text(
-                                text = it,
-                                style = typo.displayL,
-                                color = MaterialTheme.colorScheme.onBackground,
-                            )
-                        }
-                    }
-                }
-            }
-        }
+        // 合成卡的数据：窗口无 analytics 时用 0，行为对齐旧版（旧版该区块整个不渲染）。
+        val analytics = windowed.analytics
+        val totalMinutesText = "${analytics?.totalListeningMinutes ?: 0}"
+        val playCountText = "${analytics?.totalPlayCount ?: 0}"
+        val skipCountText = "${analytics?.totalSkipCount ?: 0}"
+        val minutesLabel = stringResource(Res.string.total_listening_minutes)
+        val playCountLabel = stringResource(Res.string.sort_play_count)
+        val skipCountLabel = stringResource(Res.string.skipped_count)
 
         if (isLandscape) {
             Column(
                 modifier = Modifier.fillMaxSize().padding(top = pSection),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = pBlock)
-                        .height(IntrinsicSize.Min),
-                    horizontalArrangement = Arrangement.spacedBy(pSection),
-                ) {
-                    Column(
-                        modifier = Modifier.weight(1f).fillMaxHeight(),
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(pSection)) {
-                            profileCard()
-                            SettingsListCard(navController = navController)
-                        }
-                    }
-                    Column(
-                        modifier = Modifier.weight(1f).fillMaxHeight(),
-                    ) {
-                        HMPCard(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .fillMaxHeight()
-                                .clickable {
-                                    haptic.performClick()
-                                    navController.add(Routes.UserData.UserUsageData)
-                                },
-                            contentPadding = Modifier.padding(pSection),
-                        ) {
-                            Column(
-                                verticalArrangement = Arrangement.SpaceEvenly,
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        text = stringResource(Res.string.listening_insights),
-                                        style = typo.subtitle,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                    )
-                                    // D5-09：这三个数字是窗口值，标签必须说清是哪个窗口
-                                    Text(
-                                        text = rangeLabel,
-                                        style = typo.caption,
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
-                                }
-
-                                windowed.analytics?.let { a ->
-                                    Column(verticalArrangement = Arrangement.spacedBy(pCompact)) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.Bottom,
-                                        ) {
-                                            Column(horizontalAlignment = Alignment.Start) {
-                                                Text(
-                                                    text = stringResource(Res.string.total_listening_minutes),
-                                                    style = typo.caption,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                )
-                                                Text(
-                                                    text = "${a.totalListeningMinutes}",
-                                                    style = typo.displayL,
-                                                    color = MaterialTheme.colorScheme.onSurface,
-                                                )
-                                            }
-                                        }
-
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(pCompact),
-                                        ) {
-                                            InsightPill(Modifier.weight(1f), stringResource(Res.string.sort_play_count), "${a.totalPlayCount}")
-                                            InsightPill(Modifier.weight(1f), stringResource(Res.string.skipped_count), "${a.totalSkipCount}")
-                                        }
-                                    }
-                                }
-
-                                ListeningChart(grid = heatmapGrid)
-                            }
-                        }
-                    }
-                }
+                ProfileUsageCard(
+                    avatarUri = avatarUri,
+                    userName = userName,
+                    headline = stringResource(Res.string.listening_insights),
+                    rangeLabel = rangeLabel,
+                    minutesLabel = minutesLabel,
+                    totalMinutes = totalMinutesText,
+                    playCountLabel = playCountLabel,
+                    playCount = playCountText,
+                    skipCountLabel = skipCountLabel,
+                    skipCount = skipCountText,
+                    heatmapGrid = heatmapGrid,
+                    onProfileClick = {
+                        haptic.performClick()
+                        navController.add(Routes.Settings.ProfileSettings)
+                    },
+                    onUsageClick = {
+                        haptic.performClick()
+                        navController.add(Routes.UserData.UserUsageData)
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = pBlock),
+                )
+                Spacer(modifier = Modifier.height(pSection))
+                SettingsListCard(
+                    navController = navController,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = pBlock),
+                )
                 Spacer(modifier = Modifier.height(pBar))
             }
         } else {
@@ -357,36 +264,28 @@ fun UserScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(pSection),
                 ) {
-                    profileCard()
-
-                    HMPCard(
-                        modifier = Modifier.fillMaxWidth()
-                            .clickable {
-                                haptic.performClick()
-                                navController.add(Routes.UserData.UserUsageData)
-                            },
-                        contentPadding = Modifier.padding(vertical = pCozy),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = pCozy),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = stringResource(Res.string.title_user_usage_data),
-                                style = typo.subtitle,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Icon(
-                                painter = painterResource(Res.drawable.square_fill_grid_2x2),
-                                contentDescription = null,
-                                modifier = Modifier.size(pCozy),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(pCompact))
-                        ListeningChart(grid = heatmapGrid)
-                    }
+                    ProfileUsageCard(
+                        avatarUri = avatarUri,
+                        userName = userName,
+                        headline = stringResource(Res.string.title_user_usage_data),
+                        rangeLabel = rangeLabel,
+                        minutesLabel = minutesLabel,
+                        totalMinutes = totalMinutesText,
+                        playCountLabel = playCountLabel,
+                        playCount = playCountText,
+                        skipCountLabel = skipCountLabel,
+                        skipCount = skipCountText,
+                        heatmapGrid = heatmapGrid,
+                        onProfileClick = {
+                            haptic.performClick()
+                            navController.add(Routes.Settings.ProfileSettings)
+                        },
+                        onUsageClick = {
+                            haptic.performClick()
+                            navController.add(Routes.UserData.UserUsageData)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
 
                     SettingsListCard(navController = navController)
                 }
@@ -416,44 +315,6 @@ fun UserScreen(
             modifier = Modifier.align(Alignment.TopCenter),
         ) {
             item(key = "user-content") { userContent() }
-        }
-    }
-}
-
-@Composable
-private fun InsightPill(modifier: Modifier, label: String, value: String) {
-    val metrics = LocalHmpMetrics.current
-    // 7.7 比例布局：scope 为空时逐项回退旧 token
-    val proportional = LocalProportionalScope.current
-    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
-    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
-    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
-    val typo = LocalHmpTypo.current
-    Card(
-        modifier = modifier,
-        shape = RoundedCornerShape(pBase),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f),
-        ),
-        border = BorderStroke(metrics.stroke.thin, MaterialTheme.colorScheme.outline.copy(alpha = 0.1f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = pCozy, vertical = pCompact),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(
-                text = value,
-                style = typo.footnote.medium(),
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-                text = label,
-                style = typo.caption,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
     }
 }

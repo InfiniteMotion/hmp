@@ -1,7 +1,5 @@
 package com.hearablemusic.player
 
-import android.Manifest
-import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -9,11 +7,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.annotation.OptIn
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.platform.LocalContext
-import androidx.core.content.ContextCompat
 import androidx.media3.common.util.UnstableApi
 import com.hearablemusic.player.player.controller.MusicController
 import com.hearablemusic.player.ui.AppRoot
@@ -22,12 +17,9 @@ import com.hearablemusic.player.ui.common.pages.IntroScreen
 import com.hearablemusic.player.ui.common.util.LocalAppViewModelStoreOwner
 import com.hearablemusic.player.ui.platform.AndroidPlatformServices
 import com.hearablemusic.player.ui.platform.PlatformServices
-import com.hearablemusic.player.ui.settings.viewmodel.RecommendationViewModel
 import com.hearablemusic.player.ui.settings.viewmodel.SettingsViewModel
 import com.hmp.data.database.AppDatabaseGuard
 import com.hmp.data.database.hmpDatabasePath
-import com.hmp.domain.setting.usecase.UserSettingsUseCase
-import kotlinx.coroutines.delay
 import org.koin.android.ext.android.inject
 import org.koin.androidx.viewmodel.ext.android.viewModel
 import org.koin.core.context.loadKoinModules
@@ -37,10 +29,8 @@ import org.koin.dsl.module
 class MainActivity : ComponentActivity() {
 
     private val musicController: MusicController by inject()
-    private val userSettingsUseCase: UserSettingsUseCase by inject()
 
     private val settingsViewModel: SettingsViewModel by viewModel()
-    private val recommendationViewModel: RecommendationViewModel by viewModel()
 
     @OptIn(UnstableApi::class)
     override fun onStart() {
@@ -100,30 +90,11 @@ class MainActivity : ComponentActivity() {
                 // 初始值给 true——避免冷启动第一帧因默认 false 误判为非首次启动而跳过 Intro；
                 // DataStore 异步加载后更新为真实值（老用户为 false，新用户为 true）
                 val isFirstLaunch by settingsViewModel.isFirstLaunch.collectAsState(true)
-                val autoBatchProcess by userSettingsUseCase.autoBatchProcess.collectAsState(false)
-                val context = LocalContext.current
-
-                // 权限授予后的初始化副作用（旧版行为恢复）：
-                // 头像已由 SettingsViewModel.init 承接；此处保留自动批处理
-                // （每日推荐生成的调度已由 MasterAgent → HelloSubAgent 的 dailyRefreshLoop 接管）
-                LaunchedEffect(Unit) {
-                    val musicReadGranted = ContextCompat.checkSelfPermission(
-                        context,
-                        Manifest.permission.READ_MEDIA_AUDIO,
-                    ) == PackageManager.PERMISSION_GRANTED
-                    if (musicReadGranted) {
-                        if (autoBatchProcess) {
-                            delay(2000)
-                            recommendationViewModel.startAutoProcessWithCurrentProvider()
-                        }
-                    }
-                }
 
                 if (isFirstLaunch) {
                     HearableMusicPlayerTheme(darkTheme = darkTheme) {
                         IntroScreen(
                             settingsViewModel = settingsViewModel,
-                            recommendationViewModel = recommendationViewModel,
                             onFinished = {
                                 settingsViewModel.saveIsFirstLaunchStatus(false)
                             },
