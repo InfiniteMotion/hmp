@@ -71,7 +71,7 @@ import com.hearablemusic.player.ui.common.text.UiText
 import com.hearablemusic.player.ui.common.text.asString
 import com.hearablemusic.player.ui.common.text.asUiText
 import com.hearablemusic.player.ui.common.util.hazeStyleForIntensity
-import com.hearablemusic.player.ui.common.util.hazeTintAlpha
+import com.hearablemusic.player.ui.common.util.hazeContainerColor
 import com.hearablemusic.player.ui.common.util.rememberPlatformHaptics
 import com.hearablemusic.player.ui.generated.resources.Res
 import com.hearablemusic.player.ui.generated.resources.library_settings
@@ -256,7 +256,7 @@ fun BottomFusionBar(
             shape = capsuleShape,
             colors = CardDefaults.cardColors(
                 containerColor = if (hazeState != null) {
-                    MaterialTheme.colorScheme.surface.copy(alpha = hazeTintAlpha())
+                    hazeContainerColor()
                 } else {
                     MaterialTheme.colorScheme.surface
                 },
@@ -324,7 +324,7 @@ fun BottomFusionBar(
                 shape = capsuleShape,
                 colors = CardDefaults.cardColors(
                     containerColor = if (hazeState != null) {
-                        MaterialTheme.colorScheme.surface.copy(alpha = hazeTintAlpha())
+                        hazeContainerColor()
                     } else {
                         MaterialTheme.colorScheme.surface
                     },
@@ -453,7 +453,7 @@ private fun NavigationExpandedContent(
                     Spacer(modifier = Modifier.width(HMPMetricTokens.Compact.micro))
                     Text(
                         text = tab.label.asString(),
-                        style = typo.body.medium(),
+                        style = typo.caption.medium(),
                         color = contentColor,
                     )
                 }
@@ -704,7 +704,7 @@ private fun PlaybackExpandedContent(
             ) {
                 Text(
                     text = musicInfo.music.title,
-                    style = typo.subtitle,
+                    style = typo.body,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,

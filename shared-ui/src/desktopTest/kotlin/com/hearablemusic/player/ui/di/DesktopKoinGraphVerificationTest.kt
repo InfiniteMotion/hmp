@@ -33,6 +33,11 @@ import kotlin.test.Test
  * 同理还有 `keepAlivePort = getOrNull()`（那是真有意的可选）。所以：
  * 必传依赖（ViewModel 构造、singleOf 的仓库依赖）由本条守；可选参数那条路径只能靠运行期/真机。
  *
+ * 实测第二例（2026-12-01）：`singleOf(::BackupFileRepositoryImpl)` 的构造有个
+ * `backupDirectory: File? = null`（测试注入点），静态校验视其为可缺省而放行；运行期 Koin 反射
+ * 构造照样找 `java.io.File`，进入备份页创建 BackupViewModel 时整条链抛 NoDefinitionFoundException。
+ * 结论：**带默认参数的构造器别用 `singleOf`，改显式 lambda 只传生产需要的参数**。本条守不住这类问题。
+ *
  * 依旧用静态 `verify()` 而不是 `checkModules()`：后者会实例化每条定义，等于在测试里打开
  * 开发者真实的 `~/.hmp` 数据库与 DataStore。
  */

@@ -191,10 +191,8 @@
     <string name="search_hint">Введите ключевые слова для поиска музыки</string>
     <string name="search_failed">Ошибка поиска</string>
     <string name="no_results_found">Ничего не найдено</string>
-    <string name="title_settings">Настройки</string>
-    <string name="profile_settings">Профиль</string>
-    <string name="profile_desc">Управление профилем</string>
-    <string name="avatar">Аватар</string>
+<string name="profile_settings">Профиль</string>
+<string name="avatar">Аватар</string>
     <string name="change_avatar">Изменить аватар</string>
     <string name="avatar_changed">Аватар изменён!</string>
     <string name="avatar_change_cancelled">Изменение аватара отменено!</string>
@@ -204,8 +202,7 @@
     <string name="change_user_name">Изменить имя пользователя</string>
     <string name="library_management">Управление библиотекой</string>
     <string name="library_settings">Библиотека</string>
-    <string name="library_desc">Управление музыкальной библиотекой</string>
-    <string name="library_stats">Статистика библиотеки</string>
+<string name="library_stats">Статистика библиотеки</string>
     <string name="total_songs">Всего песен</string>
     <string name="theme_customization">Тема</string>
     <string name="set_theme_mode">Выбрать тему</string>
@@ -317,8 +314,7 @@
 <string name="connected">Подключено</string>
     <string name="backup">Резервная копия</string>
     <string name="backup_settings">Резервная копия</string>
-    <string name="backup_desc">Резервное копирование данных</string>
-    <string name="export_backup">Экспорт резервной копии</string>
+<string name="export_backup">Экспорт резервной копии</string>
     <string name="export_backup_desc">Экспорт данных в файл резервной копии</string>
     <string name="restore_backup">Восстановить из копии</string>
     <string name="restore_backup_desc">Импорт ранее экспортированного файла резервной копии для восстановления данных.</string>
@@ -683,6 +679,7 @@
     <string name="usage_scenario">Сценарий</string>
     <string name="usage_rank">Рейтинг (%1$s)</string>
     <string name="usage_recent">Недавнее (%1$s)</string>
+    <string name="heatmap_weeks">Последние %1$d недель</string>
     <string name="usage_agent_awareness">Что агент знает о вас</string>
     <string name="usage_agent_awareness_empty">Послушайте ещё немного — агент составит о вас представление.</string>
     <string name="usage_peak_night">Поздней ночью %1$s вы слушаете чаще всего</string>
@@ -807,4 +804,7 @@
     <string name="card_narrative_header">%1$s listening report</string>
     <string name="shuffle_play_button_desc">Shuffle play</string>
     <string name="order_play_button_desc">Play in order</string>
+    <string name="settings_group_data">Данные и резервная копия</string>
+    <string name="settings_group_appearance">Внешний вид и воспроизведение</string>
+    <string name="settings_group_ai">ИИ-компаньон</string>
 </resources>

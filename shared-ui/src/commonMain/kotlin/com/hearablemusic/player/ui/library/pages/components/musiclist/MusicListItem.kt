@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -98,6 +99,7 @@ private fun RingCheckbox(
     Box(
         modifier = modifier
             .size(size)
+            .clip(CircleShape)
             .clickable(enabled = enabled) {
                 onCheckedChange(!checked)
             },
@@ -311,6 +313,10 @@ private fun FullRow(
     val opts = options ?: FullItemOptions()
     var menuExpanded by remember { mutableStateOf(false) }
     val haptic = rememberPlatformHaptics()
+    // 与 Gallery 单项同口径：横屏宽窗字阶放大，三行文字按系数同比缩字号/行高，
+    // 压进固定行高，避免末行被裁；竖屏为 1f。
+    val isLandscape = LocalWindowSizeInfo.current.isLandscape
+    val itemTextScale = if (isLandscape) 0.85f else 1f
     val actionTint = if (isCurrentPlaying) {
         MaterialTheme.colorScheme.primary
     } else {
@@ -333,21 +339,22 @@ private fun FullRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = musicInfo.music.title,
-                style = typo.subtitle,
+                // 与 Gallery 单项同档：Expanded 下 subtitle 偏大，三行挤在固定行高里会被裁切。
+                style = typo.body.tightened(itemTextScale),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 color = MaterialTheme.colorScheme.onBackground,
             )
             Text(
                 text = musicInfo.music.artist,
-                style = typo.caption,
+                style = typo.caption.tightened(itemTextScale),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 color = MaterialTheme.colorScheme.onBackground,
             )
             Text(
                 text = musicInfo.music.album,
-                style = typo.caption,
+                style = typo.caption.tightened(itemTextScale),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 color = MaterialTheme.colorScheme.onBackground,

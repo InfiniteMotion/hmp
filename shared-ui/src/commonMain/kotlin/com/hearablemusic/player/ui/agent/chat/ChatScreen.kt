@@ -162,7 +162,7 @@ fun ChatScreen(
     // 对话页：用 SubScreen 顶栏（返回 + 标题）；内容列 imePadding —— 键盘弹出时整块内容随之上移重排
     // 顶栏离焦：state 提到页面层，主列表与镜像共用（ChatMessageList 内部不再自建 state）。
     val chatListState = rememberLazyListState()
-    val chatPadding: (Dp) -> PaddingValues = { h ->
+    val chatPadding: @Composable (Dp) -> PaddingValues = { h ->
         PaddingValues(start = pBase, end = pBase, top = h + pBase, bottom = pBase)
     }
     SubScreen(

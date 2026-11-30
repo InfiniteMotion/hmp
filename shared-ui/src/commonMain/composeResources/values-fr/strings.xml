@@ -115,8 +115,7 @@
     <string name="rename_playlist">Renommer la playlist</string>
     <string name="playlist_created">Playlist créée</string>
     <string name="playlist_updated">Playlist mise à jour</string>
-    <string name="title_settings">Paramètres</string>
-    <string name="title_user_usage_data">Données d\'utilisation</string>
+<string name="title_user_usage_data">Données d\'utilisation</string>
     <string name="ranking_and_history">Classement &amp; Historique</string>
     <string name="recent_history">Récents</string>
     <string name="recently_played">Récemment joués</string>
@@ -229,8 +228,7 @@
     <string name="skipped_count">Ignorés</string>
     <string name="library_settings">Bibliothèque</string>
     <string name="skip_rate">Taux d\'ignorés</string>
-    <string name="library_desc">Gérer votre bibliothèque musicale</string>
-    <string name="search_placeholder">Rechercher votre musique</string>
+<string name="search_placeholder">Rechercher votre musique</string>
     <string name="confirm_batch_remove_from_library">Êtes-vous sûr de vouloir retirer les morceaux sélectionnés de la bibliothèque ?</string>
     <string name="gallery_batch_delete_unsupported">La suppression en lot n\'est pas prise en charge sur cet appareil</string>
     <string name="local_backup">Sauvegarde locale</string>
@@ -294,8 +292,7 @@
     <string name="heart">Cœur</string>
     <string name="resume">Reprendre</string>
     <string name="current_setting_time">Actuel : actualiser toutes les %1$d heures</string>
-    <string name="backup_desc">Sauvegarder vos données</string>
-    <string name="album_art">Pochette d\'album</string>
+<string name="album_art">Pochette d\'album</string>
     <string name="add_to_specific_playlist">Ajouter à une liste de lecture spécifique</string>
     <string name="end">Fin</string>
     <string name="highlight_line">Surligner la ligne</string>
@@ -389,8 +386,7 @@
     <string name="timer_minutes">%1$d min</string>
     <string name="labels">Étiquettes</string>
     <string name="last_week_minutes">Semaine dernière</string>
-    <string name="profile_desc">Gérer votre profil</string>
-    <string name="has_data">Contient des données</string>
+<string name="has_data">Contient des données</string>
     <string name="music_not_found">Musique introuvable</string>
     <string name="liked_no">Non aimé</string>
     <string name="remove_from_list">Retirer de la liste</string>
@@ -683,6 +679,7 @@
     <string name="usage_scenario">Contexte</string>
     <string name="usage_rank">Classement (%1$s)</string>
     <string name="usage_recent">Récent (%1$s)</string>
+    <string name="heatmap_weeks">%1$d dernières semaines</string>
     <string name="usage_agent_awareness">Ce que l'agent sait de vous</string>
     <string name="usage_agent_awareness_empty">Écoutez un peu plus et l'agent se fera une idée de vous.</string>
     <string name="usage_peak_night">Tard la nuit %1$s, c'est quand vous écoutez le plus</string>
@@ -807,4 +804,7 @@
     <string name="card_narrative_header">%1$s listening report</string>
     <string name="shuffle_play_button_desc">Shuffle play</string>
     <string name="order_play_button_desc">Play in order</string>
+    <string name="settings_group_data">Données et sauvegarde</string>
+    <string name="settings_group_appearance">Apparence et lecture</string>
+    <string name="settings_group_ai">Compagnon IA</string>
 </resources>

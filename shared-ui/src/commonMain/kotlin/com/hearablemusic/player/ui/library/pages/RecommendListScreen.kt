@@ -41,6 +41,7 @@ import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
 import com.hearablemusic.player.ui.common.design.typography.medium
 import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.LocalShellInsets
 import com.hearablemusic.player.ui.common.layout.LocalWindowSizeInfo
 import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.layout.WindowWidthSizeClass
@@ -295,7 +296,7 @@ private fun RecommendHero(
         Box(
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .padding(start = horizontalPadding, top = pCozy),
+                .padding(start = horizontalPadding, top = LocalShellInsets.current.topInset + pCozy),
         ) {
             BackButton(onClick = onBack)
         }

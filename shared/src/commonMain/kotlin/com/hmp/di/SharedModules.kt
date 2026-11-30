@@ -233,7 +233,7 @@ val sharedModule = module {
     single { MusicLabelUseCase(get(), get()) }
     single { EditMusicTagsUseCase(get()) }
     single { GetDailyMusicRecommendationUseCase(get(), get()) }
-    single { ManagePlaylistUseCase(get(), get()) }
+    single { ManagePlaylistUseCase(get(), get(), get()) }
     single { UserSettingsUseCase(get()) }
     single { LyricsSettingsUseCase(get()) }
     single { CurrentPlaybackUseCase(get(), get(), get()) }

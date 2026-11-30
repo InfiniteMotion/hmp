@@ -49,6 +49,7 @@ import com.hearablemusic.player.ui.common.design.typography.medium
 import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
 import com.hearablemusic.player.ui.common.layout.LocalWindowSizeInfo
 import com.hearablemusic.player.ui.common.layout.ProportionalSteps
+import com.hearablemusic.player.ui.common.pages.base.LocalSubScreenBottomInset
 import com.hearablemusic.player.ui.common.pages.base.LocalSubScreenHeaderHeight
 import com.hearablemusic.player.ui.common.pages.base.SubScreen
 import com.hearablemusic.player.ui.common.pages.base.SubScreenHeaderBlur
@@ -111,7 +112,12 @@ fun AuditLogScreen(
         headerBlur = SubScreenHeaderBlur(
             state = listState,
             padding = { h ->
-                PaddingValues(top = h, start = pSection, end = pSection, bottom = pCompact)
+                PaddingValues(
+                    top = h,
+                    start = pSection,
+                    end = pSection,
+                    bottom = pCompact + LocalSubScreenBottomInset.current,
+                )
             },
             verticalArrangement = Arrangement.spacedBy(pCompact),
             content = { auditLogItems(logs, pBlock) },
@@ -151,7 +157,7 @@ fun AuditLogScreen(
                             top = headerHeight,
                             start = pSection,
                             end = pSection,
-                            bottom = pCompact,
+                            bottom = pCompact + LocalSubScreenBottomInset.current,
                         ),
                         verticalArrangement = Arrangement.spacedBy(pCompact),
                     ) {

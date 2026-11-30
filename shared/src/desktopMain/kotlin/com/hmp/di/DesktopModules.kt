@@ -75,7 +75,10 @@ val desktopPlatformModule = module {
     singleOf(::SettingsRepositoryImpl) bind SettingsRepository::class
     singleOf(::PlaylistRepositoryImpl) bind PlaylistRepository::class
     singleOf(::MusicRepositoryImpl) bind MusicRepository::class
-    singleOf(::BackupFileRepositoryImpl) bind BackupFileRepository::class
+    // 显式 lambda：Impl 的 backupDirectory: File? = null 是测试注入点，生产走默认值。
+    // 用 singleOf(::…) 反射构造会把这个可选参数也当成待注入依赖，Koin 找不到 java.io.File
+    // → 进入备份页创建 BackupViewModel 时整条链失败。
+    single<BackupFileRepository> { BackupFileRepositoryImpl(get()) }
 }
 
 fun initKoinDesktop(vararg additionalModules: org.koin.core.module.Module) {

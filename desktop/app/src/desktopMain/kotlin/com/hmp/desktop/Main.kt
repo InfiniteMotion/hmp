@@ -34,7 +34,8 @@ import com.hearablemusic.player.ui.AppRoot
 import com.hearablemusic.player.ui.common.design.metrics.HMPMetricTokens
 import com.hearablemusic.player.ui.common.design.metrics.LayoutConstraints
 import com.hearablemusic.player.ui.common.design.theme.HearableMusicPlayerTheme
-import com.hearablemusic.player.ui.common.layout.LocalTitleBarInset
+import com.hearablemusic.player.ui.common.layout.LocalShellInsets
+import com.hearablemusic.player.ui.common.layout.ShellInsets
 import com.hearablemusic.player.ui.common.pages.IntroScreen
 import com.hearablemusic.player.ui.common.util.LocalAppViewModelStoreOwner
 import com.hearablemusic.player.ui.common.util.activityViewModel
@@ -319,11 +320,12 @@ fun main() {
                         // 入口 commonMain 共享层 AppRoot——
                         // 双 provides：应用级 VM owner（activityViewModel 契约）+ nav3 返回 dispatcher
                         // （NavDisplay 的 NavigationBackHandler 在非 Android 上从该 CompositionLocal 发现 dispatcher）
-                        // LocalTitleBarInset：CustomTitleBar 悬浮叠加在 AppRoot 之上，内容需为其让位
+                        // 标题栏高度写进统一间距契约的 topInset：CustomTitleBar 悬浮叠加在 AppRoot 之上，
+                        // 页面通过 LocalShellInsets.topInset 让位，离焦镜像得以覆盖标题栏区域。
                         androidx.compose.runtime.CompositionLocalProvider(
                             LocalAppViewModelStoreOwner provides appViewModelStoreOwner,
                             LocalNavigationEventDispatcherOwner provides navEventOwner,
-                            LocalTitleBarInset provides TITLE_BAR_HEIGHT,
+                            LocalShellInsets provides ShellInsets(topInset = TITLE_BAR_HEIGHT),
                         ) {
                             // 首启分流（与 Android MainActivity / iOS IosAppRoot 对齐）。
                             // 桌面无运行时权限体系 → skipPermissionStep，直接从「扫描」步开始

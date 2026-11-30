@@ -52,6 +52,7 @@ import com.hearablemusic.player.ui.common.dialogs.viewmodel.DialogViewModel
 import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
 import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.navigation.Routes
+import com.hearablemusic.player.ui.common.pages.base.LocalSubScreenBottomInset
 import com.hearablemusic.player.ui.common.pages.base.LocalSubScreenHeaderHeight
 import com.hearablemusic.player.ui.common.pages.base.SubScreen
 import com.hearablemusic.player.ui.common.pages.base.SubScreenHeaderBlur
@@ -252,7 +253,12 @@ fun PlaylistManageScreen(
         headerBlur = SubScreenHeaderBlur(
             state = listState,
             padding = { h ->
-                PaddingValues(top = h + pCompact, bottom = pCompact, start = pCozy, end = pCozy)
+                PaddingValues(
+                    top = h + pCompact,
+                    bottom = pCompact + LocalSubScreenBottomInset.current,
+                    start = pCozy,
+                    end = pCozy,
+                )
             },
             verticalArrangement = Arrangement.spacedBy(pMicro),
             content = listContent,
@@ -288,7 +294,7 @@ fun PlaylistManageScreen(
                     },
                 contentPadding = PaddingValues(
                     top = headerHeight + pCompact,
-                    bottom = pCompact,
+                    bottom = pCompact + LocalSubScreenBottomInset.current,
                     start = pCozy,
                     end = pCozy,
                 ),

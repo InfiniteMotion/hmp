@@ -11,8 +11,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -43,7 +47,7 @@ import com.hearablemusic.player.ui.common.components.base.BackButton
 import com.hearablemusic.player.ui.common.design.animation.HmpMotion
 import com.hearablemusic.player.ui.common.design.metrics.LayoutConstraints
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
-import com.hearablemusic.player.ui.common.layout.LocalTopInset
+import com.hearablemusic.player.ui.common.layout.LocalShellInsets
 import com.hearablemusic.player.ui.common.layout.ProportionalBox
 import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 
@@ -54,6 +58,15 @@ import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 val LocalSubScreenHeaderHeight = staticCompositionLocalOf { 0.dp }
 
 /**
+ * 二级页底部让位（Dp）。由 [SubScreen] 按壳层契约 provide，供页内滚动列表写进自己的
+ * `contentPadding.bottom`——让位属于「列表滚到底的空白」，不是页面容器的 padding：
+ * 后者会压缩整个视口，让底栏区域永远看不到内容；前者保留全屏视口，滚到底时才露出空白。
+ *
+ * Tab 主页不在 [SubScreen] 内，读不到本契约（默认 0.dp），因此共用 MusicList 时不会重复让位。
+ */
+val LocalSubScreenBottomInset = staticCompositionLocalOf { 0.dp }
+
+/**
  * 标题栏离焦配置：主列表状态 + 项定义（两者会被顶栏镜像复用）。
  *
  * 要求页面内容用 `LazyColumn` 且 `contentOverlapsHeader = true`；
@@ -61,8 +74,12 @@ val LocalSubScreenHeaderHeight = staticCompositionLocalOf { 0.dp }
  */
 class SubScreenHeaderBlur(
     val state: LazyListState,
-    /** 用顶栏高度算出列表的 contentPadding（页面拿不到顶栏高度，故延迟求值）。 */
-    val padding: (headerHeight: Dp) -> PaddingValues,
+    /**
+     * 用顶栏高度算出列表的 contentPadding（页面拿不到顶栏高度，故延迟求值）。
+     * composable：在 [SubScreen] 内部调用，可读取 [LocalSubScreenHeaderHeight] /
+     * [LocalSubScreenBottomInset] 等宿主提供的契约值，保证主列表与镜像取到同一份。
+     */
+    val padding: @Composable (headerHeight: Dp) -> PaddingValues,
     val verticalArrangement: Arrangement.Vertical = Arrangement.Top,
     val content: LazyListScope.() -> Unit,
 )
@@ -114,18 +131,25 @@ fun SubScreen(
             // 标题栏总高：状态栏让位 + 间距 + 按钮行（BackButton 即 em(BLOCK)）
             // + 扩展区实测高度 + 底部呼吸间距（列表首项不贴着标题/扩展栏）。
             val density = LocalDensity.current
-            val baseHeaderHeight = LocalTopInset.current + headerGap + headerRowHeight
+            val baseHeaderHeight = LocalShellInsets.current.topInset + headerGap + headerRowHeight
             val headerBottomGap = pageScope.em(ProportionalSteps.COMPACT)
             var headerExtraPx by remember { mutableIntStateOf(0) }
             val headerHeight = baseHeaderHeight + with(density) { headerExtraPx.toDp() } + headerBottomGap
             // 离焦宿主：内容里的列表组件检测到后自行注册镜像绑定（免去每页手写 headerBlur）。
             val blurHost = remember { HeaderBlurHost() }
 
+            // 横向仍让位系统导航栏（横屏手势区在两侧）；纵向底部让位交给页内滚动列表
+            // 写进自己的 contentPadding.bottom（见 LocalSubScreenBottomInset），不再压容器。
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .navigationBarsPadding(),
+                    .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal)),
             ) {
+                // 底部让位随契约下发：页内 LazyColumn / MusicList 读到后填进 contentPadding.bottom。
+                // 放在最外层 provider，确保主列表与顶栏镜像读到同一个值。
+                CompositionLocalProvider(
+                    LocalSubScreenBottomInset provides LocalShellInsets.current.bottomInset,
+                ) {
                 // ── 内容层 ──
                 Box(
                     modifier = Modifier.fillMaxSize(),
@@ -194,7 +218,7 @@ fun SubScreen(
                         .fillMaxWidth()
                         .height(headerHeight),
                 ) {
-                    Spacer(Modifier.height(LocalTopInset.current + headerGap))
+                    Spacer(Modifier.height(LocalShellInsets.current.topInset + headerGap))
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -237,6 +261,7 @@ fun SubScreen(
                             extra()
                         }
                     }
+                }
                 }
             }
         }

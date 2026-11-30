@@ -13,6 +13,7 @@ import androidx.compose.ui.text.style.TextAlign
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
 import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.LocalShellInsets
 import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.generated.resources.Res
 import com.hearablemusic.player.ui.generated.resources.db_too_new_body
@@ -39,6 +40,7 @@ fun DatabaseTooNewScreen(state: DatabaseTooNew) {
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .padding(top = LocalShellInsets.current.topInset)
             .padding(pBlock),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,

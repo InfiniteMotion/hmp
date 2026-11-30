@@ -29,7 +29,7 @@ import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
 import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
 import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.util.hazeStyleForIntensity
-import com.hearablemusic.player.ui.common.util.hazeTintAlpha
+import com.hearablemusic.player.ui.common.util.hazeContainerColor
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
 
@@ -86,7 +86,7 @@ fun HMPTextField(
         ?: RoundedCornerShape(metrics.cozy)
     val contentPadding = proportional?.w(0.014f) ?: metrics.base
     val bgColor = if (hazeState != null) {
-        MaterialTheme.colorScheme.surface.copy(alpha = hazeTintAlpha())
+        hazeContainerColor()
     } else {
         MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.15f)
     }

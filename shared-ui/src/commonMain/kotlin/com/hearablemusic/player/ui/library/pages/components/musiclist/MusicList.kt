@@ -38,7 +38,7 @@ import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
 import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.util.LocalAppHazeState
 import com.hearablemusic.player.ui.common.util.hazeStyleForIntensity
-import com.hearablemusic.player.ui.common.util.hazeTintAlpha
+import com.hearablemusic.player.ui.common.util.hazeContainerColor
 import com.hmp.domain.music.MusicInfo
 import dev.chrisbanes.haze.hazeEffect
 
@@ -99,9 +99,11 @@ fun MusicList(
     val effectiveHeaderHeight = if (headerBlurHeight > 0.dp) headerBlurHeight else subScreenHeaderHeight
     // 自绘顶栏的页已把顶栏高度加进 config.contentPadding，这里不能再补；只有 SubScreen 场景需要。
     val headerPaddingExtra = if (headerBlurHeight > 0.dp) 0.dp else subScreenHeaderHeight
+    // 二级页底部让位：在 SubScreen 内读到契约值，Tab 主页读到默认 0.dp（它们自己按 weight 让位）。
+    val bottomInset = com.hearablemusic.player.ui.common.pages.base.LocalSubScreenBottomInset.current
     val listContentPadding = PaddingValues(
         top = config.contentPadding.calculateTopPadding() + headerTop + headerPaddingExtra,
-        bottom = config.contentPadding.calculateBottomPadding(),
+        bottom = config.contentPadding.calculateBottomPadding() + bottomInset,
         start = config.contentPadding.calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr),
         end = config.contentPadding.calculateRightPadding(androidx.compose.ui.unit.LayoutDirection.Ltr),
     )
@@ -121,7 +123,7 @@ fun MusicList(
                     padding = { h ->
                         PaddingValues(
                             top = h + latestConfig.contentPadding.calculateTopPadding() + headerTop,
-                            bottom = latestConfig.contentPadding.calculateBottomPadding(),
+                            bottom = latestConfig.contentPadding.calculateBottomPadding() + bottomInset,
                             start = latestConfig.contentPadding.calculateLeftPadding(LayoutDirection.Ltr),
                             end = latestConfig.contentPadding.calculateRightPadding(LayoutDirection.Ltr),
                         )
@@ -234,7 +236,7 @@ fun MusicList(
                     )
                     .background(
                         if (hazeState != null) {
-                            MaterialTheme.colorScheme.surface.copy(alpha = hazeTintAlpha())
+                            hazeContainerColor()
                         } else {
                             MaterialTheme.colorScheme.background
                         },

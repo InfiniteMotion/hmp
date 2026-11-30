@@ -47,7 +47,6 @@
 
 | 页面 | 文件 | 状态 | 覆盖记录 | 备注 |
 |---|---|---|---|---|
-| 设置 | `settings/pages/SettingScreen.kt` | ⬜ | | 滚动页策略验证页（横 `w()` / 纵 `em()`） |
 | 个人资料 | `ProfileSettingsScreen.kt` | ⬜ | | |
 | 备份 | `BackupSettingsScreen.kt` | ⬜ | | |
 | 曲库设置 | `LibrarySettingsScreen.kt` | ⬜ | | |

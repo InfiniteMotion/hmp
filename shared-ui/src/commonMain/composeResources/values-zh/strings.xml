@@ -203,11 +203,9 @@
     <string name="search_failed">搜索失败</string>
     <string name="no_results_found">无结果</string>
     <!-- ==================== 设置 ==================== -->
-    <string name="title_settings">设置</string>
-    <!-- 个人资料 -->
+<!-- 个人资料 -->
     <string name="profile_settings">个人资料</string>
-    <string name="profile_desc">管理个人资料</string>
-    <string name="avatar">头像</string>
+<string name="avatar">头像</string>
     <string name="change_avatar">更改头像</string>
     <string name="avatar_changed">头像已更改!</string>
     <string name="avatar_change_cancelled">放弃更改头像！</string>
@@ -218,8 +216,7 @@
     <!-- 音乐库管理 -->
     <string name="library_management">音乐库管理</string>
     <string name="library_settings">音乐库</string>
-    <string name="library_desc">管理音乐库</string>
-    <string name="library_stats">音乐库统计</string>
+<string name="library_stats">音乐库统计</string>
     <string name="total_songs">歌曲总数</string>
     <!-- 主题 -->
     <string name="theme_customization">主题</string>
@@ -351,8 +348,7 @@
     <!-- ==================== 备份恢复 ==================== -->
     <string name="backup">备份</string>
     <string name="backup_settings">备份</string>
-    <string name="backup_desc">备份数据</string>
-    <string name="export_backup">导出备份</string>
+<string name="export_backup">导出备份</string>
     <string name="export_backup_desc">将数据导出为备份文件</string>
     <string name="backup_scope_note">备份包含：歌单及其顺序、曲目用户态（喜欢 / 评分 / 播放次数 / 标签）、听歌统计、外观与 AI 端点设置。不包含：API Key、扫描目录、歌词与音效设置、每个 Agent 的独立配置、播放进度。</string>
     <string name="restore_backup">恢复备份</string>
@@ -734,6 +730,7 @@
     <string name="usage_scenario">场景</string>
     <string name="usage_rank">排行（%1$s）</string>
     <string name="usage_recent">最近（%1$s）</string>
+    <string name="heatmap_weeks">最近 %1$d 周</string>
     <string name="usage_agent_awareness">Agent 对你的认知</string>
     <string name="usage_agent_awareness_empty">再听一段时间音乐，Agent 就会形成对你的认知。</string>
     <string name="usage_peak_night">深夜 %1$s 点是你最常听歌的时段</string>
@@ -836,4 +833,7 @@
     <string name="radio_card_end_session">结束这一档</string>
     <string name="radio_entry_seed_title">以此歌为起点</string>
     <string name="radio_entry_seed_desc">本地先排一批，AI 接着排；接在当前曲之后</string>
+    <string name="settings_group_data">数据与备份</string>
+    <string name="settings_group_appearance">外观与播放</string>
+    <string name="settings_group_ai">AI 伙伴</string>
 </resources>

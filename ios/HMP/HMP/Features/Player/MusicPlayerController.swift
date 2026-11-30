@@ -560,7 +560,21 @@ class MusicPlayerController {
 
         Task {
             do {
-                try await currentPlaybackUseCase.updateLikedStatus(musicId: musicInfo.music.id, liked: liked)
+                // liked 状态与心动歌单条目由 UseCase 统一联动写入（2026-11-30）：
+                // add/remove 心动列表时同步维护 userInfo.liked，此处不再直接写 liked。
+                if let likedId = try await settingsRepository.getLikedPlaylistId() {
+                    if liked {
+                        try await managePlaylistUseCase.addToPlaylist(
+                            playlistId: likedId.int64Value,
+                            musicId: musicInfo.music.id,
+                        )
+                    } else {
+                        try await managePlaylistUseCase.removeItemFromPlaylist(
+                            musicId: musicInfo.music.id,
+                            playlistId: likedId.int64Value,
+                        )
+                    }
+                }
             } catch {
                 HmpLog.e(HmpTag.playerIos, "▶️ updateLikedStatus failed: \(error)")
             }

@@ -42,6 +42,41 @@ class LyricsPresentationParamsTest {
     }
 
     @Test
+    fun blurRadius_scalesWithFontSize() {
+        // 基准字号取原值
+        assertEquals(
+            LyricsPresentationParams.FAR_BLUR_RADIUS_DP,
+            LyricsPresentationParams.blurRadiusDp(2, LyricsPresentationParams.BASE_FONT_SIZE_SP),
+        )
+        // 小字号：按比例缩小，不低于下限
+        val small = LyricsPresentationParams.blurRadiusDp(2, 10f)
+        assertTrue(small < LyricsPresentationParams.FAR_BLUR_RADIUS_DP)
+        assertTrue(small >= LyricsPresentationParams.FAR_BLUR_RADIUS_DP * LyricsPresentationParams.BLUR_SCALE_MIN - 0.001f)
+        // 大字号：按比例放大，不超过上限
+        val large = LyricsPresentationParams.blurRadiusDp(2, 28f)
+        assertTrue(large > LyricsPresentationParams.FAR_BLUR_RADIUS_DP)
+        assertTrue(large <= LyricsPresentationParams.FAR_BLUR_RADIUS_DP * LyricsPresentationParams.BLUR_SCALE_MAX + 0.001f)
+    }
+
+    @Test
+    fun blurRadius_sharpRowsStaySharpAtAnyFontSize() {
+        for (size in listOf(10f, 14f, 20f, 28f)) {
+            assertEquals(0f, LyricsPresentationParams.blurRadiusDp(0, size))
+            assertEquals(0f, LyricsPresentationParams.blurRadiusDp(1, size))
+        }
+    }
+
+    @Test
+    fun blurRadius_isMonotonicallyNonDecreasingWithDistance() {
+        var previous = 0f
+        for (d in 0..8) {
+            val current = LyricsPresentationParams.blurRadiusDp(d, 20f)
+            assertTrue(current >= previous)
+            previous = current
+        }
+    }
+
+    @Test
     fun glowAlpha_lerpsBetweenMinAndMax() {
         assertEquals(LyricsPresentationParams.GLOW_ALPHA_MIN, LyricsPresentationParams.glowAlpha(0f))
         assertEquals(LyricsPresentationParams.GLOW_ALPHA_MAX, LyricsPresentationParams.glowAlpha(1f))
@@ -50,8 +85,8 @@ class LyricsPresentationParamsTest {
     }
 
     @Test
-    fun emphasisMarginFactor_isPositiveAndReasonable() {
-        assertTrue(LyricsPresentationParams.EMPHASIS_MARGIN_FACTOR > 0f)
-        assertTrue(LyricsPresentationParams.EMPHASIS_MARGIN_FACTOR < 0.5f)
+    fun currentLineScaleMax_isReasonable() {
+        assertTrue(LyricsPresentationParams.CURRENT_LINE_SCALE_MAX > 1f)
+        assertTrue(LyricsPresentationParams.CURRENT_LINE_SCALE_MAX < 2f)
     }
 }

@@ -28,7 +28,6 @@ import com.hearablemusic.player.ui.settings.pages.BackupSettingsScreen
 import com.hearablemusic.player.ui.settings.pages.LibrarySettingsScreen
 import com.hearablemusic.player.ui.settings.pages.LyricsSettingsPage
 import com.hearablemusic.player.ui.settings.pages.ProfileSettingsScreen
-import com.hearablemusic.player.ui.settings.pages.SettingScreen
 import platform.UIKit.UIViewController
 
 /**
@@ -48,9 +47,6 @@ class IosAppViewModelStoreOwner : ViewModelStoreOwner {
  */
 @Composable
 fun settingsPilotGraph(navController: NavBackStack<NavKey>) = entryProvider<NavKey> {
-    entry<Routes.Settings.Setting> {
-        SettingScreen(navController)
-    }
     entry<Routes.Settings.ProfileSettings> {
         ProfileSettingsScreen(navController = navController)
     }
@@ -92,7 +88,7 @@ fun IosSettingsPilotRoot() {
                 LocalHmpTypo provides typo,
                 LocalHmpMetrics provides metrics,
             ) {
-                val navController = rememberHmpNavBackStack(Routes.Settings.Setting)
+                val navController = rememberHmpNavBackStack(Routes.Settings.ProfileSettings)
                 NavDisplay(
                     backStack = navController,
                     onBack = { navController.removeLastOrNull() },

@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hearablemusic.player.ui.common.design.typography.HmpTypo
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
@@ -34,18 +35,29 @@ private const val MIN_TEXT_SCALE = 0.80f
 private const val MAX_TEXT_SCALE = 1.25f
 
 /**
- * 全局壳层与页面之间的让位契约。
+ * 全局壳层与页面之间的**统一间距契约**。
+ *
+ * 状态栏让位与底部融合栏让位都属于「场景间距」：由壳层按当前场景（平台、有无底栏、
+ * 横竖屏）算好，页面只读结果，不再各自拼凑 `LocalTopInset` + em 呼吸区 / `pBar` /
+ * `pRow` 等多套算法。一般组件间距仍走 [ProportionalScope] 的 em/w/h，与本契约正交。
  *
  * 底栏由 `AppRoot` 在页面之上装配，页面不持有它；因此"底部留空"不能是页面自己的
- * padding，必须是壳层声明的比例，四个 Tab 统一读取，避免切 Tab 时高度不一致。
+ * padding，必须是壳层声明的，四个 Tab 统一读取，避免切 Tab 时高度不一致。
  */
 @Immutable
 data class ShellInsets(
-    /** 底部悬浮壳层占视口高度的比例（0–1）。 */
-    val bottomFraction: Float,
+    /** 系统状态栏让位（Dp）。页面自绘顶栏时读它把内容压到状态栏下方。 */
+    val topInset: Dp = 0.dp,
+    /**
+     * 底部让位（Dp）：融合底栏（含系统导航栏）的实际高度，已按场景算好。
+     * 页面滚动到底时用它让位，不再自己乘 `bottomFraction` 或叠加呼吸区。
+     */
+    val bottomInset: Dp = 0.dp,
+    /** 底部让位占视口高度的比例（0–1），供按 weight 分配区块的场景使用（如首页）。 */
+    val bottomFraction: Float = 0f,
 )
 
-val LocalShellInsets = staticCompositionLocalOf { ShellInsets(bottomFraction = 0f) }
+val LocalShellInsets = staticCompositionLocalOf { ShellInsets() }
 
 /**
  * 当前容器可用尺寸的比例作用域。

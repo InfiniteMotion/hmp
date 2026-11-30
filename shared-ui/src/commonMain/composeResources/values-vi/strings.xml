@@ -191,10 +191,8 @@
     <string name="search_hint">Nhập từ khóa để tìm nhạc</string>
     <string name="search_failed">Tìm kiếm thất bại</string>
     <string name="no_results_found">Không tìm thấy kết quả</string>
-    <string name="title_settings">Cài đặt</string>
-    <string name="profile_settings">Hồ sơ</string>
-    <string name="profile_desc">Quản lý hồ sơ của bạn</string>
-    <string name="avatar">Ảnh đại diện</string>
+<string name="profile_settings">Hồ sơ</string>
+<string name="avatar">Ảnh đại diện</string>
     <string name="change_avatar">Thay đổi ảnh đại diện</string>
     <string name="avatar_changed">Đã thay đổi ảnh đại diện!</string>
     <string name="avatar_change_cancelled">Đã hủy thay đổi ảnh đại diện!</string>
@@ -204,8 +202,7 @@
     <string name="change_user_name">Đổi tên người dùng</string>
     <string name="library_management">Quản lý thư viện</string>
     <string name="library_settings">Thư viện</string>
-    <string name="library_desc">Quản lý thư viện nhạc của bạn</string>
-    <string name="library_stats">Thống kê thư viện</string>
+<string name="library_stats">Thống kê thư viện</string>
     <string name="total_songs">Tổng số bài hát</string>
     <string name="theme_customization">Giao diện</string>
     <string name="set_theme_mode">Đặt chế độ giao diện</string>
@@ -317,8 +314,7 @@
 <string name="connected">Đã kết nối</string>
     <string name="backup">Sao lưu</string>
     <string name="backup_settings">Sao lưu</string>
-    <string name="backup_desc">Sao lưu dữ liệu của bạn</string>
-    <string name="export_backup">Xuất sao lưu</string>
+<string name="export_backup">Xuất sao lưu</string>
     <string name="export_backup_desc">Xuất dữ liệu của bạn ra tệp sao lưu</string>
     <string name="restore_backup">Khôi phục sao lưu</string>
     <string name="restore_backup_desc">Nhập tệp sao lưu đã xuất trước đó để khôi phục dữ liệu</string>
@@ -683,6 +679,7 @@
     <string name="usage_scenario">Bối cảnh</string>
     <string name="usage_rank">Xếp hạng (%1$s)</string>
     <string name="usage_recent">Gần đây (%1$s)</string>
+    <string name="heatmap_weeks">%1$d tuần gần đây</string>
     <string name="usage_agent_awareness">Những gì Agent biết về bạn</string>
     <string name="usage_agent_awareness_empty">Nghe thêm một chút, Agent sẽ dần hiểu bạn.</string>
     <string name="usage_peak_night">Đêm khuya %1$s là lúc bạn nghe nhiều nhất</string>
@@ -807,4 +804,7 @@
     <string name="card_narrative_header">%1$s listening report</string>
     <string name="shuffle_play_button_desc">Shuffle play</string>
     <string name="order_play_button_desc">Play in order</string>
+    <string name="settings_group_data">Dữ liệu và sao lưu</string>
+    <string name="settings_group_appearance">Giao diện và phát lại</string>
+    <string name="settings_group_ai">Bạn đồng hành AI</string>
 </resources>

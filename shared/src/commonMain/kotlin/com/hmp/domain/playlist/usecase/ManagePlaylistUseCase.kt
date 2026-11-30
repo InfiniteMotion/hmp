@@ -1,6 +1,7 @@
 package com.hmp.domain.playlist.usecase
 
 import com.hmp.domain.music.MusicInfo
+import com.hmp.domain.music.MusicRepository
 import com.hmp.domain.playlist.Playlist
 import com.hmp.domain.playlist.PlaylistNameError
 import com.hmp.domain.playlist.PlaylistNameException
@@ -17,6 +18,7 @@ class ManagePlaylistUseCase(
 
     private val playlistRepository: PlaylistRepository,
     private val settingsRepository: SettingsRepository,
+    private val musicRepository: MusicRepository,
 ) {
     /**
      * 创建播放列表。
@@ -121,17 +123,32 @@ class ManagePlaylistUseCase(
     fun getMusicInfoInPlaylist(playlistId: Long): Flow<List<MusicInfo>> = playlistRepository.getMusicInfoInPlaylist(playlistId)
 
     /**
-     * 添加音乐到播放列表
+     * 添加音乐到播放列表。
+     *
+     * 心动列表是 `userInfo.liked` 的镜像：往心动列表加歌，必须同步把歌曲的心动状态置 true，
+     * 否则播放页心形与心动列表内容不一致（2026-11-30 修复）。联动只在 domain 这一处做，
+     * 让所有调用方（UI / Dialog / 播放控制 / Agent）自动一致。
      */
     suspend fun addToPlaylist(playlistId: Long, musicId: Long) {
         playlistRepository.addToPlaylist(playlistId, musicId)
+        syncLikedStatusIfHeartPlaylist(playlistId, musicId, liked = true)
     }
 
     /**
-     * 从播放列表中移除音乐
+     * 从播放列表中移除音乐。
+     *
+     * 从心动列表删歌同理，必须把歌曲心动状态置 false（见 [addToPlaylist] 的说明）。
      */
     suspend fun removeItemFromPlaylist(musicId: Long, playlistId: Long) {
         playlistRepository.removeItemFromPlaylist(musicId, playlistId)
+        syncLikedStatusIfHeartPlaylist(playlistId, musicId, liked = false)
+    }
+
+    /** 目标为心动列表时同步歌曲的 liked 字段；其它歌单不动。 */
+    private suspend fun syncLikedStatusIfHeartPlaylist(playlistId: Long, musicId: Long, liked: Boolean) {
+        if (playlistId == settingsRepository.getLikedPlaylistId()) {
+            musicRepository.updateLikedStatus(musicId, liked)
+        }
     }
 
     /**

@@ -191,10 +191,8 @@
     <string name="search_hint">أدخل كلمات البحث للبحث عن الموسيقى</string>
     <string name="search_failed">فشل البحث</string>
     <string name="no_results_found">لم يتم العثور على نتائج</string>
-    <string name="title_settings">الإعدادات</string>
-    <string name="profile_settings">الملف الشخصي</string>
-    <string name="profile_desc">إدارة ملفك الشخصي</string>
-    <string name="avatar">الصورة الرمزية</string>
+<string name="profile_settings">الملف الشخصي</string>
+<string name="avatar">الصورة الرمزية</string>
     <string name="change_avatar">تغيير الصورة الرمزية</string>
     <string name="avatar_changed">تم تغيير الصورة الرمزية!</string>
     <string name="avatar_change_cancelled">تم إلغاء تغيير الصورة الرمزية!</string>
@@ -204,8 +202,7 @@
     <string name="change_user_name">تغيير اسم المستخدم</string>
     <string name="library_management">إدارة المكتبة</string>
     <string name="library_settings">المكتبة</string>
-    <string name="library_desc">إدارة مكتبتك الموسيقية</string>
-    <string name="library_stats">إحصائيات المكتبة</string>
+<string name="library_stats">إحصائيات المكتبة</string>
     <string name="total_songs">إجمالي الأغاني</string>
     <string name="theme_customization">المظهر</string>
     <string name="set_theme_mode">تعيين وضع المظهر</string>
@@ -317,8 +314,7 @@
 <string name="connected">متصل</string>
     <string name="backup">نسخ احتياطي</string>
     <string name="backup_settings">النسخ الاحتياطي</string>
-    <string name="backup_desc">نسخ بياناتك احتياطياً</string>
-    <string name="export_backup">تصدير النسخة الاحتياطية</string>
+<string name="export_backup">تصدير النسخة الاحتياطية</string>
     <string name="export_backup_desc">تصدير بياناتك إلى ملف نسخة احتياطية</string>
     <string name="restore_backup">استعادة النسخة الاحتياطية</string>
     <string name="restore_backup_desc">استيراد ملف نسخة احتياطية مصدراً سابقاً لاستعادة بياناتك.</string>
@@ -683,6 +679,7 @@
     <string name="usage_scenario">السياق</string>
     <string name="usage_rank">الترتيب (%1$s)</string>
     <string name="usage_recent">الأحدث (%1$s)</string>
+    <string name="heatmap_weeks">آخر %1$d أسابيع</string>
     <string name="usage_agent_awareness">ما يعرفه الوكيل عنك</string>
     <string name="usage_agent_awareness_empty">استمع قليلًا وسيكوّن الوكيل فهمًا عنك.</string>
     <string name="usage_peak_night">آخر الليل %1$s هو أكثر وقت تستمع فيه</string>
@@ -807,4 +804,7 @@
     <string name="card_narrative_header">%1$s listening report</string>
     <string name="shuffle_play_button_desc">Shuffle play</string>
     <string name="order_play_button_desc">Play in order</string>
+    <string name="settings_group_data">البيانات والنسخ الاحتياطي</string>
+    <string name="settings_group_appearance">المظهر والتشغيل</string>
+    <string name="settings_group_ai">رفيق الذكاء الاصطناعي</string>
 </resources>

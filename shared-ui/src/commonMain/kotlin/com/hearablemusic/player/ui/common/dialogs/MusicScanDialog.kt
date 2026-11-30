@@ -33,7 +33,7 @@ import com.hearablemusic.player.ui.common.util.HazeRenderSettings
 import com.hearablemusic.player.ui.common.util.LocalHazeRenderSettings
 import com.hearablemusic.player.ui.common.util.ProvideHazeRenderSettings
 import com.hearablemusic.player.ui.common.util.hazeStyleForIntensity
-import com.hearablemusic.player.ui.common.util.hazeTintAlpha
+import com.hearablemusic.player.ui.common.util.hazeContainerColor
 import com.hearablemusic.player.ui.generated.resources.Res
 import com.hearablemusic.player.ui.generated.resources.ok
 import com.hearablemusic.player.ui.generated.resources.scan_complete_desc
@@ -95,7 +95,7 @@ fun MusicScanDialog(
                 shape = dialogShape,
                 colors = CardDefaults.cardColors(
                     containerColor = if (hazeState != null) {
-                        MaterialTheme.colorScheme.surface.copy(alpha = hazeTintAlpha())
+                        hazeContainerColor()
                     } else {
                         MaterialTheme.colorScheme.surface
                     },
@@ -112,6 +112,7 @@ fun MusicScanDialog(
                         style = typo.subtitle.copy(
                             fontWeight = FontWeight.Bold,
                         ),
+                        color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.padding(bottom = pCozy),
                     )
 
@@ -123,6 +124,7 @@ fun MusicScanDialog(
                             Text(
                                 text = stringResource(Res.string.scanning_desc),
                                 style = typo.body,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Spacer(modifier = Modifier.height(pSection))
                             CircularProgressIndicator(
@@ -139,6 +141,7 @@ fun MusicScanDialog(
                             Text(
                                 text = stringResource(Res.string.scan_complete_desc, musicCount),
                                 style = typo.body,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Spacer(modifier = Modifier.height(pSection))
                         }

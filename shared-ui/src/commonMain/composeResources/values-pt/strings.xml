@@ -191,10 +191,8 @@
     <string name="search_hint">Digite palavras-chave para buscar músicas</string>
     <string name="search_failed">Falha na busca</string>
     <string name="no_results_found">Nenhum resultado encontrado</string>
-    <string name="title_settings">Configurações</string>
-    <string name="profile_settings">Perfil</string>
-    <string name="profile_desc">Gerenciar seu perfil</string>
-    <string name="avatar">Avatar</string>
+<string name="profile_settings">Perfil</string>
+<string name="avatar">Avatar</string>
     <string name="change_avatar">Alterar avatar</string>
     <string name="avatar_changed">Avatar alterado!</string>
     <string name="avatar_change_cancelled">Alteração de avatar cancelada!</string>
@@ -204,8 +202,7 @@
     <string name="change_user_name">Alterar nome de usuário</string>
     <string name="library_management">Gerenciamento da biblioteca</string>
     <string name="library_settings">Biblioteca</string>
-    <string name="library_desc">Gerenciar sua biblioteca de música</string>
-    <string name="library_stats">Estatísticas da biblioteca</string>
+<string name="library_stats">Estatísticas da biblioteca</string>
     <string name="total_songs">Total de músicas</string>
     <string name="theme_customization">Tema</string>
     <string name="set_theme_mode">Definir modo do tema</string>
@@ -317,8 +314,7 @@
 <string name="connected">Conectado</string>
     <string name="backup">Backup</string>
     <string name="backup_settings">Backup</string>
-    <string name="backup_desc">Fazer backup dos seus dados</string>
-    <string name="export_backup">Exportar backup</string>
+<string name="export_backup">Exportar backup</string>
     <string name="export_backup_desc">Exportar seus dados para um arquivo de backup</string>
     <string name="restore_backup">Restaurar backup</string>
     <string name="restore_backup_desc">Importar um arquivo de backup exportado anteriormente para restaurar seus dados.</string>
@@ -683,6 +679,7 @@
     <string name="usage_scenario">Cenário</string>
     <string name="usage_rank">Ranking (%1$s)</string>
     <string name="usage_recent">Recente (%1$s)</string>
+    <string name="heatmap_weeks">Últimas %1$d semanas</string>
     <string name="usage_agent_awareness">O que o agente sabe sobre você</string>
     <string name="usage_agent_awareness_empty">Ouça mais um pouco e o agente formará uma ideia de você.</string>
     <string name="usage_peak_night">De madrugada %1$s é quando você mais ouve</string>
@@ -807,4 +804,7 @@
     <string name="card_narrative_header">%1$s listening report</string>
     <string name="shuffle_play_button_desc">Shuffle play</string>
     <string name="order_play_button_desc">Play in order</string>
+    <string name="settings_group_data">Dados e backup</string>
+    <string name="settings_group_appearance">Aparência e reprodução</string>
+    <string name="settings_group_ai">Companheiro de IA</string>
 </resources>

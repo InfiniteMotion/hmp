@@ -191,10 +191,8 @@
     <string name="search_hint">키워드를 입력하여 음악을 검색하세요</string>
     <string name="search_failed">검색 실패</string>
     <string name="no_results_found">검색 결과가 없습니다</string>
-    <string name="title_settings">설정</string>
-    <string name="profile_settings">프로필</string>
-    <string name="profile_desc">프로필 관리</string>
-    <string name="avatar">아바타</string>
+<string name="profile_settings">프로필</string>
+<string name="avatar">아바타</string>
     <string name="change_avatar">아바타 변경</string>
     <string name="avatar_changed">아바타가 변경되었습니다!</string>
     <string name="avatar_change_cancelled">아바타 변경이 취소되었습니다!</string>
@@ -204,8 +202,7 @@
     <string name="change_user_name">사용자 이름 변경</string>
     <string name="library_management">라이브러리 관리</string>
     <string name="library_settings">라이브러리</string>
-    <string name="library_desc">음악 라이브러리 관리</string>
-    <string name="library_stats">라이브러리 통계</string>
+<string name="library_stats">라이브러리 통계</string>
     <string name="total_songs">전체 곡 수</string>
     <string name="theme_customization">테마</string>
     <string name="set_theme_mode">테마 모드 설정</string>
@@ -317,8 +314,7 @@
 <string name="connected">연결됨</string>
     <string name="backup">백업</string>
     <string name="backup_settings">백업</string>
-    <string name="backup_desc">데이터 백업</string>
-    <string name="export_backup">백업 내보내기</string>
+<string name="export_backup">백업 내보내기</string>
     <string name="export_backup_desc">데이터를 백업 파일로 내보내기</string>
     <string name="restore_backup">백업 복원</string>
     <string name="restore_backup_desc">이전에 내보낸 백업 파일을 가져와 데이터를 복원합니다.</string>
@@ -683,6 +679,7 @@
     <string name="usage_scenario">상황</string>
     <string name="usage_rank">순위 (%1$s)</string>
     <string name="usage_recent">최근 (%1$s)</string>
+    <string name="heatmap_weeks">최근 %1$d주</string>
     <string name="usage_agent_awareness">에이전트가 아는 당신에 대한 정보</string>
     <string name="usage_agent_awareness_empty">조금 더 들으면 에이전트가 당신을 파악하게 됩니다.</string>
     <string name="usage_peak_night">심야 %1$s에 가장 많이 듣습니다</string>
@@ -807,4 +804,7 @@
     <string name="card_narrative_header">%1$s listening report</string>
     <string name="shuffle_play_button_desc">Shuffle play</string>
     <string name="order_play_button_desc">Play in order</string>
+    <string name="settings_group_data">데이터 및 백업</string>
+    <string name="settings_group_appearance">외관 및 재생</string>
+    <string name="settings_group_ai">AI 동반자</string>
 </resources>

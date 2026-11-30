@@ -30,8 +30,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -99,11 +97,11 @@ import com.hearablemusic.player.ui.generated.resources.favorite
 import com.hearablemusic.player.ui.generated.resources.forward_end_fill
 import com.hearablemusic.player.ui.generated.resources.heart
 import com.hearablemusic.player.ui.generated.resources.heart_fill
+import com.hearablemusic.player.ui.generated.resources.hello
 import com.hearablemusic.player.ui.generated.resources.identify_song
 import com.hearablemusic.player.ui.generated.resources.labels
 import com.hearablemusic.player.ui.generated.resources.liked_status
 import com.hearablemusic.player.ui.generated.resources.lyrics
-import com.hearablemusic.player.ui.generated.resources.more
 import com.hearablemusic.player.ui.generated.resources.music_note_list
 import com.hearablemusic.player.ui.generated.resources.music_title_placeholder
 import com.hearablemusic.player.ui.generated.resources.next
@@ -120,7 +118,6 @@ import com.hearablemusic.player.ui.generated.resources.recommendation_mode
 import com.hearablemusic.player.ui.generated.resources.related_info
 import com.hearablemusic.player.ui.generated.resources.repeat
 import com.hearablemusic.player.ui.generated.resources.repeat_1
-import com.hearablemusic.player.ui.generated.resources.scope
 import com.hearablemusic.player.ui.generated.resources.shuffle
 import com.hearablemusic.player.ui.generated.resources.skipped_count
 import com.hearablemusic.player.ui.generated.resources.sleep_timer
@@ -450,10 +447,6 @@ fun PlayerScreen(navController: NavBackStack<NavKey>) {
                                                     onChatClick = onOpenChat,
                                                     onPlaylistToggle = { selectedTab = if (selectedTab == "playlist") "controls" else "playlist" },
                                                     onTimerClick = { callbacks.onShowTimerDialog() },
-                                                    onHeartMode = {
-                                                        haptic.performConfirm()
-                                                        callbacks.onHeartMode()
-                                                    },
                                                 )
                                             }
 
@@ -488,6 +481,7 @@ fun PlayerScreen(navController: NavBackStack<NavKey>) {
                                                 paletteColors = paletteColors,
                                                 displayMode = lyricsDisplayMode,
                                                 alignment = lyricsAlignment,
+                                                onExpand = { callbacks.onHeartMode() },
                                             )
                                         }
                                     } // center Box
@@ -538,10 +532,6 @@ fun PlayerScreen(navController: NavBackStack<NavKey>) {
                                     onChatClick = onOpenChat,
                                     onPlaylistToggle = { selectedTab = if (selectedTab == "playlist") "lyrics" else "playlist" },
                                     onTimerClick = { callbacks.onShowTimerDialog() },
-                                    onHeartMode = {
-                                        haptic.performConfirm()
-                                        callbacks.onHeartMode()
-                                    },
                                 )
                                 Spacer(Modifier.height(pCompact))
                             }
@@ -595,6 +585,7 @@ fun PlayerScreen(navController: NavBackStack<NavKey>) {
                                             paletteColors = paletteColors,
                                             displayMode = lyricsDisplayMode,
                                             alignment = lyricsAlignment,
+                                            onExpand = { callbacks.onHeartMode() },
                                         )
                                     }
                                 }
@@ -652,6 +643,7 @@ fun PlayerScreen(navController: NavBackStack<NavKey>) {
                                     isPlaying = isPlaying,
                                     onSeek = { callbacks.onSeek(it) },
                                     onOpenConsole = playerScreenViewModel::onOpenConsole,
+                                    onExpandLyrics = { callbacks.onHeartMode() },
                                     radioState = radioUiState.radioState,
                                     radioCard = radioUiState.radioCard,
                                     radioQuotaExhausted = radioUiState.quotaExhausted,
@@ -700,10 +692,6 @@ fun PlayerScreen(navController: NavBackStack<NavKey>) {
                                     },
                                     onChatClick = onOpenChat,
                                     onTimerClick = { callbacks.onShowTimerDialog() },
-                                    onHeartMode = {
-                                        haptic.performConfirm()
-                                        callbacks.onHeartMode()
-                                    },
                                     onPlaylistToggle = {
                                         playlistExpanded = !playlistExpanded
                                     },
@@ -744,6 +732,10 @@ fun MusicInfo(
     val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
     val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
     val typo = LocalHmpTypo.current
+    // Expanded 档字阶整体偏大：歌名 / 歌手 / 专辑在此再降一档，其余窗口档保持不变。
+    val isExpanded = LocalWindowSizeInfo.current.isExpanded
+    val titleStyle = if (isExpanded) typo.subtitle.copy(fontWeight = FontWeight.Bold) else typo.title
+    val detailStyle = if (isExpanded) typo.footnote else typo.body
     Column(
         horizontalAlignment = if (centerAlign) Alignment.CenterHorizontally else Alignment.Start,
         modifier = Modifier.padding(horizontal = pBlock),
@@ -753,7 +745,7 @@ fun MusicInfo(
             text = music?.title ?: stringResource(Res.string.music_title_placeholder),
             maxLines = 1,
             overflow = TextOverflow.MiddleEllipsis,
-            style = typo.display,
+            style = titleStyle,
             color = MaterialTheme.colorScheme.onSurface,
         )
         Spacer(modifier = Modifier.height(pCompact))
@@ -761,7 +753,7 @@ fun MusicInfo(
             text = music?.artist ?: artistLabel,
             maxLines = 1,
             overflow = TextOverflow.MiddleEllipsis,
-            style = typo.subtitle,
+            style = detailStyle,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.clickable {
                 onArtistClick(music?.artist ?: artistLabel)
@@ -772,7 +764,7 @@ fun MusicInfo(
             text = music?.album ?: stringResource(Res.string.album_label),
             maxLines = 1,
             overflow = TextOverflow.MiddleEllipsis,
-            style = typo.subtitle,
+            style = detailStyle,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
@@ -796,6 +788,7 @@ fun MusicInfoExtra(
     isPlaying: Boolean = true,
     onSeek: (Long) -> Unit,
     onOpenConsole: () -> Unit,
+    onExpandLyrics: (() -> Unit)? = null,
     radioState: RadioState?,
     radioCard: RadioCardState,
     radioQuotaExhausted: Boolean,
@@ -850,6 +843,7 @@ fun MusicInfoExtra(
                 lineSpacing = lineSpacing,
                 karaokeEnabled = karaokeEnabled,
                 paletteColors = paletteColors,
+                onExpand = onExpandLyrics,
                 isPlaying = isPlaying,
                 displayMode = displayMode,
                 alignment = alignment,
@@ -954,8 +948,8 @@ fun SeekBar(
 }
 
 // 播放控制按钮（上一首、播放/暂停、下一首 + 副行五键）
-// 设计总纲 2.5 重排：副行 = 播放模式 · 收藏 · 对话 · 播放列表 · 更多；
-// 心动模式与睡眠定时收入「更多」菜单（定时激活时菜单项显示倒计时、更多按钮带角标）
+// 副行（2026-11-30 用户重排）= 播放模式 · 收藏 · 对话 · 睡眠定时 · 播放列表：
+// 对话居中、播放列表最右、二者之间为独立睡眠定时按钮。
 @Composable
 fun PlaybackControlsButtons(
     isPlaying: Boolean,
@@ -971,7 +965,6 @@ fun PlaybackControlsButtons(
     onChatClick: () -> Unit,
     onPlaylistToggle: () -> Unit,
     onTimerClick: () -> Unit,
-    onHeartMode: () -> Unit,
 ) {
     val metrics = LocalHmpMetrics.current
     // 7.7 比例布局：scope 为空时逐项回退旧 token
@@ -980,7 +973,6 @@ fun PlaybackControlsButtons(
     val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
     val pRow = proportional?.em(ProportionalSteps.ROW) ?: metrics.row
     val haptic = rememberHapticFeedback()
-    var showMoreMenu by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -1028,7 +1020,7 @@ fun PlaybackControlsButtons(
 
         Spacer(modifier = Modifier.height(pCozy))
 
-        // 副行五键：播放模式 · 收藏 · 对话 · 播放列表 · 更多
+        // 副行五键：播放模式 · 收藏 · 对话(居中) · 睡眠定时 · 播放列表(最右)
         Row(
             modifier = Modifier.fillMaxWidth()
                 .padding(horizontal = pCozy),
@@ -1058,7 +1050,7 @@ fun PlaybackControlsButtons(
                 )
             }
 
-            // 对话：直接进对话页（轻量浮层已移除）
+            // 对话（居中）：菜单里只剩这一项，直接放按钮，不再套浮窗。
             IconButton(
                 onClick = {
                     haptic.performClick()
@@ -1066,13 +1058,37 @@ fun PlaybackControlsButtons(
                 },
             ) {
                 Icon(
-                    painter = painterResource(Res.drawable.scope),
+                    painter = painterResource(Res.drawable.hello),
                     tint = MaterialTheme.colorScheme.onSurface,
                     contentDescription = stringResource(Res.string.agent_capsule_desc),
                 )
             }
 
-            // 播放列表按钮
+            // 睡眠定时（居中对话与最右列表之间）：激活时显示倒计时、按钮带角标
+            Box {
+                IconButton(
+                    onClick = {
+                        haptic.performClick()
+                        onTimerClick()
+                    },
+                ) {
+                    Icon(
+                        painter = painterResource(Res.drawable.timer),
+                        tint = if (remainingTime != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        contentDescription = if (remainingTime != null) formatTime(remainingTime) else stringResource(Res.string.sleep_timer),
+                    )
+                }
+                if (remainingTime != null) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .size(pCompact)
+                            .background(MaterialTheme.colorScheme.primary, CircleShape),
+                    )
+                }
+            }
+
+            // 播放列表按钮（最右）
             IconButton(
                 onClick = {
                     haptic.performClick()
@@ -1088,63 +1104,7 @@ fun PlaybackControlsButtons(
                 )
             }
 
-            // 更多：心动模式 + 睡眠定时（定时激活时菜单项显示倒计时、按钮带角标）
-            Box {
-                IconButton(onClick = { showMoreMenu = true }) {
-                    Icon(
-                        painter = painterResource(Res.drawable.more),
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        contentDescription = stringResource(Res.string.recommendation_mode),
-                    )
-                }
-                if (remainingTime != null) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .size(pCompact)
-                            .background(MaterialTheme.colorScheme.primary, CircleShape),
-                    )
-                }
-                DropdownMenu(
-                    expanded = showMoreMenu,
-                    onDismissRequest = { showMoreMenu = false },
-                ) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(Res.string.recommendation_mode)) },
-                        onClick = {
-                            showMoreMenu = false
-                            onHeartMode()
-                        },
-                        leadingIcon = {
-                            Icon(
-                                painter = painterResource(Res.drawable.identify_song),
-                                contentDescription = null,
-                            )
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                if (remainingTime != null) {
-                                    formatTime(remainingTime)
-                                } else {
-                                    stringResource(Res.string.sleep_timer)
-                                },
-                            )
-                        },
-                        onClick = {
-                            showMoreMenu = false
-                            onTimerClick()
-                        },
-                        leadingIcon = {
-                            Icon(
-                                painter = painterResource(Res.drawable.timer),
-                                contentDescription = null,
-                            )
-                        },
-                    )
-                }
-            }
+
         }
     }
 }

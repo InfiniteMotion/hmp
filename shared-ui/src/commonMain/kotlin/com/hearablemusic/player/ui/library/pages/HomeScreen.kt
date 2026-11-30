@@ -36,11 +36,9 @@ import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
 import com.hearablemusic.player.ui.common.dialogs.viewmodel.DialogViewModel
 import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
 import com.hearablemusic.player.ui.common.layout.LocalShellInsets
-import com.hearablemusic.player.ui.common.layout.LocalTopInset
 import com.hearablemusic.player.ui.common.layout.LocalWindowSizeInfo
 import com.hearablemusic.player.ui.common.layout.ProportionalBox
 import com.hearablemusic.player.ui.common.layout.ProportionalScope
-import com.hearablemusic.player.ui.common.util.LocalAppHazeState
 import com.hearablemusic.player.ui.common.util.activityViewModel
 import com.hearablemusic.player.ui.generated.resources.Res
 import com.hearablemusic.player.ui.generated.resources.ai_quota_exhausted_hint
@@ -172,7 +170,7 @@ fun HomeScreen(
                     start = startPadding,
                     end = scope.w(HomeLayout.HORIZONTAL_PADDING),
                     // 7.7：AppRoot 全局下放状态栏让位，本页自己的顶栏要补回（Gallery 自定制栏同）。
-                    top = LocalTopInset.current + scope.h(HomeLayout.TOP_PADDING),
+                    top = shell.topInset + scope.h(HomeLayout.TOP_PADDING),
                     bottom = scope.em(HomeLayout.BOTTOM_PADDING_EM),
                 ),
         ) {
@@ -366,7 +364,6 @@ private fun SearchSection(content: HomeContent, modifier: Modifier) {
         onClick = content.onSearchClick,
         modifier = modifier,
         fillContainerHeight = true,
-        hazeState = LocalAppHazeState.current,
     )
 }
 
@@ -402,7 +399,7 @@ private fun RecommendSection(
         if (showTitle) {
             Text(
                 text = stringResource(Res.string.home_recommended),
-                style = typo.headline,
+                style = typo.subtitle,
                 color = MaterialTheme.colorScheme.onBackground,
                 maxLines = 1,
             )
@@ -421,7 +418,6 @@ private fun RecommendSection(
                 onToggleRadio = content.onToggleRadio,
                 modifier = Modifier.fillMaxHeight(),
                 fillContainerHeight = false,
-                hazeState = LocalAppHazeState.current,
             )
             Column(
                 modifier = Modifier.weight(1f).fillMaxHeight(),
@@ -429,7 +425,6 @@ private fun RecommendSection(
             ) {
                 RecommendEntryCard(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
-                    hazeState = LocalAppHazeState.current,
                     source = RecommendSource.DAILY,
                     payload = content.dailyPayload,
                     enabled = !content.helloQuotaBlocked,
@@ -438,7 +433,6 @@ private fun RecommendSection(
                 )
                 RecommendEntryCard(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
-                    hazeState = LocalAppHazeState.current,
                     source = RecommendSource.PRIVATE,
                     payload = content.privatePayload,
                     enabled = !content.helloQuotaBlocked,
@@ -463,7 +457,7 @@ private fun ExploreSection(
         if (showTitle) {
             Text(
                 text = stringResource(Res.string.home_explore),
-                style = typo.headline,
+                style = typo.subtitle,
                 color = MaterialTheme.colorScheme.onBackground,
                 maxLines = 1,
             )
@@ -476,7 +470,6 @@ private fun ExploreSection(
             fillContainerHeight = true,
             // 与推荐区横向 / 纵向卡间距取同一个值（CARD_GAP_EM）
             cardGap = scope.em(HomeLayout.CARD_GAP_EM),
-            hazeState = LocalAppHazeState.current,
         )
     }
 }
@@ -490,7 +483,6 @@ private fun HomeSearchBar(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     fillContainerHeight: Boolean = false,
-    hazeState: dev.chrisbanes.haze.HazeState? = null,
 ) {
     val metrics = LocalHmpMetrics.current
     val proportional = LocalProportionalScope.current
@@ -501,7 +493,6 @@ private fun HomeSearchBar(
         placeholder = stringResource(Res.string.search_placeholder),
         modifier = modifier,
         fillContainerHeight = fillContainerHeight,
-        hazeState = hazeState,
         leadingContent = {
             Icon(
                 painter = painterResource(Res.drawable.magnifyingglass),
@@ -525,7 +516,6 @@ private fun HomeSearchBar(
 @Composable
 private fun RecommendEntryCard(
     modifier: Modifier,
-    hazeState: dev.chrisbanes.haze.HazeState? = null,
     source: RecommendSource,
     payload: RecommendListPayload?,
     onOpen: () -> Unit,
@@ -553,7 +543,6 @@ private fun RecommendEntryCard(
         modifier = modifier
             .clickable(enabled = actionable) { onOpen() },
         contentPadding = cardPadding,
-        hazeState = hazeState,
     ) {
         // 撑满卡片可用区并垂直居中：卡高由父容器 weight 决定，内容只有一行标题 + 圆形按钮。
         Row(

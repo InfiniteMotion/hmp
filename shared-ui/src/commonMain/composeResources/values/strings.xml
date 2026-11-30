@@ -203,11 +203,9 @@
     <string name="search_failed">Search failed</string>
     <string name="no_results_found">No results found</string>
     <!-- ==================== 设置 ==================== -->
-    <string name="title_settings">Settings</string>
-    <!-- 个人资料 -->
+<!-- 个人资料 -->
     <string name="profile_settings">Profile</string>
-    <string name="profile_desc">Manage your profile</string>
-    <string name="avatar">Avatar</string>
+<string name="avatar">Avatar</string>
     <string name="change_avatar">Change Avatar</string>
     <string name="avatar_changed">Avatar changed!</string>
     <string name="avatar_change_cancelled">Avatar change cancelled!</string>
@@ -218,8 +216,7 @@
     <!-- 音乐库管理 -->
     <string name="library_management">Library Management</string>
     <string name="library_settings">Library</string>
-    <string name="library_desc">Manage your music library</string>
-    <string name="library_stats">Library stats</string>
+<string name="library_stats">Library stats</string>
     <string name="total_songs">Total songs</string>
     <!-- 主题 -->
     <string name="theme_customization">Theme</string>
@@ -351,8 +348,7 @@
     <!-- ==================== 备份恢复 ==================== -->
     <string name="backup">Backup</string>
     <string name="backup_settings">Backup</string>
-    <string name="backup_desc">Backup your data</string>
-    <string name="export_backup">Export Backup</string>
+<string name="export_backup">Export Backup</string>
     <string name="export_backup_desc">Export your data to a backup file</string>
     <string name="backup_scope_note">Includes: playlists and their order, per-track state (likes, ratings, play counts, labels), listening stats, appearance and AI endpoint settings. Not included: API Key, scan folders, lyrics and audio-effect settings, per-agent configs, playback position.</string>
     <string name="restore_backup">Restore Backup</string>
@@ -735,6 +731,7 @@
     <string name="usage_scenario">Scenario</string>
     <string name="usage_rank">Ranking (%1$s)</string>
     <string name="usage_recent">Recent (%1$s)</string>
+    <string name="heatmap_weeks">Last %1$d weeks</string>
     <string name="usage_agent_awareness">What the Agent knows about you</string>
     <string name="usage_agent_awareness_empty">Listen a bit more and the Agent will form an understanding of you.</string>
     <string name="usage_peak_night">Late night %1$s is when you listen most</string>
@@ -837,4 +834,7 @@
     <string name="radio_card_end_session">End this session</string>
     <string name="radio_entry_seed_title">Start from this song</string>
     <string name="radio_entry_seed_desc">A local batch first, then AI continues; queued after the current track</string>
+    <string name="settings_group_data">Data &amp; backup</string>
+    <string name="settings_group_appearance">Appearance &amp; playback</string>
+    <string name="settings_group_ai">AI companion</string>
 </resources>

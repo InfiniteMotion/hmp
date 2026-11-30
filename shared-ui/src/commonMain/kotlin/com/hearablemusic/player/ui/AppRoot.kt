@@ -68,8 +68,6 @@ import com.hearablemusic.player.ui.common.dialogs.base.MessageToast
 import com.hearablemusic.player.ui.common.dialogs.viewmodel.DialogEvent
 import com.hearablemusic.player.ui.common.dialogs.viewmodel.DialogViewModel
 import com.hearablemusic.player.ui.common.layout.LocalShellInsets
-import com.hearablemusic.player.ui.common.layout.LocalTitleBarInset
-import com.hearablemusic.player.ui.common.layout.LocalTopInset
 import com.hearablemusic.player.ui.common.layout.LocalWindowSizeInfo
 import com.hearablemusic.player.ui.common.layout.ProportionalBox
 import com.hearablemusic.player.ui.common.layout.ShellInsets
@@ -89,6 +87,7 @@ import com.hearablemusic.player.ui.common.util.DEFAULT_HAZE_NOISE_FACTOR
 import com.hearablemusic.player.ui.common.util.DEFAULT_HAZE_TINT_ALPHA
 import com.hearablemusic.player.ui.common.util.HazeRenderSettings
 import com.hearablemusic.player.ui.common.util.LocalAppHazeState
+import com.hearablemusic.player.ui.common.util.LocalHazeDarkTheme
 import com.hearablemusic.player.ui.common.util.ProvideHazeRenderSettings
 import com.hearablemusic.player.ui.common.util.activityViewModel
 import com.hearablemusic.player.ui.common.util.rememberHapticFeedback
@@ -115,11 +114,21 @@ import org.koin.compose.koinInject
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun AppRoot(darkTheme: Boolean) {
+    // 顶部让位契约：平台壳先把自己的悬浮栏高度写进 ShellInsets.topInset（Desktop 标题栏 40dp），
+    // AppRoot 再叠加系统状态栏高度，页面只读合成结果。整页不套 padding —— 内容必须画进该区域，
+    // 顶栏的离焦镜像才能覆盖标题栏之下。
+    val platformTopInset = LocalShellInsets.current.topInset
+    val topInsetDp = with(LocalDensity.current) {
+        WindowInsets.statusBars.getTop(this).toDp() + platformTopInset
+    }
+
     // 降级守卫（D7-10）：库比代码新时必须在这里就分流 —— 下面任何一次 koinInject / activityViewModel
     // 都会首次解析 AppDatabase，而那会撞上 DatabaseTooNewException（三端都没挂 destructive 兜底，这是刻意的）。
     // 状态由各端启动路径上的 AppDatabaseGuard.probe 挂上来，本页不碰数据库。
     AppDatabaseGuard.tooNew?.let { blocked ->
-        DatabaseTooNewScreen(blocked)
+        CompositionLocalProvider(LocalShellInsets provides ShellInsets(topInset = topInsetDp)) {
+            DatabaseTooNewScreen(blocked)
+        }
         return
     }
 
@@ -281,30 +290,32 @@ fun AppRoot(darkTheme: Boolean) {
             val navBarDp = with(LocalDensity.current) {
                 WindowInsets.navigationBars.getBottom(this).toDp().value
             }
-            // 7.7：状态栏高度下发，不再对整页套 statusBarsPadding —— 需要玻璃画进状态栏的页
-            // 页面自绘顶栏，均由页面自己消费 LocalTopInset。
-            val topInsetDp = with(LocalDensity.current) {
-                WindowInsets.statusBars.getTop(this).toDp()
+            // 底部让位按场景算好：有底栏时 = 恒定 80dp + 系统导航栏，无底栏时只留最小呼吸区。
+            // 底栏是「全局恒定 48dp 体系」（用户决策 2026-08-27），实际高度 =
+            // 内容 48 + 上下 padding 8×2 + 底 padding 16 = 80dp，**不随窗口档变化**。
+            // 不能拿 metrics.row（80/96/112）估算 —— 平板横屏会多留 16–19dp 空白。
+            val bottomFractionValue = if (hasBottomBar) {
+                ((BOTTOM_FUSION_BAR_HEIGHT + navBarDp) / windowSizeInfo.heightDp.coerceAtLeast(1f))
+                    .coerceIn(0.06f, 0.22f)
+            } else {
+                // 无底栏场景只留最小呼吸区，避免内容贴到手势区
+                0.02f
+            }
+            val bottomInsetValue = with(LocalDensity.current) {
+                (windowSizeInfo.heightDp * bottomFractionValue).toDp()
             }
             CompositionLocalProvider(
                 LocalWindowSizeInfo provides windowSizeInfo,
-                LocalTopInset provides topInsetDp,
                 LocalHmpTypo provides typo,
                 LocalHmpMetrics provides metrics,
                 LocalAppHazeState provides hazeState,
-                // 7.7 比例布局：壳层把底栏让位声明为「视口高度比例」，页面只读契约，
-                // 不读底栏实现。底栏后续按布局自适应时，只需改这里的换算来源。
+                LocalHazeDarkTheme provides darkTheme,
+                // 统一间距契约：状态栏让位 + 底部让位都由壳层按场景算好，页面只读结果，
+                // 不再各自拼凑 LocalTopInset + pBar / pRow / 呼吸区。
                 LocalShellInsets provides ShellInsets(
-                    bottomFraction = if (hasBottomBar) {
-                        // 底栏是「全局恒定 48dp 体系」（用户决策 2026-08-27），实际高度 =
-                        // 内容 48 + 上下 padding 8×2 + 底 padding 16 = 80dp，**不随窗口档变化**。
-                        // 不能拿 metrics.row（80/96/112）估算 —— 平板横屏会多留 16–19dp 空白。
-                        ((BOTTOM_FUSION_BAR_HEIGHT + navBarDp) / windowSizeInfo.heightDp.coerceAtLeast(1f))
-                            .coerceIn(0.06f, 0.22f)
-                    } else {
-                        // 无底栏场景只留最小呼吸区，避免内容贴到手势区
-                        0.02f
-                    },
+                    topInset = topInsetDp,
+                    bottomInset = bottomInsetValue,
+                    bottomFraction = bottomFractionValue,
                 ),
             ) {
                 Box(modifier = Modifier.fillMaxSize()) {
@@ -373,10 +384,8 @@ fun AppRoot(darkTheme: Boolean) {
                         ) {
                             val contentModifier = Modifier
                                 .padding(it)
-                                // 7.7：状态栏让位下放到各页顶栏（LocalTopInset），整页不再统一 padding，
-                                // 这样 Gallery 的玻璃顶栏能画进状态栏区。仍用 TabScreen 的页由它内部补。
-                                // 5d：平台壳悬浮标题栏让位（Desktop 40dp / Android 0）仍由 Root 统一处理。
-                                .padding(top = LocalTitleBarInset.current)
+                                // 顶部让位（状态栏 + Desktop 标题栏）已并入 ShellInsets.topInset 由各页消费；
+                                // 整页不再统一 padding，否则 Gallery 等的顶栏离焦区画不进标题栏之下。
 
                             val coroutineScope = rememberCoroutineScope()
 

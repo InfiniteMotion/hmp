@@ -58,7 +58,6 @@ import com.hearablemusic.player.ui.generated.resources.restore_backup_desc
 import com.hearablemusic.player.ui.generated.resources.restore_overwrites_note
 import com.hearablemusic.player.ui.generated.resources.restore_successful
 import com.hearablemusic.player.ui.generated.resources.trash
-import com.hearablemusic.player.ui.player.components.MiniPlayerSafeSpacer
 import com.hearablemusic.player.ui.settings.viewmodel.BackupEffect
 import com.hearablemusic.player.ui.settings.viewmodel.BackupViewModel
 import org.jetbrains.compose.resources.getString
@@ -75,7 +74,6 @@ fun BackupSettingsScreen(
     val metrics = LocalHmpMetrics.current
     // 7.7 比例布局：scope 为空时逐项回退旧 token
     val proportional = LocalProportionalScope.current
-    val pBar = proportional?.em(ProportionalSteps.BAR) ?: metrics.bar
     val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     // 唯一状态出口：备份列表与待确认恢复路径都在这里
     val uiState by viewModel.uiState.collectAsState()
@@ -141,7 +139,6 @@ fun BackupSettingsScreen(
                     isBusy = uiState.isBusy,
                 )
             } // else
-            MiniPlayerSafeSpacer(height = pBar)
         }
     }
 

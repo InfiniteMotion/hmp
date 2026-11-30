@@ -32,7 +32,7 @@ import com.hearablemusic.player.ui.common.util.HazeRenderSettings
 import com.hearablemusic.player.ui.common.util.LocalHazeRenderSettings
 import com.hearablemusic.player.ui.common.util.ProvideHazeRenderSettings
 import com.hearablemusic.player.ui.common.util.hazeStyleForIntensity
-import com.hearablemusic.player.ui.common.util.hazeTintAlpha
+import com.hearablemusic.player.ui.common.util.hazeContainerColor
 import com.hearablemusic.player.ui.generated.resources.Res
 import com.hearablemusic.player.ui.generated.resources.add_songs_to_playlist
 import com.hearablemusic.player.ui.generated.resources.cancel
@@ -115,7 +115,7 @@ fun CreatePlaylistDialog(
                 shape = dialogShape,
                 colors = CardDefaults.cardColors(
                     containerColor = if (hazeState != null) {
-                        MaterialTheme.colorScheme.surface.copy(alpha = hazeTintAlpha())
+                        hazeContainerColor()
                     } else {
                         MaterialTheme.colorScheme.surface.copy(alpha = 0.95f)
                     },

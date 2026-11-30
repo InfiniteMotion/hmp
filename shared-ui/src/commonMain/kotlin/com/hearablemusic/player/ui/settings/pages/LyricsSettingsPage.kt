@@ -1,7 +1,6 @@
 package com.hearablemusic.player.ui.settings.pages
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -61,7 +60,6 @@ import com.hearablemusic.player.ui.generated.resources.shared_settings
 import com.hearablemusic.player.ui.generated.resources.text_settings
 import com.hearablemusic.player.ui.generated.resources.translated_text
 import com.hearablemusic.player.ui.generated.resources.translated_text_size
-import com.hearablemusic.player.ui.player.components.MiniPlayerSafeSpacer
 import com.hearablemusic.player.ui.settings.viewmodel.LyricsSettingsPageViewModel
 import com.hmp.domain.config.DisplayMode
 import com.hmp.domain.config.LyricsAlignment
@@ -85,7 +83,6 @@ fun LyricsSettingsPage(
     val metrics = LocalHmpMetrics.current
     // 7.7 比例布局：scope 为空时逐项回退旧 token
     val proportional = LocalProportionalScope.current
-    val pBar = proportional?.em(ProportionalSteps.BAR) ?: metrics.bar
     val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
     val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
     val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
@@ -243,9 +240,8 @@ fun LyricsSettingsPage(
                 ) {
                     linkOptions.forEach { (key, label) ->
                         Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { viewModel.onLinkedToChange(key) },
+                            onClick = { viewModel.onLinkedToChange(key) },
+                            modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(pBase),
                             color = if (config.linkedTo == key) {
                                 MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
@@ -286,8 +282,6 @@ fun LyricsSettingsPage(
                     color = MaterialTheme.colorScheme.error,
                 )
             }
-
-            MiniPlayerSafeSpacer(height = pBar)
         }
     }
 }

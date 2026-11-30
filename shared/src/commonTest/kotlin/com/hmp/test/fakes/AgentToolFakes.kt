@@ -57,9 +57,14 @@ open class FakeAgentMusicRepository : MusicRepository {
         it.music.title.contains(query, ignoreCase = true) || it.music.artist.contains(query, ignoreCase = true)
     }
     override suspend fun getRandomMusicInfoWithMissingExtra(): MusicInfo? = null
-    override suspend fun updateLikedStatus(id: Long, liked: Boolean) {}
-    override suspend fun getLikedStatus(id: Long): Boolean = false
-    override suspend fun getLikedMusicIds(): List<Long> = emptyList()
+    /** 心动状态（2026-11-30）：供「心动列表 ↔ liked」联动测试断言。 */
+    val likedStatus = mutableMapOf<Long, Boolean>()
+
+    override suspend fun updateLikedStatus(id: Long, liked: Boolean) {
+        likedStatus[id] = liked
+    }
+    override suspend fun getLikedStatus(id: Long): Boolean = likedStatus[id] ?: false
+    override suspend fun getLikedMusicIds(): List<Long> = likedStatus.filterValues { it }.keys.toList()
     override suspend fun removeFromLibrary(ids: List<Long>) {}
     override suspend fun restoreToLibrary(ids: List<Long>) {}
     override suspend fun getDeletedMusicIdsGroupedByFolder(): List<Pair<String, List<Long>>> = emptyList()

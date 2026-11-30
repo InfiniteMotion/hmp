@@ -191,10 +191,8 @@
     <string name="search_hint">キーワードを入力して音楽を検索</string>
     <string name="search_failed">検索に失敗しました</string>
     <string name="no_results_found">結果が見つかりません</string>
-    <string name="title_settings">設定</string>
-    <string name="profile_settings">プロフィール</string>
-    <string name="profile_desc">プロフィールを管理</string>
-    <string name="avatar">アバター</string>
+<string name="profile_settings">プロフィール</string>
+<string name="avatar">アバター</string>
     <string name="change_avatar">アバターを変更</string>
     <string name="avatar_changed">アバターを変更しました！</string>
     <string name="avatar_change_cancelled">アバターの変更をキャンセルしました！</string>
@@ -204,8 +202,7 @@
     <string name="change_user_name">ユーザー名を変更</string>
     <string name="library_management">ライブラリ管理</string>
     <string name="library_settings">ライブラリ</string>
-    <string name="library_desc">音楽ライブラリを管理</string>
-    <string name="library_stats">ライブラリの統計</string>
+<string name="library_stats">ライブラリの統計</string>
     <string name="total_songs">曲の合計</string>
     <string name="theme_customization">テーマ</string>
     <string name="set_theme_mode">テーマモードを設定</string>
@@ -317,8 +314,7 @@
 <string name="connected">接続済み</string>
     <string name="backup">バックアップ</string>
     <string name="backup_settings">バックアップ</string>
-    <string name="backup_desc">データをバックアップ</string>
-    <string name="export_backup">バックアップをエクスポート</string>
+<string name="export_backup">バックアップをエクスポート</string>
     <string name="export_backup_desc">データをバックアップファイルにエクスポート</string>
     <string name="restore_backup">バックアップを復元</string>
     <string name="restore_backup_desc">以前にエクスポートしたバックアップファイルをインポートしてデータを復元します。</string>
@@ -683,6 +679,7 @@
     <string name="usage_scenario">シーン</string>
     <string name="usage_rank">ランキング（%1$s）</string>
     <string name="usage_recent">最近（%1$s）</string>
+    <string name="heatmap_weeks">過去 %1$d 週間</string>
     <string name="usage_agent_awareness">エージェントが知っているあなたのこと</string>
     <string name="usage_agent_awareness_empty">もう少し聴くと、エージェントがあなたを理解していきます。</string>
     <string name="usage_peak_night">深夜 %1$s が最も聴く時間帯です</string>
@@ -807,4 +804,7 @@
     <string name="card_narrative_header">%1$s listening report</string>
     <string name="shuffle_play_button_desc">Shuffle play</string>
     <string name="order_play_button_desc">Play in order</string>
+    <string name="settings_group_data">データとバックアップ</string>
+    <string name="settings_group_appearance">外観と再生</string>
+    <string name="settings_group_ai">AI コンパニオン</string>
 </resources>

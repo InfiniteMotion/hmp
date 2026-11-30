@@ -106,7 +106,6 @@ import com.hearablemusic.player.ui.generated.resources.agent_cfg_trust_desc
 import com.hearablemusic.player.ui.generated.resources.agent_cfg_trust_silent
 import com.hearablemusic.player.ui.generated.resources.agent_cfg_trust_suggest
 import com.hearablemusic.player.ui.generated.resources.agent_cfg_trust_title
-import com.hearablemusic.player.ui.player.components.MiniPlayerSafeSpacer
 import com.hmp.domain.agent.policy.TrustLevel
 import com.hmp.domain.setting.model.AiEndpointConfig
 import org.jetbrains.compose.resources.stringResource
@@ -127,7 +126,6 @@ fun AgentConfigScreen(
     val metrics = LocalHmpMetrics.current
     // 7.7 比例布局：scope 为空时逐项回退旧 token
     val proportional = LocalProportionalScope.current
-    val pBar = proportional?.em(ProportionalSteps.BAR) ?: metrics.bar
     val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
     val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
     val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
@@ -269,8 +267,6 @@ fun AgentConfigScreen(
                     Button(onClick = reset, modifier = Modifier.weight(1f)) { Text(stringResource(Res.string.agent_cfg_restore_default)) }
                     Button(onClick = save, modifier = Modifier.weight(1f)) { Text(stringResource(Res.string.agent_cfg_save)) }
                 }
-                // 给全局悬浮音乐胶囊预留底部空间
-                MiniPlayerSafeSpacer(height = pBar)
             }
         }
     }
@@ -330,7 +326,7 @@ private fun ConfigFormLeftColumn(
     HMPCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(agentLabelFor(agentRole), style = typo.subtitle, fontWeight = FontWeight.Bold)
+                Text(agentLabelFor(agentRole), style = typo.subtitle, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                 Spacer(Modifier.height(pMicro))
                 Text(agentDescFor(agentRole), style = typo.footnote, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -342,7 +338,7 @@ private fun ConfigFormLeftColumn(
 
     // ═══ ② 模型与语言 ═══
     HMPCard {
-        Text(stringResource(Res.string.agent_cfg_language), style = typo.subtitle, fontWeight = FontWeight.Bold)
+        Text(stringResource(Res.string.agent_cfg_language), style = typo.subtitle, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
         Spacer(Modifier.height(pCompact))
         SegmentedControl(
             modifier = Modifier.fillMaxWidth(),
@@ -362,7 +358,7 @@ private fun ConfigFormLeftColumn(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(pCozy))
-        Text(stringResource(Res.string.agent_cfg_temperature), style = typo.subtitle, fontWeight = FontWeight.Bold)
+        Text(stringResource(Res.string.agent_cfg_temperature), style = typo.subtitle, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
         Spacer(Modifier.height(pCompact))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Slider(
@@ -372,13 +368,13 @@ private fun ConfigFormLeftColumn(
                 modifier = Modifier.weight(1f),
             )
             Spacer(Modifier.width(pCompact))
-            Text(temperature.toString(), modifier = Modifier.width(pBar))
+            Text(temperature.toString(), modifier = Modifier.width(pBar), color = MaterialTheme.colorScheme.onSurface)
         }
     }
 
     // ═══ ③ AI 端点配置 ═══
     HMPCard {
-        Text(stringResource(Res.string.agent_cfg_endpoint_config), style = typo.subtitle, fontWeight = FontWeight.Bold)
+        Text(stringResource(Res.string.agent_cfg_endpoint_config), style = typo.subtitle, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
         Spacer(Modifier.height(pCompact))
         SegmentedControl(
             modifier = Modifier.fillMaxWidth(),
@@ -419,6 +415,7 @@ private fun ConfigFormLeftColumn(
                 stringResource(Res.string.agent_cfg_following_global),
                 style = typo.body,
                 fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface,
             )
             Spacer(Modifier.height(pMicro))
             Text(
@@ -452,7 +449,7 @@ private fun ConfigFormLeftColumn(
 
     // ═══ ④ 信任与权限 ═══
     HMPCard {
-        Text(stringResource(Res.string.agent_cfg_trust_title), style = typo.subtitle, fontWeight = FontWeight.Bold)
+        Text(stringResource(Res.string.agent_cfg_trust_title), style = typo.subtitle, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
         Spacer(Modifier.height(pCompact))
         Text(
             stringResource(Res.string.agent_cfg_trust_desc),
@@ -481,9 +478,9 @@ private fun ConfigFormLeftColumn(
     // ═══ ⑤ 专属参数 ═══
     when (agentRole) {
         "hello" -> HMPCard {
-            Text(stringResource(Res.string.agent_cfg_reco_params), style = typo.subtitle, fontWeight = FontWeight.Bold)
+            Text(stringResource(Res.string.agent_cfg_reco_params), style = typo.subtitle, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
             Spacer(Modifier.height(pBase))
-            Text(stringResource(Res.string.agent_cfg_daily_count))
+            Text(stringResource(Res.string.agent_cfg_daily_count), color = MaterialTheme.colorScheme.onSurface)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Slider(
                     value = dailyRecommendCount.toFloat(),
@@ -492,10 +489,10 @@ private fun ConfigFormLeftColumn(
                     steps = 3,
                     modifier = Modifier.weight(1f),
                 )
-                Text(stringResource(Res.string.agent_cfg_daily_count_value, dailyRecommendCount))
+                Text(stringResource(Res.string.agent_cfg_daily_count_value, dailyRecommendCount), color = MaterialTheme.colorScheme.onSurface)
             }
             Spacer(Modifier.height(pCompact))
-            Text(stringResource(Res.string.agent_cfg_playlist_len))
+            Text(stringResource(Res.string.agent_cfg_playlist_len), color = MaterialTheme.colorScheme.onSurface)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Slider(
                     value = recommendListSize.toFloat(),
@@ -504,12 +501,12 @@ private fun ConfigFormLeftColumn(
                     steps = 14,
                     modifier = Modifier.weight(1f),
                 )
-                Text(stringResource(Res.string.agent_cfg_count_tracks, recommendListSize))
+                Text(stringResource(Res.string.agent_cfg_count_tracks, recommendListSize), color = MaterialTheme.colorScheme.onSurface)
             }
         }
 
         "enrich" -> HMPCard {
-            Text(stringResource(Res.string.agent_cfg_target_cov), style = typo.subtitle, fontWeight = FontWeight.Bold)
+            Text(stringResource(Res.string.agent_cfg_target_cov), style = typo.subtitle, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
             Spacer(Modifier.height(pCompact))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Slider(
@@ -519,14 +516,14 @@ private fun ConfigFormLeftColumn(
                     modifier = Modifier.weight(1f),
                 )
                 Spacer(Modifier.width(pCompact))
-                Text("${(targetCoverage * 100).toInt()}%")
+                Text("${(targetCoverage * 100).toInt()}%", color = MaterialTheme.colorScheme.onSurface)
             }
         }
 
         "radio" -> HMPCard {
-            Text(stringResource(Res.string.agent_cfg_radio_params), style = typo.subtitle, fontWeight = FontWeight.Bold)
+            Text(stringResource(Res.string.agent_cfg_radio_params), style = typo.subtitle, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
             Spacer(Modifier.height(pBase))
-            Text(stringResource(Res.string.agent_cfg_target_count))
+            Text(stringResource(Res.string.agent_cfg_target_count), color = MaterialTheme.colorScheme.onSurface)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Slider(
                     value = targetCount.toFloat(),
@@ -535,7 +532,7 @@ private fun ConfigFormLeftColumn(
                     steps = 21,
                     modifier = Modifier.weight(1f),
                 )
-                Text(stringResource(Res.string.agent_cfg_count_tracks, targetCount))
+                Text(stringResource(Res.string.agent_cfg_count_tracks, targetCount), color = MaterialTheme.colorScheme.onSurface)
             }
             Spacer(Modifier.height(pBase))
             Row(
@@ -543,7 +540,7 @@ private fun ConfigFormLeftColumn(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(stringResource(Res.string.agent_cfg_auto_renew))
+                Text(stringResource(Res.string.agent_cfg_auto_renew), color = MaterialTheme.colorScheme.onSurface)
                 Switch(checked = autoRenew, onCheckedChange = onAutoRenewChange)
             }
         }
@@ -614,7 +611,7 @@ private fun SystemPromptSection(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text("System Prompt", style = typo.subtitle, fontWeight = FontWeight.Bold)
+                Text("System Prompt", style = typo.subtitle, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                 Text(
                     if (overriddenCount > 0) stringResource(Res.string.agent_cfg_customized_count, overriddenCount, helloEntries.size) else stringResource(Res.string.agent_cfg_all_default),
                     style = typo.caption,
@@ -654,7 +651,7 @@ private fun SystemPromptSection(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(entry.label.asString(), style = typo.body)
+                                    Text(entry.label.asString(), style = typo.body, color = MaterialTheme.colorScheme.onSurface)
                                     Spacer(Modifier.width(pMicro))
                                     val badge = when {
                                         changed -> stringResource(Res.string.agent_cfg_status_unsaved)
@@ -723,7 +720,7 @@ private fun SystemPromptSection(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text("System Prompt", style = typo.subtitle, fontWeight = FontWeight.Bold)
+                Text("System Prompt", style = typo.subtitle, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                 Text(
                     if (hasOverride) stringResource(Res.string.agent_cfg_status_overridden) else stringResource(Res.string.agent_cfg_status_default),
                     style = typo.caption,

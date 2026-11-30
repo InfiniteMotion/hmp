@@ -259,6 +259,7 @@ private fun SongDetailPoster(
     ) {
         Box(
             modifier = Modifier
+                .clip(RoundedCornerShape(pSection))
                 .clickable(onClick = onOpenPlayer),
         ) {
             AlbumCover(

@@ -102,7 +102,7 @@ textScale = (min(容器宽, 容器高) / 720f).coerceIn(0.80f, 1.25f)
 
 **弹窗**：`Dialog` 的内容虽继承父 composition，但可能挂在页面 scope 之外 → `ScrimDialog` 在 `Dialog` 内用 `ProportionalBox(fillMaxSize, scaleTypography = false)` 重建，弹窗字号保持旧档位。
 
-**滚动页策略（`SettingScreen` 验证）**：`verticalScroll` / `LazyColumn` 页面高度无界，`h()` 会退化为宽度基准 → **只用横向 `w()` + 纵向 `em()`，禁用 `h()`**。`SettingScreen` 的横向 padding 取 `w(0.04)`（与 `SubScreen` 标题栏对齐），纵向间距取 `em(SECTION)` / `em(COZY)`；`isLandscape` 的两列排布属内容流，保留不动。这条策略不需要新机制，只靠规则约束即可迁移全部滚动页。
+**滚动页策略（原 `SettingScreen` 验证，该页已于 2026-11-30 删除）**：`verticalScroll` / `LazyColumn` 页面高度无界，`h()` 会退化为宽度基准 → **只用横向 `w()` + 纵向 `em()`，禁用 `h()`**。横向 padding 取 `w(0.04)`（与 `SubScreen` 标题栏对齐），纵向间距取 `em(SECTION)` / `em(COZY)`；`isLandscape` 的两列排布属内容流，保留不动。这条策略不需要新机制，只靠规则约束即可迁移全部滚动页；现存滚动页（如 `LibrarySettingsScreen` / `BackupSettingsScreen`）沿用同一口径。
 
 **已知未统一点**：控件自身高度（`HMPTextField` 的 `metrics.bar`，48/60/72 三档）本批未迁 —— 它该由字号定（`em(BAR)`、横竖屏一致）还是由视口定，与首页用 `weight` 分配是两套逻辑，需要单独决策。
 
@@ -124,7 +124,7 @@ textScale = (min(容器宽, 容器高) / 720f).coerceIn(0.80f, 1.25f)
 | R4 | 比例基准自上而下；组件不得读自身尺寸决定布局 | `onSizeChanged` / `onGloballyPositioned` 结果参与尺寸计算 |
 | R5 | 页面 padding 用 `scope.w/h`；组件内部**间距用 `scope.em`**，**圆角等相对自身尺寸的值用 `RoundedCornerShape(percent)`**；都不得用 `h()`（矮横窗下只剩几 dp；固定 Dp 圆角在矮控件上会变成胶囊） | 比例作用域内出现裸 `数字.dp`；叶子尺寸用视口高比例；输入框圆角写固定 Dp |
 | R6 | 场景判据只定布局配置（拓扑 / 比例 / 显隐），不乘尺寸/字号 | `widthDp` / `widthSizeClass` 出现在尺寸表达式里 |
-| R7 | **底部留空是独立区块，跨栏共享**，读 `LocalShellInsets`，不写成页面自己的 padding | 页面里为播放条写 `padding(bottom=…)` |
+| R7 | **场景间距（顶栏 + 底栏让位）统一读 `LocalShellInsets`，不写成页面自己的 padding**：`topInset` = 系统状态栏 + 平台壳悬浮栏（Desktop 标题栏 40dp，由壳层在 AppRoot 外写入，AppRoot 再叠加状态栏），`bottomInset` = 融合底栏 + 导航栏（已按场景算好的 Dp），`bottomFraction` = 同值的视口比例（仅用于 weight 分配）。所有页面（含自绘顶栏的 Tab 页、SubScreen、沉浸式页）都从该契约读顶部让位；根层不得再统一 padding，否则内容画不进顶栏区、离焦镜像无从覆盖。一般组件间距仍走 `scope.em`，与本契约正交 | 页面里为播放条写 `padding(bottom=…)`；用 `LocalTitleBarInset` / `LocalTopInset` 自算顶部让位；AppRoot 根层再套一层 `padding(top=…)` |
 | R8 | 留空区**不随播放条显隐释放**（否则整页重排）；但**按场景有无底栏**由契约给出不同值 —— 场景切换本就是离散重排，无底栏场景不得凭空留一块；**页面底部呼吸区只能加在根容器的统一 padding 上**（`em`），不得放进某一栏内部，否则最后一个区块够不到栏底、两栏底部对不齐 | 播放态切换导致区块比例重算；无底栏场景仍留 6–18%；某一栏内部还有 `TAIL` 尾留白 |
 | R12 | **任何场景都不得以「精简」为由隐藏唯一功能入口**。融合侧栏只有 4 个 Tab，不含探索三入口；省略探索区会造成功能不可达。**可省略的是标题 / 装饰，入口与内容不可省** —— 紧凑横屏关掉两个区块标题、保留全部入口卡，就是这条边界 | 场景拓扑里删除某区块前未核对其入口是否有其它触达点；把「省标题」扩大成「省区块」 |
 | R13 | **同屏同类间距必须来自同一个值**（不得两处各写一个数）：卡与卡之间用 `CARD_GAP_EM`；**标题与内容之间也必须同值、且用 `em` 而非 `weight`**（区块高度不同，同样比例会算出完全不同的绝对像素）；**约定形状的卡片不用 `weight + fillMaxHeight` 硬拉伸** —— 正方形卡用 `aspectRatio(…, matchHeightConstraintsFirst = true)`，宽度由行高反推 | 推荐区横向 / 推荐卡纵向 / 探索区横向出现不同间隙；「为你推荐」与「探索」的标题下间距不同；电台卡被拉成非正方形 |
@@ -157,7 +157,7 @@ textScale = (min(容器宽, 容器高) / 720f).coerceIn(0.80f, 1.25f)
 
 **2026-11-15 细节调整（用户实机指认，九轮）**：① 竖屏搜索框 `9% → 6.5%`（原来绝对高度约 55dp，明显过高），释放的高度给 Hello 卡 `40% → 42.5%`；② 紧凑横屏左栏 `40% → 50%`，改用与竖屏相同的**非 3D pager**（`CardStackTuning.Portrait`：一次一张、邻卡越出视口），3D 斜倚 coverflow 只留给非紧凑横屏；③ 搜索框圆角改为 **`RoundedCornerShape(percent = 36)`**（相对自身高度）：先试 `em(1.6f)` 的固定 18dp，在 30dp 高的矮框上变成胶囊、与卡片圆角割裂；④ 紧凑横屏探索区 `20% → 24%`、尾部 `8% → 4%`，探索标题下间隙单独取 3%（原与推荐区共用 8%），否则入口卡被压到放不下文字；⑤ **电台卡保持正方形**（`aspectRatio(1f, matchHeightConstraintsFirst = true)`，不给 `weight`，宽度由行高反推、剩余宽度全给推荐卡列）；**推荐区横向 / 推荐卡纵向 / 探索区横向三处卡间距统一为 `CARD_GAP_EM = 1em`**，由 `FeatureEntryRow(cardGap = …)` 显式传值保证相等，不靠两处各写一个数；⑥ **三套布局的 `TAIL` 全部删除**（`0.025 / 0.10 / 0.04 → 0`），最后一个区块直接到栏底；⑦ 手机横屏 **start padding 收到 2%**（`FUSION_SIDEBAR_START_PADDING`）—— 侧栏已提供视觉分隔，再按 5% 会叠成双份；⑧ 底部呼吸区改为**根容器统一 `bottom = em(1.5)`**（不恢复栏内 `TAIL`，否则两栏底部不齐）；⑨ **两个区块标题下间距统一为 `TITLE_CONTENT_GAP_EM = 1em`**，从 `weight` 改为 `em` —— 区块高度不同，同样比例会差数倍；⑩ 紧凑横屏高度不足 → **省略「为你推荐」「探索」两个标题**（`showTitle = false`，标题与它的间距一起省，约 66dp 全给卡片），入口卡全部保留（R12）；⑪ 非紧凑横屏：**左栏 `44% → 50%`**（右栏 `53% → 47%`）；横屏卡片宽度**必须再用容器宽封顶**（`coerceAtMost(maxWidth / aspect)`）—— 原来只按容器高算卡宽，窄栏里卡片比栏还宽、左右被 clip 裁掉，观感像「比例偏小」；**单卡时只渲染中心卡**，否则 `step in -2..2` 会把本卡复制到上下邻卡位（R14）。
 
-页面 padding：水平 `scope.w(0.05)`（**融合侧栏场景 start 收到 `0.02`** —— 侧栏已提供视觉分隔，再按 5% 会叠成双份留白）、顶部 `scope.h(0.03)`、**底部 `scope.em(1.5)`**（横竖屏一致的呼吸区，加在根容器统一 padding 上）；壳层让位 = `LocalShellInsets.bottomFraction`（**有底栏 6–18%，无底栏 2%**）。
+页面 padding：水平 `scope.w(0.05)`（**融合侧栏场景 start 收到 `0.02`** —— 侧栏已提供视觉分隔，再按 5% 会叠成双份留白）、顶部 = `LocalShellInsets.topInset`（系统状态栏，场景间距）+ `scope.h(0.03)`（一般间距）、**底部 `scope.em(1.5)`**（横竖屏一致的呼吸区，加在根容器统一 padding 上）；壳层让位统一读 `LocalShellInsets`：`bottomInset`（已算好的 Dp，含导航栏）/`bottomFraction`（有底栏 6–18%，无底栏 2%，仅供 weight）。标题栏 inset 是平台壳层装饰（Desktop 40dp），由桌面壳写入 `ShellInsets.topInset`，AppRoot 叠加系统状态栏后下发；所有页面从契约读，根层不再单独 padding。
 
 **紧凑横屏的探索区已在 2026-11-15 Android 实机后恢复**（原按「高度不足」省略，实测融合侧栏无这三个入口、且全仓无其它触达点 → 属功能不可达）。现在三套场景是**同拓扑、不同比例**，不再靠隐藏区块做特化；特化只允许发生在内容结构真的改变时。
 
@@ -238,7 +238,7 @@ E1–E9 环境矩阵是可选覆盖清单，不是「九项全做」的门槛。
 | 2026-11-15（收口） | 用户确认「差不多了」。**样板屏 + 本规范收口**：`compileAll` / ktlint / design-token（274 文件 0 违规、自测 20/20）/ UDF 全绿；`release.toml` 仍 7.6.0 **未 bump**（7.7 期未完成，铺开后再补只标注提交）。体系铺开、底栏四件套、旧 token 清退、守门重写、Android 全量验收均未做，见 §7 |
 | 2026-11-15（铺开第一批） | 新增 `ProportionalSteps` 8 级台阶（旧 12 档 Compact ÷ 基准字号）；`HMPCard` / `TitleWidget` / `DefaultEmpty` / `DefaultError` / `DefaultLoading` 接入比例并在 scope 为空时回退旧 token。这一批**刻意让未迁移页面外观零变化**，是为页面迁移做准备；首页因组件默认值被调用方覆盖，视觉亦基本不变 |
 | 2026-11-15（铺开第二批） | `ProportionalSteps` 补全 12 级；`SubScreen` 接入**两级作用域**（页面级供标题栏 / 内容级 `scaleTypography = false`），26 个子页容器层一次覆盖，标题栏水平 padding 旧三档 → `w(0.04)`；`SearchScreen` 作为第一个内容级迁移页面（不滚动、`weight` 撑满），逐项换台阶并保留回退 |
-| 2026-11-15（铺开第三批） | `SettingScreen` 验证**滚动页策略**（横向 `w()` + 纵向 `em()`、禁用 `h()`），并作为「不包容器、只换尺寸」的子页迁移范式；`MyButton` 四个按钮组件（`PlayControlButtonTwo` / `BackButton` / `SearchButton` / `NewPlaylistButton`）接入比例，两播放按钮间距由固定 `CoverHeightSmall 160dp` 改 `w(0.12)` |
+| 2026-11-15（铺开第三批） | `SettingScreen` 验证**滚动页策略**（横向 `w()` + 纵向 `em()`、禁用 `h()`），并作为「不包容器、只换尺寸」的子页迁移范式（该页 2026-11-30 删除，策略由其它滚动页承接）；`MyButton` 四个按钮组件（`PlayControlButtonTwo` / `BackButton` / `SearchButton` / `NewPlaylistButton`）接入比例，两播放按钮间距由固定 `CoverHeightSmall 160dp` 改 `w(0.12)` |
 | 2026-11-15（最大字体） | 实机确认最大字体溢出：根因是 `baseFont` 含 `fontScale`，间距/图标/内边距随字体放大 30% 而区块高度不变。改为 `toDp() / fontScale`，布局基准只随窗口档；字号仍完整跟 fontScale |
 | 2026-11-15（R6 门禁） | `scripts/check-design-tokens.py` 新增第 8 条规则「场景值进尺寸」，R6 从「靠 code review」变为机械门禁；自检（`widthDp.dp` 必被抓）通过，存量 274 文件 0 违规 |
 | 2026-11-15（底栏定调） | 用户复核历史后确认：**底栏统一 48dp、不允许缩放**（诞生 56 → 2026-08-28 定 48 → 此后再无放大）。R15 由「不参与比例化」改为明确禁令（禁 `scale` 参数 / `LocalDensity` 包裹 / `em()` 尺寸），宽屏占比偏小的代价明确接受 |
@@ -247,3 +247,8 @@ E1–E9 环境矩阵是可选覆盖清单，不是「九项全做」的门槛。
 | 2026-11-15（字号回退） | 发现 `SubScreen` / `TabScreen` 打开字号缩放会让手机竖屏全部子页字号缩 20%（`textScale` clamp 0.8）→ `ProportionalBox.scaleTypography` **默认改为 `false`**，字号继续走 9 角色 × 3 档，比例链只管尺寸。开关保留给逐屏验证后再启用 |
 | 2026-11-15（全量迁移） | UI 层比例化收尾：23 个页面 + 30 个组件 + 9 个弹窗全部换台阶；`AppRoot` 加兜底作用域（`scaleTypography = false`）；`ScrimDialog` 内重建 scope；`HMPTextField` 高度改 `em(BAR)`。直接引用 364 → 11（只剩壳层 / 独立窗口 / 背景特化） |
 | 2026-11-15（铺开第四批） | `TabScreen` 接入与 `SubScreen` 同构的两级作用域（标题栏 `w(0.04)` + `em(COZY)` 间距），3 个 Tab 页内容区一次获得准确基准 |
+| 2026-11-30（统一间距 API） | 用户指认底部间距四套算法并存（`pBar` / `pRow` / `em(1.5)` / `heightDp×fraction`）、顶部三套（`h(0.03)` / `em(BASE)` / `em(COZY)+em(BLOCK)`），要求统一间距 API 并按场景提供。扩展 `LocalShellInsets` 为唯一契约：新增 `topInset`（状态栏）、`bottomInset`（含导航栏、已按场景算好的 Dp），保留 `bottomFraction` 供 weight；删除 `LocalTopInset` 及全部消费点。`SubScreen` 基类统一提供底部让位（横向仍留系统栏），删掉 7 个子页手写的 `MiniPlayerSafeSpacer`；`PlayerHeader` 的状态栏让位改读契约。标题栏 inset 属平台壳装饰，仍走 `LocalTitleBarInset` 由 AppRoot 根层消费，避免桌面重复让位。一般组件间距仍走 `scope.em`，与本契约正交 |
+| 2026-11-30（让位落到列表层） | 底部让位原先由 `SubScreen` 外层 Box 的 `padding(bottom=bottomInset)` 提供，会压缩整个滚动视口、让底栏区域永远露不出内容。改为让位只进滚动列表的 `contentPadding.bottom`：新增 `LocalSubScreenBottomInset`（默认 0.dp）由 SubScreen 在内部 provide，`ScrollableSubScreen` / `MusicList` / `PlaylistManageScreen` / `AuditLogScreen` 的主列表与顶栏镜像各读同一份填进 bottom；Tab 主页不在 SubScreen 内读到 0.dp，与自身 weight 让位不重复。`SubScreenHeaderBlur.padding` 改为 composable lambda 以便在宿主作用域读契约。UserScreen 的让位本就在列表 item 底部，保持不变 |
+| 2026-11-30（设置子页底部口径） | 主题/音效/AI 服务页在 ScrollableSubScreen 的 `contentPadding.bottom` 之外又手写 `Spacer(pRow)`，双重叠加 ≈160dp 偏大——删掉三处 spacer 及只服务它的 `pRow`。其余设置子页底部只读固定 `bottomInset`≈80dp，而 Gallery 的 `bottomSpacerHeight = em(ROW)` 随窗口档缩放（Expanded≈97dp），大屏下显得偏小——`ScrollableSubScreen` 改为优先取 `em(ROW)` 与之一致，比例作用域为空时回退壳层契约。Gallery/Playlist 详情页的基准值不变 |
+| 2026-12-01（User 页底部口径） | UserScreen 是唯一不走 SubScreen 的 Tab 主页，底部仍按 `bottomInset + em(1.5)` 算，横屏无底栏时 `bottomInset` 只占 2% 视口高而偏小——改用 `em(ROW)` 与 Gallery/List/ScrollableSubScreen 同口径，作用域为空时回退壳层契约 |
+| 2026-12-01（标题栏并入 topInset） | 用户指认 Desktop 标题栏区无离焦效果：根层 `padding(top = LocalTitleBarInset)` 把整页内容推到标题栏之下，顶栏离焦镜像覆盖不到该区。删除 `LocalTitleBarInset`，改为桌面壳把标题栏高度写进 `ShellInsets.topInset`，AppRoot 叠加系统状态栏后下发；根层不再统一 padding。所有页面（含 IntroScreen / 库版本过高页 / 推荐沉浸页返回键）统一读契约让位，内容得以画进顶栏区，离焦生效。一般组件间距仍走 `scope.em` |

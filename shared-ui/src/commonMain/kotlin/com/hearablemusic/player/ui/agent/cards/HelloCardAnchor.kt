@@ -39,15 +39,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
-import com.hearablemusic.player.ui.common.design.colors.HelloCardPalette
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
 import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
 import com.hearablemusic.player.ui.common.layout.ProportionalSteps
-import com.hearablemusic.player.ui.common.util.LocalAppHazeState
 import com.hearablemusic.player.ui.common.util.activityViewModel
-import com.hearablemusic.player.ui.common.util.hazeStyleForIntensity
-import com.hearablemusic.player.ui.common.util.hazeTintAlpha
 import com.hearablemusic.player.ui.generated.resources.Res
 import com.hearablemusic.player.ui.generated.resources.card_anchor_not_playing
 import com.hearablemusic.player.ui.generated.resources.card_unknown
@@ -62,7 +58,6 @@ import com.hmp.domain.agent.card.SlideType
 import com.hmp.domain.agent.card.TimePhase
 import com.hmp.domain.config.LyricsAlignment
 import com.hmp.domain.music.MusicInfo
-import dev.chrisbanes.haze.hazeEffect
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
@@ -119,7 +114,6 @@ internal fun FamilyAnchorCard(
     isCurrentPage: Boolean = true,
 ) {
     val metrics = LocalHmpMetrics.current
-    // 7.7 比例布局：scope 为空时逐项回退旧 token
     val proportional = LocalProportionalScope.current
     val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
     val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
@@ -127,31 +121,22 @@ internal fun FamilyAnchorCard(
     val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     val c = card.content as AnchorContent
     val typo = LocalHmpTypo.current
-
-    // 7.7 视觉统一：播放态=纯玻璃（底色全透明，只剩 haze 透出全局动态背景），
-    // 非播放态=固定家族色靛蓝实底（与其它 Hello 卡一致）。判据与 DynamicBackground 相同：
-    // isPlaying && currentMusic != null —— 玻璃底下必须有动态背景才有意义。
     val pbController = koinInject<PlaybackController>()
     val isPlaying by pbController.isPlaying.collectAsState()
     val currentPlayingMusic by pbController.currentPlayingMusic.collectAsState()
-    val glassHaze = LocalAppHazeState.current?.takeIf { isPlaying && currentPlayingMusic != null }
-    // 玻璃态用淡 surface tint + 细描边勾出卡片轮廓（全透明会让卡片融进动态背景、看不出形）。
-    val cardContainerColor = if (glassHaze != null) {
-        MaterialTheme.colorScheme.surface.copy(alpha = hazeTintAlpha())
+    // 播放态底下有动态背景（判据与 AppRoot 的 DynamicBackground 一致），容器改用
+    // HMPCard 同款半透明 surfaceContainer 透出来；非播放态保持普通实底。
+    val cardContainerColor = if (isPlaying && currentPlayingMusic != null) {
+        MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.15f)
     } else {
-        HelloCardPalette.Anchor.Start
+        MaterialTheme.colorScheme.background
     }
-    val cardBorder = if (glassHaze != null) {
-        Modifier.border(metrics.stroke.hairline, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f), RoundedCornerShape(pSection))
-    } else {
-        Modifier
-    }
-
-    // 高频播放进度只把 State 往下传，不在本函数体里读 value：
-    // 谁读谁重组。进度条下沉到叶子组件，卡片主体不再以 10Hz 重组。
+    val cardBorder = Modifier.border(
+        metrics.stroke.hairline,
+        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f),
+        RoundedCornerShape(pSection),
+    )
     val positionState = pbController.currentPosition.collectAsState()
-    // 歌词取自应用级 PlayerScreenViewModel：它已用 LyricsTimingGenerator 补全时间轴
-    // （lineEnds / 逐字 / 双语都依赖这份数据），卡片不再自己 parse。
     val playerViewModel: PlayerScreenViewModel = activityViewModel()
     val playerUiState by playerViewModel.uiState.collectAsState()
     val lyrics by remember { derivedStateOf { playerUiState.player.lyrics } }
@@ -181,16 +166,6 @@ internal fun FamilyAnchorCard(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .then(
-                    if (glassHaze != null) {
-                        Modifier.hazeEffect(
-                            state = glassHaze,
-                            style = hazeStyleForIntensity(),
-                        )
-                    } else {
-                        Modifier
-                    },
-                )
                 .background(cardContainerColor, RoundedCornerShape(pSection))
                 .then(cardBorder)
                 .padding(pCozy),
@@ -245,6 +220,8 @@ private fun AnchorTwoColumnLayout(
     val metrics = LocalHmpMetrics.current
     val typo = LocalHmpTypo.current
     val proportional = LocalProportionalScope.current
+    // 点歌词行 seek：卡片是独立 Composable，直接取平台门面（与 LyricsScreen 同口径）。
+    val playbackController = koinInject<PlaybackController>()
     val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
     val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
     val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
@@ -285,7 +262,7 @@ private fun AnchorTwoColumnLayout(
             Text(
                 text = title,
                 style = typo.subtitle.copy(fontWeight = FontWeight.Bold),
-                color = Color.White,
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
@@ -294,7 +271,7 @@ private fun AnchorTwoColumnLayout(
             Text(
                 text = artist,
                 style = typo.footnote,
-                color = Color.White.copy(alpha = 0.72f),
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
@@ -308,13 +285,16 @@ private fun AnchorTwoColumnLayout(
             modifier = Modifier.weight(1f).fillMaxHeight(),
             lyricsPresentation = lyrics,
             currentPosition = positionState.value,
-            originalTextSize = 12,
-            translatedTextSize = 10,
+            // 卡片空间小，整体比播放页小一档；当前行不再用默认 16sp（那是全屏页的尺寸）。
+            originalTextSize = 10,
+            translatedTextSize = 9,
+            currentTimeTextSize = 11,
             lineSpacing = 2,
+            // 点歌词行跳到该行时间点（与全屏歌词页一致）。
+            onSeek = { playbackController.seekTo(it) },
             karaokeEnabled = false,
             isPlaying = isActive,
             alignment = LyricsAlignment.CENTER,
-            // 卡片右栏只有 150–330dp，默认 pBlock 行内边距会吃掉近半宽度
             lineHorizontalPadding = pMicro,
         )
     }

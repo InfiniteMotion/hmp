@@ -42,6 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -67,7 +68,7 @@ import com.hearablemusic.player.ui.common.dialogs.CreatePlaylistDialog
 import com.hearablemusic.player.ui.common.dialogs.MusicPickerDialog
 import com.hearablemusic.player.ui.common.dialogs.viewmodel.DialogViewModel
 import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
-import com.hearablemusic.player.ui.common.layout.LocalTopInset
+import com.hearablemusic.player.ui.common.layout.LocalShellInsets
 import com.hearablemusic.player.ui.common.layout.LocalWindowSizeInfo
 import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.layout.WindowWidthSizeClass
@@ -197,7 +198,7 @@ fun ListScreen(
     // 脱离 TabScreen：自绘 overlay 顶栏 + 列表铺满整屏，滚动时内容钻入栏下被离焦。
     val listState = rememberLazyListState()
     val density = LocalDensity.current
-    val topInset = LocalTopInset.current
+    val topInset = LocalShellInsets.current.topInset
     val headerGap = pCozy
     // 顶栏高度实测：display 字号的行高不等同于 em(BLOCK)，写死会裁字。
     var headerPx by remember { mutableIntStateOf(0) }
@@ -383,10 +384,12 @@ fun ListScreen(
                 ) {
                     list.forEach { label ->
                         Box(
-                            modifier = Modifier.clickable {
-                                haptic.performClick()
-                                navController.add(Routes.Playlist.Playlist(label.name))
-                            },
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(pCozy))
+                                .clickable {
+                                    haptic.performClick()
+                                    navController.add(Routes.Playlist.Playlist(label.name))
+                                },
                         ) {
                             Capsule(
                                 text = label.name,
@@ -508,10 +511,10 @@ private fun GenreCard(
     val pPanel = proportional?.em(ProportionalSteps.PANEL) ?: metrics.panel
     val typo = LocalHmpTypo.current
     Card(
+        onClick = onClick,
         modifier = Modifier
             .width(pCard)
-            .height(pPanel)
-            .clickable(onClick = onClick),
+            .height(pPanel),
         shape = RoundedCornerShape(pCozy),
         elevation = CardDefaults.cardElevation(defaultElevation = pMicro),
     ) {
@@ -562,9 +565,8 @@ private fun MoodCard(
     val pPanel = proportional?.em(ProportionalSteps.PANEL) ?: metrics.panel
     val typo = LocalHmpTypo.current
     Card(
-        modifier = Modifier
-            .size(pPanel)
-            .clickable(onClick = onClick),
+        onClick = onClick,
+        modifier = Modifier.size(pPanel),
         shape = RoundedCornerShape(pCozy),
         elevation = CardDefaults.cardElevation(defaultElevation = pMicro),
     ) {
@@ -615,10 +617,10 @@ private fun ScenarioCard(
     val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
     val typo = LocalHmpTypo.current
     Card(
+        onClick = onClick,
         modifier = Modifier
             .width(pHero)
-            .height(pCard)
-            .clickable(onClick = onClick),
+            .height(pCard),
         shape = RoundedCornerShape(pCozy),
         elevation = CardDefaults.cardElevation(defaultElevation = pMicro),
     ) {
@@ -680,7 +682,8 @@ fun UserListCard(
     val pPanel = proportional?.em(ProportionalSteps.PANEL) ?: metrics.panel
     val typo = LocalHmpTypo.current
     Card(
-        modifier = modifier.clickable(onClick = onClick),
+        onClick = onClick,
+        modifier = modifier,
         shape = RoundedCornerShape(pCozy),
         elevation = CardDefaults.cardElevation(defaultElevation = pMicro),
     ) {

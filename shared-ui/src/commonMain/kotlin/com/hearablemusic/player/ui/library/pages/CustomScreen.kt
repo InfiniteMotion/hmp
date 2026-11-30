@@ -2,7 +2,6 @@ package com.hearablemusic.player.ui.library.pages
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -54,7 +53,7 @@ import com.hearablemusic.player.ui.common.util.HazeMaterialPreset
 import com.hearablemusic.player.ui.common.util.activityViewModel
 import com.hearablemusic.player.ui.common.util.hazeMaterialPresetFromValue
 import com.hearablemusic.player.ui.common.util.hazeStyleForIntensity
-import com.hearablemusic.player.ui.common.util.hazeTintAlpha
+import com.hearablemusic.player.ui.common.util.hazeContainerColor
 import com.hearablemusic.player.ui.common.util.rememberHapticFeedback
 import com.hearablemusic.player.ui.generated.resources.Res
 import com.hearablemusic.player.ui.generated.resources.haze_blur_radius_label
@@ -125,7 +124,6 @@ fun CustomScreen(
     val metrics = LocalHmpMetrics.current
     // 7.7 比例布局：scope 为空时逐项回退旧 token
     val proportional = LocalProportionalScope.current
-    val pRow = proportional?.em(ProportionalSteps.ROW) ?: metrics.row
     val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     ScrollableSubScreen(
         onBackClick = onBackClick,
@@ -163,7 +161,6 @@ fun CustomScreen(
                 SetBackgroundStyle(backgroundStyle = backgroundStyle, setBackgroundStyle = setBackgroundStyle)
                 SetHazeIntensity(hazeMode = hazeMode, hazeMaterialPreset = hazeMaterialPreset, hazeBlurRadius = hazeBlurRadius, hazeNoiseFactor = hazeNoiseFactor, hazeTintAlpha = hazeTintAlpha, setHazeMode = setHazeMode, applyHazeMaterialPreset = applyHazeMaterialPreset, setHazeBlurRadius = setHazeBlurRadius, setHazeNoiseFactor = setHazeNoiseFactor, setHazeTintAlpha = setHazeTintAlpha)
             }
-            Spacer(modifier = Modifier.height(pRow))
         }
     }
 }
@@ -334,7 +331,7 @@ fun SetHazeIntensity(
                             style = hazeStyleForIntensity(),
                         ),
                     colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = hazeTintAlpha()),
+                        containerColor = hazeContainerColor(),
                     ),
                 ) {
                     Column(
@@ -343,6 +340,7 @@ fun SetHazeIntensity(
                         Text(
                             text = stringResource(Res.string.haze_intensity_preview_title),
                             style = typo.body.medium(),
+                            color = MaterialTheme.colorScheme.onSurface,
                         )
                         Text(
                             text = stringResource(Res.string.haze_intensity_preview_subtitle),
@@ -369,9 +367,8 @@ private fun HazeSelectionOption(
     val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
     val typo = LocalHmpTypo.current
     Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(pBase),
         colors = CardDefaults.cardColors(
             containerColor = Transparent,
@@ -562,9 +559,8 @@ fun BackgroundStyleOption(
     val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
     val typo = LocalHmpTypo.current
     Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(pBase),
         colors = CardDefaults.cardColors(
             containerColor = Transparent,

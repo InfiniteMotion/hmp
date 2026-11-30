@@ -19,7 +19,7 @@ import androidx.compose.ui.unit.dp
 import com.hearablemusic.player.ui.common.design.metrics.HMPMetricTokens
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.util.hazeStyleForIntensity
-import com.hearablemusic.player.ui.common.util.hazeTintAlpha
+import com.hearablemusic.player.ui.common.util.hazeContainerColor
 import com.hearablemusic.player.ui.common.util.rememberPlatformHaptics
 import com.hearablemusic.player.ui.generated.resources.Res
 import com.hearablemusic.player.ui.generated.resources.agent_capsule_desc
@@ -68,7 +68,7 @@ fun CompanionCapsule(
     val haptic = rememberPlatformHaptics()
     val capsuleShape = RoundedCornerShape(HMPMetricTokens.Compact.block)
     val container = if (hazeState != null) {
-        MaterialTheme.colorScheme.surface.copy(alpha = hazeTintAlpha())
+        hazeContainerColor()
     } else {
         MaterialTheme.colorScheme.surface
     }

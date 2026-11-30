@@ -281,6 +281,32 @@ class AgentToolsTest {
         assertEquals(emptyList<Long>(), fx.playlistRepo.playlistItems[pid]!!.toList())
     }
 
+    /**
+     * 2026-11-30：Agent 往心动列表加/删歌，必须同步歌曲的 liked 状态，
+     * 与播放页心形按钮保持同一真相。工具直接调 UseCase（而非仓库）以保证联动。
+     */
+    @Test
+    fun playlistTools_heartPlaylist_syncsLikedStatus() = runTest {
+        val fx = Fixture()
+        fx.musicRepo.songs[1L] = song(1, "Title", "Artist", "/1.mp3")
+        val likedId = fx.playlistRepo.createPlaylist("心动")
+        fx.settingsRepo.saveLikedPlaylistId(likedId)
+
+        val added = fx.registry.executeTool(
+            ToolNames.PLAYLIST_ADD_SONG,
+            jsonArgs("playlist_id" to likedId, "music_id" to 1L),
+        )
+        assertTrue(added.success)
+        assertTrue(fx.musicRepo.getLikedStatus(1L), "加入心动列表应置 liked=true")
+
+        val removed = fx.registry.executeTool(
+            ToolNames.PLAYLIST_REMOVE_SONG,
+            jsonArgs("playlist_id" to likedId, "music_id" to 1L),
+        )
+        assertTrue(removed.success)
+        assertFalse(fx.musicRepo.getLikedStatus(1L), "从心动列表移除应置 liked=false")
+    }
+
     // ---------- reorderPlaylist / controlPlayback ----------
 
     /**

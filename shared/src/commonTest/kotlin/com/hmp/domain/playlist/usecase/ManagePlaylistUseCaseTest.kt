@@ -23,7 +23,7 @@ class ManagePlaylistUseCaseTest {
     private val playlistRepository = FakePlaylistRepository()
     private val musicRepository = FakeMusicRepository()
     private val settingsRepository = FakeSettingsRepository()
-    private val useCase = ManagePlaylistUseCase(playlistRepository, settingsRepository)
+    private val useCase = ManagePlaylistUseCase(playlistRepository, settingsRepository, musicRepository)
 
     private fun musicInfo(id: Long, title: String = "Song$id") = MusicInfo(
         music = Music(id = id, title = title, artist = "A", album = "B", duration = 100, path = "/$id.mp3", albumArtUri = ""),
@@ -202,5 +202,39 @@ class ManagePlaylistUseCaseTest {
         // 改成自己原本的名字不是重名（excludeId 生效）
         useCase.renamePlaylist(id, "Jazz")
         assertEquals("Jazz", useCase.getPlaylistMeta(id)?.name)
+    }
+
+    // ---------- 心动列表条目 ↔ 歌曲 liked 状态联动（2026-11-30 修复） ----------
+
+    @Test
+    fun addToLikedPlaylist_syncsLikedStatusTrue() = runTest {
+        val likedId = useCase.createPlaylist("心动")
+        settingsRepository.saveLikedPlaylistId(likedId)
+
+        useCase.addToPlaylist(likedId, 42L)
+
+        assertTrue(musicRepository.getLikedStatus(42L), "加入心动列表应把歌曲 liked 置 true")
+    }
+
+    @Test
+    fun removeFromLikedPlaylist_syncsLikedStatusFalse() = runTest {
+        val likedId = useCase.createPlaylist("心动")
+        settingsRepository.saveLikedPlaylistId(likedId)
+        musicRepository.updateLikedStatus(42L, true)
+
+        useCase.removeItemFromPlaylist(42L, likedId)
+
+        assertFalse(musicRepository.getLikedStatus(42L), "从心动列表移除应把歌曲 liked 置 false")
+    }
+
+    @Test
+    fun addToNormalPlaylist_doesNotTouchLikedStatus() = runTest {
+        val likedId = useCase.createPlaylist("心动")
+        settingsRepository.saveLikedPlaylistId(likedId)
+        val normalId = useCase.createPlaylist("普通")
+
+        useCase.addToPlaylist(normalId, 42L)
+
+        assertFalse(musicRepository.getLikedStatus(42L), "加入普通歌单不应改变 liked")
     }
 }

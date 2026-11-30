@@ -46,7 +46,6 @@ internal val HMP_NAV_KEY_SERIALIZERS = SerializersModule {
         subclass(serializer = Routes.Playlist.CustomPlaylist.serializer())
         subclass(serializer = Routes.Playlist.UserPlaylistManage.serializer())
         // Settings
-        subclass(serializer = Routes.Settings.Setting.serializer())
         subclass(serializer = Routes.Settings.ProfileSettings.serializer())
         subclass(serializer = Routes.Settings.BackupSettings.serializer())
         subclass(serializer = Routes.Settings.LibrarySettings.serializer())

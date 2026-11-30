@@ -1,7 +1,6 @@
 package com.hmp.desktop
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
@@ -23,7 +22,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
@@ -34,7 +32,7 @@ import com.hearablemusic.player.ui.common.design.metrics.HMPMetricTokens
 import com.hearablemusic.player.ui.common.design.metrics.LayoutConstraints
 
 /**
- * 标题栏高度。Main.kt 将它 provides 给 LocalTitleBarInset，内容区为悬浮标题栏让位。
+ * 标题栏高度。Main.kt 将它写进 ShellInsets.topInset，内容区通过统一契约让位。
  */
 internal val TITLE_BAR_HEIGHT = HMPMetricTokens.Compact.block
 
@@ -57,25 +55,14 @@ fun CustomTitleBar(
     onMinimize: () -> Unit,
     onClose: () -> Unit,
 ) {
-    // 背景透明度：与下方动态背景完全相同的动画机制
-    val bgAlpha by animateFloatAsState(
-        targetValue = if (isPlaying) 0f else 1f,
-        animationSpec = HmpMotion.page(),
-    )
-
+    // 不自绘背景：标题栏高度已并入 ShellInsets.topInset，AppRoot 内容画进这一区域
+    // （列表页是离焦镜像，播放态是动态背景）。自绘纯色会把离焦盖住，出现「实色 vs 模糊」
+    // 断层；透明让下方内容直接透上来，播放/非播放只是文字与按钮的对比度不同。
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(TITLE_BAR_HEIGHT),
     ) {
-        // 背景层（alpha 动画）
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer(alpha = bgAlpha)
-                .background(MaterialTheme.colorScheme.background),
-        )
-
         // 内容层（始终可见）
         Row(
             verticalAlignment = Alignment.CenterVertically,

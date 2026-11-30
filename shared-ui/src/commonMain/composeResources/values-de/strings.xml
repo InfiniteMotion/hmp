@@ -113,8 +113,7 @@
     <string name="album_art">Albumcover</string>
     <string name="search_hint">Suchen…</string>
     <string name="search">Suchen</string>
-    <string name="title_settings">Einstellungen</string>
-    <string name="theme_light">Hell</string>
+<string name="theme_light">Hell</string>
     <string name="theme_dark">Dunkel</string>
     <string name="title_user">Benutzer</string>
     <string name="user_name">Benutzername</string>
@@ -246,8 +245,7 @@
     <string name="enter_api_key_placeholder">Bitte API-Schlüssel für %1$s eingeben</string>
     <string name="album_label">Album</string>
     <string name="library_settings">Bibliothek</string>
-    <string name="library_desc">Musikbibliothek verwalten</string>
-    <string name="search_placeholder">Musik suchen</string>
+<string name="search_placeholder">Musik suchen</string>
     <string name="confirm_batch_remove_from_library">Möchtest du die ausgewählten Titel wirklich aus der Bibliothek entfernen?</string>
     <string name="gallery_batch_delete_unsupported">Massenlöschung auf diesem Gerät nicht unterstützt</string>
     <string name="local_backup">Lokales Backup</string>
@@ -348,8 +346,7 @@
     <string name="style_spots">Flecken</string>
     <string name="processing_music">Verarbeitung: %1$s</string>
     <string name="album_art_desc">Albumcover</string>
-    <string name="profile_desc">Profil verwalten</string>
-    <string name="restore_failed">Wiederherstellung fehlgeschlagen: %1$s</string>
+<string name="restore_failed">Wiederherstellung fehlgeschlagen: %1$s</string>
     <string name="restore_action">Wiederherstellen</string>
     <string name="ai_services">KI-Dienste</string>
     <string name="song_detail_tab_lyrics">Songtexte</string>
@@ -384,8 +381,7 @@
     <string name="heart">Herz</string>
     <string name="resume">Fortsetzen</string>
     <string name="current_setting_time">Aktuell: Alle %1$d Stunden aktualisieren</string>
-    <string name="backup_desc">Daten sichern</string>
-    <string name="add_to_specific_playlist">Zu einer bestimmten Wiedergabeliste hinzufügen</string>
+<string name="add_to_specific_playlist">Zu einer bestimmten Wiedergabeliste hinzufügen</string>
     <string name="end">Ende</string>
     <string name="highlight_line">Zeile hervorheben</string>
     <string name="api_key">API-Schlüssel</string>
@@ -683,6 +679,7 @@
     <string name="usage_scenario">Szenario</string>
     <string name="usage_rank">Rangliste (%1$s)</string>
     <string name="usage_recent">Zuletzt (%1$s)</string>
+    <string name="heatmap_weeks">Letzte %1$d Wochen</string>
     <string name="usage_agent_awareness">Was der Agent über dich weiß</string>
     <string name="usage_agent_awareness_empty">Höre etwas mehr, dann bildet der Agent ein Bild von dir.</string>
     <string name="usage_peak_night">Spät nachts %1$s hörst du am meisten</string>
@@ -807,4 +804,7 @@
     <string name="card_narrative_header">%1$s listening report</string>
     <string name="shuffle_play_button_desc">Shuffle play</string>
     <string name="order_play_button_desc">Play in order</string>
+    <string name="settings_group_data">Daten &amp; Sicherung</string>
+    <string name="settings_group_appearance">Darstellung &amp; Wiedergabe</string>
+    <string name="settings_group_ai">KI-Begleiter</string>
 </resources>

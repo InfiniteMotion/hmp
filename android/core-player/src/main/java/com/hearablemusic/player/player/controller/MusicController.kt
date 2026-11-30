@@ -803,7 +803,8 @@ class MusicController(
 
     fun updateMusicLikedStatus(musicInfo: MusicInfo, liked: Boolean) {
         scope.launch {
-            currentPlaybackUseCase.updateLikedStatus(musicInfo.music.id, liked)
+            // liked 状态由 ManagePlaylistUseCase 在心动歌单增删时联动写入（2026-11-30），
+            // 不再在这里重复调用 updateLikedStatus。
             try {
                 val likedId = likedPlayListId.filterNotNull().first()
                 if (liked) {

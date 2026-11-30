@@ -724,8 +724,9 @@ class DesktopMusicController(
 
     fun updateMusicLikedStatus(musicInfo: MusicInfo, isLiked: Boolean) {
         scope.launch {
+            // liked 状态由 ManagePlaylistUseCase 在心动歌单增删时联动写入（2026-11-30），
+            // 不再在这里重复调用 updateLikedStatus。
             try {
-                currentPlaybackUseCase.updateLikedStatus(musicInfo.music.id, isLiked)
                 val likedId = likedPlayListId.filterNotNull().first()
                 if (isLiked) {
                     managePlaylistUseCase.addToPlaylist(likedId, musicInfo.music.id)
@@ -739,8 +740,8 @@ class DesktopMusicController(
 
     fun updateMusicLikedStatus(musicId: Long, isLiked: Boolean) {
         scope.launch {
+            // liked 状态由 ManagePlaylistUseCase 联动写入（见上一重载），此处不再重复调用。
             try {
-                currentPlaybackUseCase.updateLikedStatus(musicId, isLiked)
                 val musicInfo = currentPlayingMusic.value
                 if (musicInfo != null) {
                     val likedId = likedPlayListId.filterNotNull().first()

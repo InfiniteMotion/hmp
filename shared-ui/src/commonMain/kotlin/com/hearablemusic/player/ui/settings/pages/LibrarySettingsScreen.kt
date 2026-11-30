@@ -92,7 +92,6 @@ import com.hearablemusic.player.ui.library.viewmodel.LibrarySettingsEffect
 import com.hearablemusic.player.ui.library.viewmodel.LibrarySettingsViewModel
 import com.hearablemusic.player.ui.platform.DirectorySelectionMode
 import com.hearablemusic.player.ui.platform.PlatformServices
-import com.hearablemusic.player.ui.player.components.MiniPlayerSafeSpacer
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
@@ -108,7 +107,6 @@ fun LibrarySettingsScreen(
     val metrics = LocalHmpMetrics.current
     // 7.7 比例布局：scope 为空时逐项回退旧 token
     val proportional = LocalProportionalScope.current
-    val pBar = proportional?.em(ProportionalSteps.BAR) ?: metrics.bar
     val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     // 单一状态出口：交互态 + 本屏数据投影（总量 / 扫描进度 / 目录 / 隐藏文件夹）
     val uiState by settingsViewModel.uiState.collectAsState()
@@ -237,7 +235,6 @@ fun LibrarySettingsScreen(
                     onPickerDismiss = settingsViewModel::onKnownFolderDismissed,
                 )
             }
-            MiniPlayerSafeSpacer(height = pBar)
         }
     }
 }
@@ -607,8 +604,9 @@ private fun ScanOptionCard(
     val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
     val typo = LocalHmpTypo.current
     Card(
-        modifier = modifier
-            .clickable(enabled = enabled, onClick = onClick),
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier,
         shape = RoundedCornerShape(pCozy),
         colors = CardDefaults.cardColors(
             MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),

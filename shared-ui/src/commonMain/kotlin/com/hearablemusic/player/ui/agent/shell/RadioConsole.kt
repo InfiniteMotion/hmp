@@ -55,7 +55,7 @@ import com.hearablemusic.player.ui.common.util.HazeRenderSettings
 import com.hearablemusic.player.ui.common.util.LocalHazeRenderSettings
 import com.hearablemusic.player.ui.common.util.ProvideHazeRenderSettings
 import com.hearablemusic.player.ui.common.util.hazeStyleForIntensity
-import com.hearablemusic.player.ui.common.util.hazeTintAlpha
+import com.hearablemusic.player.ui.common.util.hazeContainerColor
 import com.hearablemusic.player.ui.common.util.rememberPlatformHaptics
 import com.hearablemusic.player.ui.generated.resources.Res
 import com.hearablemusic.player.ui.generated.resources.agent_radio_anchor_thought
@@ -102,7 +102,7 @@ private const val UPCOMING_PREVIEW = 5
  *
  * **式样与 `MusicDetailDialog` 对齐**（用户决议 2026-09-19）：同一套弹窗基座与语汇 ——
  * `ScrimDialog`（真 `Dialog` + 0.5 黑遮罩 + 点遮罩关闭 + 系统返回键天然可用）+ 圆角 **28dp**
- * + 外边距 **24dp** + **haze 效果**与 `hazeTintAlpha()` 容器色 + elevation 0
+ * + 外边距 **24dp** + **haze 效果**与 `hazeContainerColor()` 容器色 + elevation 0
  * + `headlineMedium` 标题 + `onBackground` 文本令牌。
  * 体量上仍按设计占满（`fillMaxSize` 后留 24dp 缝）= **几乎占满的弹窗**。
  *
@@ -199,7 +199,7 @@ fun RadioConsole(
                     shape = dialogShape,
                     colors = CardDefaults.cardColors(
                         containerColor = if (hazeState != null) {
-                            MaterialTheme.colorScheme.surface.copy(alpha = hazeTintAlpha())
+                            hazeContainerColor()
                         } else {
                             MaterialTheme.colorScheme.surface
                         },

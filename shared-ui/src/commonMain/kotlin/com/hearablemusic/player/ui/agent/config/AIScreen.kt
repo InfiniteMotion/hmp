@@ -163,7 +163,6 @@ fun AIScreen(
     val proportional = LocalProportionalScope.current
     val pBlock = proportional?.em(ProportionalSteps.BLOCK) ?: metrics.block
     val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
-    val pRow = proportional?.em(ProportionalSteps.ROW) ?: metrics.row
     val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
 
     LaunchedEffect(Unit) {
@@ -290,7 +289,6 @@ fun AIScreen(
                     onClearAllMemory = onClearAllMemory,
                 )
 
-                Spacer(modifier = Modifier.height(pRow))
             }
         }
     }
@@ -753,6 +751,7 @@ private fun TokenLimitsCard(
             text = stringResource(Res.string.agent_token_limits_title),
             style = typo.subtitle,
             fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
         )
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -762,6 +761,7 @@ private fun TokenLimitsCard(
             Text(
                 text = stringResource(Res.string.agent_token_limits_enable),
                 style = typo.body,
+                color = MaterialTheme.colorScheme.onSurface,
             )
             Switch(checked = enabled, onCheckedChange = onTokenLimitsEnabledChange)
         }

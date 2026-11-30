@@ -191,10 +191,8 @@
     <string name="search_hint">संगीत खोजने के लिए कीवर्ड दर्ज करें</string>
     <string name="search_failed">खोज विफल</string>
     <string name="no_results_found">कोई परिणाम नहीं मिला</string>
-    <string name="title_settings">सेटिंग्स</string>
-    <string name="profile_settings">प्रोफ़ाइल</string>
-    <string name="profile_desc">अपनी प्रोफ़ाइल प्रबंधित करें</string>
-    <string name="avatar">अवतार</string>
+<string name="profile_settings">प्रोफ़ाइल</string>
+<string name="avatar">अवतार</string>
     <string name="change_avatar">अवतार बदलें</string>
     <string name="avatar_changed">अवतार बदल दिया गया!</string>
     <string name="avatar_change_cancelled">अवतार बदलना रद्द किया गया!</string>
@@ -204,8 +202,7 @@
     <string name="change_user_name">उपयोगकर्ता नाम बदलें</string>
     <string name="library_management">लाइब्रेरी प्रबंधन</string>
     <string name="library_settings">लाइब्रेरी</string>
-    <string name="library_desc">अपनी संगीत लाइब्रेरी प्रबंधित करें</string>
-    <string name="library_stats">लाइब्रेरी आंकड़े</string>
+<string name="library_stats">लाइब्रेरी आंकड़े</string>
     <string name="total_songs">कुल गाने</string>
     <string name="theme_customization">थीम</string>
     <string name="set_theme_mode">थीम मोड सेट करें</string>
@@ -317,8 +314,7 @@
 <string name="connected">कनेक्टेड</string>
     <string name="backup">बैकअप</string>
     <string name="backup_settings">बैकअप</string>
-    <string name="backup_desc">अपना डेटा बैकअप करें</string>
-    <string name="export_backup">बैकअप निर्यात करें</string>
+<string name="export_backup">बैकअप निर्यात करें</string>
     <string name="export_backup_desc">अपना डेटा बैकअप फ़ाइल में निर्यात करें</string>
     <string name="restore_backup">बैकअप पुनर्स्थापित करें</string>
     <string name="restore_backup_desc">अपना डेटा पुनर्स्थापित करने के लिए पहले निर्यात की गई बैकअप फ़ाइल आयात करें।</string>
@@ -683,6 +679,7 @@
     <string name="usage_scenario">परिदृश्य</string>
     <string name="usage_rank">रैंकिंग (%1$s)</string>
     <string name="usage_recent">हाल ही में (%1$s)</string>
+    <string name="heatmap_weeks">पिछले %1$d सप्ताह</string>
     <string name="usage_agent_awareness">एजेंट आपके बारे में क्या जानता है</string>
     <string name="usage_agent_awareness_empty">थोड़ा और सुनें, एजेंट आपकी समझ बना लेगा।</string>
     <string name="usage_peak_night">देर रात %1$s पर आप सबसे ज़्यादा सुनते हैं</string>
@@ -807,4 +804,7 @@
     <string name="card_narrative_header">%1$s listening report</string>
     <string name="shuffle_play_button_desc">Shuffle play</string>
     <string name="order_play_button_desc">Play in order</string>
+    <string name="settings_group_data">डेटा और बैकअप</string>
+    <string name="settings_group_appearance">रूप और प्लेबैक</string>
+    <string name="settings_group_ai">AI साथी</string>
 </resources>

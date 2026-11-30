@@ -33,7 +33,7 @@ import com.hearablemusic.player.ui.common.dialogs.PlaylistPickerDialog
 import com.hearablemusic.player.ui.common.dialogs.base.ConfirmDialog
 import com.hearablemusic.player.ui.common.dialogs.viewmodel.DialogViewModel
 import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
-import com.hearablemusic.player.ui.common.layout.LocalTopInset
+import com.hearablemusic.player.ui.common.layout.LocalShellInsets
 import com.hearablemusic.player.ui.common.layout.LocalWindowSizeInfo
 import com.hearablemusic.player.ui.common.layout.ProportionalBox
 import com.hearablemusic.player.ui.common.layout.ProportionalSteps
@@ -201,7 +201,7 @@ fun GalleryScreen(
     // 顶栏实测高度（px）：排序面板展开时顶栏变高，离焦窗口须跟随。
     // 放在 ProportionalBox 外，避免 SubcomposeLayout 重组时 remember 被重建；0 表示尚未测量。
     var measuredTopBarHeightPx by remember { mutableStateOf(0f) }
-    val topInset = LocalTopInset.current
+    val topInset = LocalShellInsets.current.topInset
     val density = LocalDensity.current
     ProportionalBox(modifier = Modifier.fillMaxSize()) { pageScope ->
         val titleGap = pageScope.em(ProportionalSteps.COZY)

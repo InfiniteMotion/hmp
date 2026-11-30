@@ -202,10 +202,8 @@
 <string name="search_failed">Pencarian gagal</string>    
 <string name="no_results_found">Tidak ada hasil ditemukan</string>    
 <!-- ==================== 设置 ==================== -->    
-<string name="title_settings">Settings</string>    
 <!-- 个人资料 -->    
 <string name="profile_settings">Profil</string>    
-<string name="profile_desc">Kelola profil Anda</string>    
 <string name="avatar">Avatar</string>    
 <string name="change_avatar">Ubah Avatar</string>    
 <string name="avatar_changed">Avatar diubah!</string>    
@@ -217,7 +215,6 @@
 <!-- 音乐库管理 -->    
 <string name="library_management">Manajemen Perpustakaan</string>    
 <string name="library_settings">Perpustakaan</string>    
-<string name="library_desc">Kelola perpustakaan musik Anda</string>    
 <string name="library_stats">Statistik perpustakaan</string>    
 <string name="total_songs">Total lagu</string>    
 <!-- 主题 -->    
@@ -341,7 +338,6 @@
 <!-- ==================== 备份恢复 ==================== -->    
 <string name="backup">Cadangan</string>    
 <string name="backup_settings">Cadangan</string>    
-<string name="backup_desc">Cadangkan data Anda</string>    
 <string name="export_backup">Ekspatau Cadangan</string>    
 <string name="export_backup_desc">Ekspatau data Anda ke file cadangan</string>    
 <string name="restore_backup">Pulihkan Cadangan</string>    
@@ -715,6 +711,7 @@
     <string name="usage_scenario">Skenario</string>
     <string name="usage_rank">Peringkat (%1$s)</string>
     <string name="usage_recent">Terbaru (%1$s)</string>
+    <string name="heatmap_weeks">%1$d minggu terakhir</string>
     <string name="usage_agent_awareness">Apa yang agen ketahui tentangmu</string>
     <string name="usage_agent_awareness_empty">Dengarkan lebih banyak, agen akan memahami dirimu.</string>
     <string name="usage_peak_night">Dini hari %1$s adalah saat kamu paling sering mendengar</string>
@@ -839,4 +836,7 @@
     <string name="card_narrative_header">%1$s listening report</string>
     <string name="shuffle_play_button_desc">Shuffle play</string>
     <string name="order_play_button_desc">Play in order</string>
+    <string name="settings_group_data">Data &amp; cadangan</string>
+    <string name="settings_group_appearance">Tampilan &amp; pemutaran</string>
+    <string name="settings_group_ai">Teman AI</string>
 </resources>

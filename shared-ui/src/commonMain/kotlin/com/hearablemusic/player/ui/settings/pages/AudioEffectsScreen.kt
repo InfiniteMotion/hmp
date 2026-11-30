@@ -74,7 +74,6 @@ fun AudioEffectsScreen(
     // 7.7 比例布局：scope 为空时逐项回退旧 token
     val proportional = LocalProportionalScope.current
     val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
-    val pRow = proportional?.em(ProportionalSteps.ROW) ?: metrics.row
     val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     // 唯一状态出口：音效设置与均衡器数据由 VM 聚合，UI 不再逐字段订阅
     val uiState by viewModel.uiState.collectAsState()
@@ -168,7 +167,6 @@ fun AudioEffectsScreen(
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(pRow))
         }
     }
 }

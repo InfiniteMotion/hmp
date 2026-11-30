@@ -73,7 +73,6 @@ import com.hearablemusic.player.ui.generated.resources.usage_recent
 import com.hearablemusic.player.ui.generated.resources.usage_scenario
 import com.hearablemusic.player.ui.generated.resources.usage_taste
 import com.hearablemusic.player.ui.generated.resources.usage_when
-import com.hearablemusic.player.ui.player.components.MiniPlayerSafeSpacer
 import com.hearablemusic.player.ui.settings.viewmodel.Dimension
 import com.hearablemusic.player.ui.settings.viewmodel.PersonalityBundle
 import com.hearablemusic.player.ui.settings.viewmodel.UserUsageDataViewModel
@@ -180,7 +179,6 @@ fun UserUsageDataScreen(
                     )
                 }
             }
-            MiniPlayerSafeSpacer()
         }
     }
 }

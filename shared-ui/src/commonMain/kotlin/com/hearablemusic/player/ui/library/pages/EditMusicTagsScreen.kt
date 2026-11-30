@@ -78,7 +78,6 @@ import com.hearablemusic.player.ui.generated.resources.unsaved_changes
 import com.hearablemusic.player.ui.library.pages.components.AlbumCover
 import com.hearablemusic.player.ui.library.viewmodel.EditMusicTagsEffect
 import com.hearablemusic.player.ui.library.viewmodel.EditMusicTagsViewModel
-import com.hearablemusic.player.ui.player.components.MiniPlayerSafeSpacer
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
@@ -93,7 +92,6 @@ fun EditMusicTagsScreen(
     val metrics = LocalHmpMetrics.current
     // 7.7 比例布局：scope 为空时逐项回退旧 token
     val proportional = LocalProportionalScope.current
-    val pBar = proportional?.em(ProportionalSteps.BAR) ?: metrics.bar
     val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
     val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
     val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
@@ -296,7 +294,6 @@ fun EditMusicTagsScreen(
                             }
                         }
                     }
-                    MiniPlayerSafeSpacer(height = pBar)
                 }
             }
         }
@@ -374,6 +371,7 @@ private fun SongHeaderCard(
                     Text(
                         text = title,
                         style = typo.subtitle,
+                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

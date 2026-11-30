@@ -9,6 +9,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.platform.LocalDensity
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 
 /**
  * 可滚动二级页：替代 `SubScreen { Column(verticalScroll) { ... } }` 的写法。
@@ -32,6 +34,10 @@ fun ScrollableSubScreen(
 ) {
     val listState = rememberLazyListState()
     val density = LocalDensity.current
+    // 底部留白与 Gallery/Playlist 列表同口径 em(ROW)：随窗口档缩放，避免大屏下固定
+    // 80dp 契约值显得偏小。比例作用域为空时回退到壳层契约。
+    val proportional = LocalProportionalScope.current
+    val listBottom = proportional?.em(ProportionalSteps.ROW) ?: LocalSubScreenBottomInset.current
 
     SubScreen(
         onBackClick = onBackClick,
@@ -40,7 +46,9 @@ fun ScrollableSubScreen(
         contentOverlapsHeader = true,
         headerBlur = SubScreenHeaderBlur(
             state = listState,
-            padding = { headerHeight -> PaddingValues(top = headerHeight) },
+            padding = { headerHeight ->
+                PaddingValues(top = headerHeight, bottom = listBottom)
+            },
             content = {
                 item(key = "content") { content() }
             },
@@ -58,7 +66,7 @@ fun ScrollableSubScreen(
                         this@drawWithContent.drawContent()
                     }
                 },
-            contentPadding = PaddingValues(top = headerHeight),
+            contentPadding = PaddingValues(top = headerHeight, bottom = listBottom),
         ) {
             item(key = "content") { content() }
         }

@@ -61,7 +61,7 @@ import com.hearablemusic.player.ui.common.navigation.Routes
 import com.hearablemusic.player.ui.common.pages.base.ScrollableSubScreen
 import com.hearablemusic.player.ui.common.util.fmtTokens
 import com.hearablemusic.player.ui.common.util.hazeStyleForIntensity
-import com.hearablemusic.player.ui.common.util.hazeTintAlpha
+import com.hearablemusic.player.ui.common.util.hazeContainerColor
 import com.hearablemusic.player.ui.generated.resources.Res
 import com.hearablemusic.player.ui.generated.resources.agent_monitor_active
 import com.hearablemusic.player.ui.generated.resources.agent_monitor_log_count
@@ -460,7 +460,7 @@ private fun LogDetailDialog(
                 .hazeEffect(state = hazeState, style = hazeStyleForIntensity()),
             shape = RoundedCornerShape(pSection),
             borderColor = Color.Transparent,
-            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = hazeTintAlpha()),
+            containerColor = hazeContainerColor(),
         ) {
             Column(modifier = Modifier.heightIn(max = LayoutConstraints.HeightBreakpointMedium)) {
                 Text(

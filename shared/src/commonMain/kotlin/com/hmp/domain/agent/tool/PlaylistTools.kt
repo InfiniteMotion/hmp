@@ -182,7 +182,7 @@ class PlaylistAddSongTool(
             ?: return ToolResult.failure("播放列表 $playlistId 不存在")
         val info = deps.musicRepository.getMusicInfoById(musicId).first()
             ?: return ToolResult.failure("歌曲 $musicId 不存在")
-        deps.playlistRepository.addToPlaylist(playlistId, musicId)
+        deps.managePlaylistUseCase.addToPlaylist(playlistId, musicId)
         return ToolResult.success("已把「${info.music.title}」加入「${meta.name}」")
     }
 }
@@ -209,7 +209,7 @@ class PlaylistRemoveSongTool(
         if (deps.playlistRepository.getPlaylistById(playlistId).none { it.music.id == musicId }) {
             return ToolResult.failure("歌曲 $musicId 不在「${meta.name}」里，未做任何改动")
         }
-        deps.playlistRepository.removeItemFromPlaylist(musicId, playlistId)
+        deps.managePlaylistUseCase.removeItemFromPlaylist(musicId, playlistId)
         val info = deps.musicRepository.getMusicInfoById(musicId).first()
         val label = info?.music?.title ?: "歌曲 $musicId"
         return ToolResult.success("已从「${meta.name}」移除「$label」")

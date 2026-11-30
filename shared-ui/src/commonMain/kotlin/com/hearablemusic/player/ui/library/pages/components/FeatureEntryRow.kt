@@ -149,7 +149,7 @@ private fun FeatureEntryCard(
             Spacer(Modifier.height(innerGap))
             Text(
                 text = title,
-                style = typo.body.medium(),
+                style = typo.footnote.medium(),
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,

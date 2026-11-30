@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -24,6 +23,9 @@ import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
 import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
 import com.hearablemusic.player.ui.common.layout.ProportionalSteps
+import com.hearablemusic.player.ui.generated.resources.Res
+import com.hearablemusic.player.ui.generated.resources.heatmap_weeks
+import org.jetbrains.compose.resources.stringResource
 
 /**
  * 听歌密度热力图（D5-08 重做）。
@@ -32,9 +34,10 @@ import com.hearablemusic.player.ui.common.layout.ProportionalSteps
  * 旧版把两件事都做在组件里且都做错了：格子来自「有听歌的最后 35 行」（没听歌的日子整段被压缩掉），
  * 表头硬编码 `M T W T F S S` 而填充是行主序 —— 列与那一天真正的星期毫无关系。
  *
- * 现在的布局：**7 行（周一至周日）× N 列（周）**，左侧一列星期标签，整块横向滚动。
- * 标签与格子对齐不再是约定，而是布局本身保证的（行序 = ISO 星期）。全年视图就是 53 列；
- * 竖着排 53 行会把这张卡撑成一屏多，横向滚动是这类密度图的既有读法。
+ * 布局：**星期竖排在左（7 行 = ISO 周一至周日）× 周为列（N 列）**，横向滚动。
+ * 标签与格子对齐由布局本身保证（行序 = ISO 星期）。
+ * 横排表头方案在宽卡片里会出现「右边空一半」或「格子被拉成极扁色带」的两难，故回到竖排：
+ * 7 行高度恒定，宽屏靠多显示几列铺满，不会把卡片撑高。
  */
 @Composable
 fun ListeningChart(
@@ -49,58 +52,67 @@ fun ListeningChart(
     val weeks = grid.rows
     if (weeks.isEmpty()) return
 
-    // 列数 = 周数。原写法取 `weeks.maxOf { it.size }`（每周天数，恒为 7），
-    // 导致热力图永远最多只画 7 列、宽屏填不满。
-    val weekCount = weeks.size.coerceAtLeast(1)
     val maxValue = weeks.flatten().filter { it.date != null }.maxOfOrNull { it.minutes }?.coerceAtLeast(1) ?: 1
     val scrollState = rememberScrollState()
     val cell = CELL_DP.dp
     val gap = pMicro
 
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = pCozy),
-        horizontalArrangement = Arrangement.spacedBy(gap),
+        verticalArrangement = Arrangement.spacedBy(gap),
     ) {
-        // 左侧星期标签（行序 = ISO 1..7 = 周一至周日）
-        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
-            WEEKDAY_LABELS.forEach { label ->
-                Box(modifier = Modifier.size(width = cell, height = cell), contentAlignment = Alignment.Center) {
-                    Text(
-                        text = label,
-                        style = typo.caption,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+        // 时间范围：标出实际显示的周数，避免被当成全时段。
+        Text(
+            text = stringResource(Res.string.heatmap_weeks, weeks.size),
+            style = typo.caption,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(gap),
+        ) {
+            // 左侧星期标签（行序 = ISO 1..7 = 周一至周日）
+            Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+                WEEKDAY_LABELS.forEach { label ->
+                    Box(modifier = Modifier.size(cell), contentAlignment = Alignment.Center) {
+                        Text(
+                            text = label,
+                            style = typo.caption,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
-        }
 
-        Column(
-            modifier = Modifier.horizontalScroll(scrollState),
-            verticalArrangement = Arrangement.spacedBy(gap),
-        ) {
-            for (weekdayIndex in 0 until 7) {
-                Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                    for (weekIndex in 0 until weekCount) {
-                        val item = weeks.getOrNull(weekIndex)?.getOrNull(weekdayIndex)
-                        Box(
-                            modifier = Modifier
-                                .size(cell)
-                                .clip(RoundedCornerShape(pMicro))
-                                .background(
-                                    when {
-                                        // 窗口外的补齐格不上色：它不是"那天没听歌"
-                                        item?.date == null -> Color.Transparent
+            Column(
+                modifier = Modifier.horizontalScroll(scrollState),
+                verticalArrangement = Arrangement.spacedBy(gap),
+            ) {
+                for (weekdayIndex in 0 until 7) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                        for (weekIndex in 0 until weeks.size) {
+                            val item = weeks.getOrNull(weekIndex)?.getOrNull(weekdayIndex)
+                            Box(
+                                modifier = Modifier
+                                    .size(cell)
+                                    .clip(RoundedCornerShape(pMicro))
+                                    .background(
+                                        when {
+                                            // 窗口外的补齐格不上色：它不是"那天没听歌"
+                                            item?.date == null -> Color.Transparent
 
-                                        item.minutes == 0 -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                                            item.minutes == 0 -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
 
-                                        else -> MaterialTheme.colorScheme.primary.copy(
-                                            alpha = (item.minutes.toFloat() / maxValue).coerceIn(0.2f, 1f),
-                                        )
-                                    },
-                                ),
-                        )
+                                            else -> MaterialTheme.colorScheme.primary.copy(
+                                                alpha = (item.minutes.toFloat() / maxValue).coerceIn(0.2f, 1f),
+                                            )
+                                        },
+                                    ),
+                            )
+                        }
                     }
                 }
             }

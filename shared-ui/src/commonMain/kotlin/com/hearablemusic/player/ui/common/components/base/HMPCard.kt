@@ -18,7 +18,7 @@ import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
 import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.util.hazeStyleForIntensity
-import com.hearablemusic.player.ui.common.util.hazeTintAlpha
+import com.hearablemusic.player.ui.common.util.hazeContainerColor
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
 
@@ -42,7 +42,7 @@ fun HMPCard(
     contentPadding: Modifier? = null,
     /**
      * 毛玻璃采样源。传 `LocalAppHazeState.current` 时本卡走毛玻璃（与底栏同一套
-     * `hazeStyleForIntensity()` / `hazeTintAlpha()`），底色改用半透明 surface；
+     * `hazeStyleForIntensity()` / `hazeContainerColor()`），底色改用半透明 surface；
      * 默认 `null` 保持原有纯色底，其它页面零影响。规范 §7.1 默认「内容区卡片不用玻璃」，
      * 由调用方按统一视觉决策逐处开启。
      */
@@ -58,7 +58,7 @@ fun HMPCard(
         ?: proportional?.let { Modifier.padding(it.em(ProportionalSteps.COZY)) }
         ?: Modifier.padding(HMPMetricTokens.Compact.cozy)
     val resolvedContainerColor = if (hazeState != null) {
-        MaterialTheme.colorScheme.surface.copy(alpha = hazeTintAlpha())
+        hazeContainerColor()
     } else {
         containerColor
     }

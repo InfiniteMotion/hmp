@@ -25,7 +25,6 @@ import com.hearablemusic.player.ui.settings.pages.BackupSettingsScreen
 import com.hearablemusic.player.ui.settings.pages.LibrarySettingsScreen
 import com.hearablemusic.player.ui.settings.pages.LyricsSettingsPage
 import com.hearablemusic.player.ui.settings.pages.ProfileSettingsScreen
-import com.hearablemusic.player.ui.settings.pages.SettingScreen
 import com.hearablemusic.player.ui.settings.pages.UserUsageDataScreen
 import com.hmp.domain.agent.card.RecommendSource
 
@@ -80,10 +79,6 @@ fun navigationGraph(
     }
 
     // Settings 模块
-    entry<Routes.Settings.Setting> {
-        SettingScreen(navController)
-    }
-
     entry<Routes.Settings.ProfileSettings> {
         ProfileSettingsScreen(navController = navController)
     }

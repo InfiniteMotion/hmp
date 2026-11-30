@@ -53,7 +53,6 @@ import com.hearablemusic.player.ui.generated.resources.enter_new_user_name
 import com.hearablemusic.player.ui.generated.resources.profile_settings
 import com.hearablemusic.player.ui.generated.resources.user_avatar_desc
 import com.hearablemusic.player.ui.generated.resources.user_name
-import com.hearablemusic.player.ui.player.components.MiniPlayerSafeSpacer
 import com.hearablemusic.player.ui.settings.viewmodel.ProfileSettingsEffect
 import com.hearablemusic.player.ui.settings.viewmodel.ProfileSettingsViewModel
 import org.jetbrains.compose.resources.getString
@@ -69,7 +68,6 @@ fun ProfileSettingsScreen(
     val metrics = LocalHmpMetrics.current
     // 7.7 比例布局：scope 为空时逐项回退旧 token
     val proportional = LocalProportionalScope.current
-    val pBar = proportional?.em(ProportionalSteps.BAR) ?: metrics.bar
     val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     // 唯一状态出口：当前值、待确认预览、输入框草稿都在这里
     val uiState by viewModel.uiState.collectAsState()
@@ -138,7 +136,6 @@ fun ProfileSettingsScreen(
                     onConfirm = viewModel::onConfirmName,
                 )
             }
-            MiniPlayerSafeSpacer(height = pBar)
         }
     }
 }

@@ -48,7 +48,7 @@ import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
 import com.hearablemusic.player.ui.common.design.typography.medium
 import com.hearablemusic.player.ui.common.dialogs.MusicScanDialog
 import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
-import com.hearablemusic.player.ui.common.layout.LocalTitleBarInset
+import com.hearablemusic.player.ui.common.layout.LocalShellInsets
 import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.layout.rememberAppWindowSizeInfo
 import com.hearablemusic.player.ui.common.util.DEFAULT_HAZE_BLUR_RADIUS
@@ -220,9 +220,10 @@ fun IntroScreen(
                 .hazeSource(state = hazeState)
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                // 桌面：CustomTitleBar 悬浮叠加在内容之上，需为其让位。
-                // 其余端 LocalTitleBarInset 默认为 0.dp，等价于无变化。
-                .padding(top = LocalTitleBarInset.current)
+                // 桌面：CustomTitleBar 悬浮叠加在内容之上，读统一间距契约让位。
+                // 其余端 ShellInsets.topInset 由 AppRoot 合成（仅状态栏），这里不重复叠加
+                // —— IntroScreen 在 AppRoot 之外，读到的是平台壳提供的原始 topInset。
+                .padding(top = LocalShellInsets.current.topInset)
                 .padding(vertical = rootVPadding),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,

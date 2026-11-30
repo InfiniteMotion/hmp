@@ -36,7 +36,7 @@ import com.hearablemusic.player.ui.common.dialogs.MusicPickerDialog
 import com.hearablemusic.player.ui.common.dialogs.PlaylistPickerDialog
 import com.hearablemusic.player.ui.common.dialogs.base.InputDialog
 import com.hearablemusic.player.ui.common.dialogs.viewmodel.DialogViewModel
-import com.hearablemusic.player.ui.common.layout.LocalTopInset
+import com.hearablemusic.player.ui.common.layout.LocalShellInsets
 import com.hearablemusic.player.ui.common.layout.ProportionalBox
 import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.text.resolveForEffect
@@ -226,7 +226,7 @@ fun PlaylistScreen(
     // 返回 + 歌单名 + 编辑歌单信息 + 控制栏（排序/随机/加歌/进编辑）合成一整条栏，列表在其下方滚动。
     // 编辑态由本页持有（受控），编辑入口与工具栏都渲染在顶栏。
     val typo = LocalHmpTypo.current
-    val topInset = LocalTopInset.current
+    val topInset = LocalShellInsets.current.topInset
     val listEditState = rememberMusicListState()
     // 顶栏底边 y（窗口坐标）：由顶栏 onGloballyPositioned 测得，下发给列表项判断是否钻入栏下。
     // 初始 Float.MAX_VALUE = 未测得，避免首帧所有项误判为模糊。

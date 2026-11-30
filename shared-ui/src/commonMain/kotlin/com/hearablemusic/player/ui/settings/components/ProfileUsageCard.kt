@@ -1,6 +1,7 @@
 package com.hearablemusic.player.ui.settings.components
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,20 +15,22 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.dp
 import com.hearablemusic.player.ui.common.components.Avatar
 import com.hearablemusic.player.ui.common.components.base.HMPCard
 import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
+import com.hearablemusic.player.ui.common.design.typography.HmpTypo
 import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
 import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
 import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 
 /**
- * 用户页「头像 + 昵称 + 收听数据」合成卡。
+ * 用户页「头像 + 收听数据」卡。
  *
- * 左列**固定宽度**放身份与全部文字（头像/昵称、标题/窗口、时长、播放与跳过汇总），
- * 点击进个人设置；右列只放热力图，点击进使用数据页。
+ * 昵称在 User 页标题栏；整卡只有一处点击：进使用数据页。
+ * 左列**固定宽度**放头像、时长主数字、播放与跳过两栏，右列放热力图。
  *
  * 右侧热力图按可用宽度决定显示最近多少周：宽屏多显示、窄屏少显示，正好铺满不留白
  * （格子尺寸固定时，列数由宽度反推；超出宽度的更早周次裁掉）。
@@ -35,17 +38,10 @@ import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 @Composable
 fun ProfileUsageCard(
     avatarUri: String?,
-    userName: String?,
-    headline: String,
-    rangeLabel: String,
-    minutesLabel: String,
     totalMinutes: String,
-    playCountLabel: String,
     playCount: String,
-    skipCountLabel: String,
     skipCount: String,
     heatmapGrid: HeatmapGrid,
-    onProfileClick: () -> Unit,
     onUsageClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -55,103 +51,113 @@ fun ProfileUsageCard(
     val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
     val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
     val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
-    val pBar = proportional?.em(ProportionalSteps.BAR) ?: metrics.bar
     val pPanel = proportional?.em(ProportionalSteps.PANEL) ?: metrics.panel
     val typo = LocalHmpTypo.current
+    val outlineVariant = MaterialTheme.colorScheme.outlineVariant
+    val hairline = metrics.stroke.hairline
 
-    HMPCard(modifier = modifier, contentPadding = Modifier.padding(pCozy)) {
+    HMPCard(
+        modifier = modifier.clickable(onClick = onUsageClick),
+        contentPadding = Modifier.padding(pCozy),
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // ── 左：固定宽度的身份 + 文字信息 ──
+            // ── 左：头像 + 三项统计（昵称在 User 页标题栏）──
             Column(
-                modifier = Modifier
-                    .width(pPanel)
-                    .clickable(onClick = onProfileClick),
+                modifier = Modifier.width(pPanel),
             ) {
-                // 头像与昵称横排（比竖排更省高度）
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Avatar(aSize = pBar.value.toInt(), imageUri = avatarUri)
-                    Spacer(Modifier.width(pCompact))
-                    if (userName != null) {
-                        Text(
-                            text = userName,
-                            style = typo.title,
-                            color = MaterialTheme.colorScheme.onBackground,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                // 头像单独一行，居中
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Avatar(aSize = AVATAR_SIZE_DP, imageUri = avatarUri)
                 }
 
                 Spacer(Modifier.height(pCompact))
 
-                // 标题 + 窗口
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = headline,
-                        style = typo.subtitle,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
+                // 总时长 / 播放 / 跳过 三栏并排：标签在上、数值在下
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .drawBehind {
+                            drawLine(
+                                color = outlineVariant,
+                                strokeWidth = hairline.toPx(),
+                                start = Offset(0f, 0f),
+                                end = Offset(size.width, 0f),
+                            )
+                        }
+                        .padding(top = pMicro),
+                ) {
+                    StatCell(
+                        label = LABEL_TOTAL,
+                        value = totalMinutes,
+                        modifier = Modifier.weight(1f),
+                        typo = typo,
                     )
-                    Spacer(Modifier.width(pCompact))
-                    // 窗口值：说清是哪个范围，避免"总听歌时长"被误读为全时段。
-                    Text(
-                        text = rangeLabel,
-                        style = typo.caption,
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
+                    StatCell(
+                        label = LABEL_PLAYS,
+                        value = playCount,
+                        modifier = Modifier.weight(1f),
+                        typo = typo,
                     )
-                }
-
-                Spacer(Modifier.height(pMicro))
-
-                // 大数字 + 单位（基线对齐）
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(
-                        text = totalMinutes,
-                        style = typo.displayL,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.alignByBaseline(),
-                    )
-                    Spacer(Modifier.width(pMicro))
-                    Text(
-                        text = minutesLabel,
-                        style = typo.caption,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.alignByBaseline(),
+                    StatCell(
+                        label = LABEL_SKIPS,
+                        value = skipCount,
+                        modifier = Modifier.weight(1f),
+                        typo = typo,
                     )
                 }
-
-                // 播放 / 跳过 汇总
-                Text(
-                    text = "$playCountLabel $playCount · $skipCountLabel $skipCount",
-                    style = typo.caption,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
             }
 
             Spacer(Modifier.width(pCozy))
 
-            // ── 右：热力图，按可用宽度决定显示周数 ──
-            BoxWithConstraints(
-                modifier = Modifier
-                    .weight(1f)
-                    .clickable(onClick = onUsageClick),
-            ) {
-                // 图表内部左右各留 pCozy，先扣掉再算能放几列。
+            // ── 右：热力图（只显示最近若干周，概览用；完整历史在使用数据页）──
+            BoxWithConstraints(modifier = Modifier.weight(1f)) {
+                // 竖排星期（7 行高恒定），按可用宽度决定显示多少周：宽屏多显示、窄屏少显示，
+                // 格子保持正方形基础尺寸，靠列数铺满宽度，不会把卡片撑高。
                 val gap = pMicro
                 val cell = CELL_DP.dp
-                val inner = maxWidth - pCozy * 2
-                // 总宽 = 星期标签列 + 间隔 + N 格 + (N-1) 间隔 → N = (可用 - 格) / (格 + 间隔)
-                val maxWeeks = ((inner - cell) / (cell + gap))
-                    .toInt()
-                    .coerceAtLeast(1)
-                ListeningChart(grid = heatmapGrid.copy(rows = heatmapGrid.rows.takeLast(maxWeeks)))
+                val inner = maxWidth - pCozy * 2 - cell
+                // 总宽 = 星期标签列 + N 格 + N 个间隔 → N = (可用 - 标签列) / (格 + 间隔)
+                val visibleWeeks = (inner / (cell + gap)).toInt().coerceAtLeast(1)
+                val recent = heatmapGrid.copy(rows = heatmapGrid.rows.takeLast(visibleWeeks))
+                ListeningChart(grid = recent)
             }
         }
     }
 }
+
+@Composable
+private fun StatCell(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    typo: HmpTypo,
+) {
+    Column(modifier = modifier) {
+        Text(
+            text = label,
+            style = typo.caption,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+        )
+        Text(
+            text = value,
+            style = typo.body,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+        )
+    }
+}
+
+/** 统计缩写标签：英文短词比中文全词更窄，三栏在 120dp 列里能对齐。 */
+private const val LABEL_TOTAL = "TOTAL"
+private const val LABEL_PLAYS = "PLAYS"
+private const val LABEL_SKIPS = "SKIPS"
+
+/** 卡片头像边长（dp 数值）：固定尺寸，不随窗口档位放大。 */
+private const val AVATAR_SIZE_DP = 100
