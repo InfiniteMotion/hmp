@@ -7,8 +7,8 @@
 window.SITE = {
   name: 'Hearable Music Player',
   shortName: 'HMP',
-  version: '7.6.0',
-  released: '2026-10-07',
+  version: '7.7.0',
+  released: '2026-12-01',
   author: 'WLYB',
   year: 2026,
   repo: 'https://github.com/InfiniteMotion/HMP',

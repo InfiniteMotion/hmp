@@ -210,7 +210,7 @@ macOS 目前只有 Apple Silicon 产物：上游 FFmpeg 9.0 **未提供真正的
 | **D-4** | iOS 三处由脚本改写，但**从未在 macOS 上验证**（本机只能做源码级核对），改动可能被 Xcode 工程重载写回 | `scripts/sync-release.py:260-274`；`TODO.md:85` | **R38** |
 | **D-5** | 发布**之后**的公开面（线上 Notes / 产物齐备 / 站点是否已随本次部署）无任何自动核对 | `TODO.md:84` | **R37** |
 | **D-6** | `date` 与发布日不符只输出 `::warning::`、不失败，deploy-site 照常发布 | `.github/workflows/release.yml:483-488` | **待用户决定**（是否改硬断言） |
-| **D-7** | 根文档「最新发布版本」散文不在门禁内。曾实测失真（停在 v7.2.1 而 tag 已是 v7.2.2），2026-09-29 已按实物订正 `AGENTS.md` 与 `README.md`；`CLAUDE.md` 掏空为指针后不再承载版本叙述。**残留**：仍无机器核对，下次 bump 还会漂。**2026-11-14 bump 7.6.0 已手工同步** `AGENTS.md` / `README.md` / `ROADMAP.md` / `docs/README.md`，判据仍未达成 | `AGENTS.md` 头部；`README.md` 开发日志段；`release.toml:20-21` | **R54 / R36** |
+| **D-7** | 根文档「最新发布版本」散文不在门禁内。曾实测失真（停在 v7.2.1 而 tag 已是 v7.2.2），2026-09-29 已按实物订正 `AGENTS.md` 与 `README.md`；`CLAUDE.md` 掏空为指针后不再承载版本叙述。**残留**：仍无机器核对，下次 bump 还会漂。**2026-11-14 bump 7.6.0 已手工同步** `AGENTS.md` / `README.md` / `ROADMAP.md` / `docs/README.md`；**2026-12-01 正式发行 v7.7.0 再同步** `README.md` / `ROADMAP.md` / `DEVELOP.md` / `docs/README.md` / `docs/spec/hmp-release.md` / `TODO.md` / `docs/google-play-publish-guide.md`（`AGENTS.md` 因"改前须用户明确同意"本次未动），判据仍未达成 | `AGENTS.md` 头部；`README.md` 开发日志段；`release.toml:20-21` | **R54 / R36** |
 
 ## 修订记录
 

@@ -464,8 +464,8 @@ open HMP.xcworkspace
 **真源是仓库根的 [`release.toml`](release.toml)**（只描述当前版本：`version` / `date` / 对外文案 `[[section]]` / 产物清单 `[[artifact]]`）。
 
 ```toml
-version = "7.6.0"          # versionCode 不写，由 MAJOR*10000 + MINOR*1000 + PATCH 派生
-date = ""                  # 发布当天填；bump 阶段可留空
+version = "7.7.0"          # versionCode 不写，由 MAJOR*10000 + MINOR*1000 + PATCH 派生
+date = "2026-12-01"        # 发布当天填；只标注 bump 阶段可留空
 ```
 
 `gradle.properties` 的 `hmp.versionName`/`versionCode`、iOS 三处（`project.yml` / `Info.plist` / `project.pbxproj`）、`site/js/config.js`、`site/index.html` 的 JSON-LD、`shared-ios/.../Anchor.kt`、ROADMAP 与站点 changelog 条目 —— **全部是 `scripts/sync-release.py` 写出的派生产物，禁止手改**。改完版本跑 `./gradlew syncVersion`。
