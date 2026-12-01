@@ -148,8 +148,7 @@ internal fun visibleSettingsGroups(audioEffectsSupported: Boolean): List<Setting
 }.filter { it.entries.isNotEmpty() }
 
 /** 扁平视图：供“所有入口”口径的检查（含音效平台过滤）使用。 */
-internal fun visibleSettingsEntries(audioEffectsSupported: Boolean): List<SettingsEntry> =
-    visibleSettingsGroups(audioEffectsSupported).flatMap { it.entries }
+internal fun visibleSettingsEntries(audioEffectsSupported: Boolean): List<SettingsEntry> = visibleSettingsGroups(audioEffectsSupported).flatMap { it.entries }
 
 @Composable
 private fun SettingsGroupCard(

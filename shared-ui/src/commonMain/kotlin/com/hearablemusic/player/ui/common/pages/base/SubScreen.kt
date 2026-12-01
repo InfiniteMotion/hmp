@@ -8,16 +8,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.MaterialTheme
@@ -150,118 +150,118 @@ fun SubScreen(
                 CompositionLocalProvider(
                     LocalSubScreenBottomInset provides LocalShellInsets.current.bottomInset,
                 ) {
-                // ── 内容层 ──
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                ) {
-                    val contentBody: @Composable () -> Unit = {
-                        ProportionalBox(
-                            modifier = Modifier.fillMaxSize(),
-                            scaleTypography = false,
-                        ) {
-                            Column(
-                                verticalArrangement = Arrangement.Top,
-                                modifier = Modifier.fillMaxSize(),
-                            ) {
-                                currentContent()
-                            }
-                        }
-                    }
-
-                    if (contentOverlapsHeader) {
-                        // 铺满：页面用 LocalSubScreenHeaderHeight 自行让位，内容可滚入栏下。
-                        CompositionLocalProvider(
-                            LocalSubScreenHeaderHeight provides headerHeight,
-                            LocalHeaderBlurHost provides blurHost,
-                        ) {
-                            contentBody()
-                        }
-                    } else {
-                        // 让位：内容从标题栏下方开始（既有页面零改动）。
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(top = headerHeight),
-                        ) {
-                            contentBody()
-                        }
-                    }
-                }
-
-                // ── 顶栏离焦：显式传入优先，否则用列表自行注册的绑定 ──
-                val explicitBlur = headerBlur
-                val autoBinding = blurHost.binding
-                when {
-                    explicitBlur != null -> HeaderBlurWindow(
-                        mainState = explicitBlur.state,
-                        height = headerHeight,
-                        contentPadding = explicitBlur.padding(headerHeight),
-                        verticalArrangement = explicitBlur.verticalArrangement,
-                        modifier = Modifier.align(Alignment.TopCenter),
-                        content = explicitBlur.content,
-                    )
-
-                    autoBinding != null -> HeaderBlurWindow(
-                        mainState = autoBinding.state,
-                        height = headerHeight,
-                        contentPadding = autoBinding.padding(headerHeight),
-                        verticalArrangement = autoBinding.verticalArrangement,
-                        modifier = Modifier.align(Alignment.TopCenter),
-                        content = autoBinding.content,
-                    )
-                }
-
-                // ── 标题栏（overlay；纯透明容器，离焦由内容层/镜像完成）──
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .fillMaxWidth()
-                        .height(headerHeight),
-                ) {
-                    Spacer(Modifier.height(LocalShellInsets.current.topInset + headerGap))
+                    // ── 内容层 ──
                     Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = hPadding, end = hPadding)
-                            .height(headerRowHeight),
+                        modifier = Modifier.fillMaxSize(),
                     ) {
-                        // 返回按钮
-                        Box(modifier = Modifier.align(Alignment.CenterStart)) {
-                            BackButton(onClick = onBackClick)
+                        val contentBody: @Composable () -> Unit = {
+                            ProportionalBox(
+                                modifier = Modifier.fillMaxSize(),
+                                scaleTypography = false,
+                            ) {
+                                Column(
+                                    verticalArrangement = Arrangement.Top,
+                                    modifier = Modifier.fillMaxSize(),
+                                ) {
+                                    currentContent()
+                                }
+                            }
                         }
 
-                        // 标题
-                        currentTitle?.let {
-                            Text(
-                                text = it,
-                                style = typo.headline,
-                                color = MaterialTheme.colorScheme.onBackground,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                        if (contentOverlapsHeader) {
+                            // 铺满：页面用 LocalSubScreenHeaderHeight 自行让位，内容可滚入栏下。
+                            CompositionLocalProvider(
+                                LocalSubScreenHeaderHeight provides headerHeight,
+                                LocalHeaderBlurHost provides blurHost,
+                            ) {
+                                contentBody()
+                            }
+                        } else {
+                            // 让位：内容从标题栏下方开始（既有页面零改动）。
+                            Column(
                                 modifier = Modifier
-                                    .sizeIn(maxWidth = LayoutConstraints.PanelMaxWidth)
-                                    .align(Alignment.Center),
-                            )
-                        }
-
-                        // 右侧操作按钮
-                        trailingContent?.let { trailing ->
-                            Box(modifier = Modifier.align(Alignment.CenterEnd)) {
-                                trailing()
+                                    .fillMaxSize()
+                                    .padding(top = headerHeight),
+                            ) {
+                                contentBody()
                             }
                         }
                     }
-                    // 顶栏扩展区（计入顶栏高度，供常驻筛选栏等）
-                    headerExtra?.let { extra ->
+
+                    // ── 顶栏离焦：显式传入优先，否则用列表自行注册的绑定 ──
+                    val explicitBlur = headerBlur
+                    val autoBinding = blurHost.binding
+                    when {
+                        explicitBlur != null -> HeaderBlurWindow(
+                            mainState = explicitBlur.state,
+                            height = headerHeight,
+                            contentPadding = explicitBlur.padding(headerHeight),
+                            verticalArrangement = explicitBlur.verticalArrangement,
+                            modifier = Modifier.align(Alignment.TopCenter),
+                            content = explicitBlur.content,
+                        )
+
+                        autoBinding != null -> HeaderBlurWindow(
+                            mainState = autoBinding.state,
+                            height = headerHeight,
+                            contentPadding = autoBinding.padding(headerHeight),
+                            verticalArrangement = autoBinding.verticalArrangement,
+                            modifier = Modifier.align(Alignment.TopCenter),
+                            content = autoBinding.content,
+                        )
+                    }
+
+                    // ── 标题栏（overlay；纯透明容器，离焦由内容层/镜像完成）──
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .fillMaxWidth()
+                            .height(headerHeight),
+                    ) {
+                        Spacer(Modifier.height(LocalShellInsets.current.topInset + headerGap))
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .onSizeChanged { headerExtraPx = it.height },
+                                .padding(start = hPadding, end = hPadding)
+                                .height(headerRowHeight),
                         ) {
-                            extra()
+                            // 返回按钮
+                            Box(modifier = Modifier.align(Alignment.CenterStart)) {
+                                BackButton(onClick = onBackClick)
+                            }
+
+                            // 标题
+                            currentTitle?.let {
+                                Text(
+                                    text = it,
+                                    style = typo.headline,
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier
+                                        .sizeIn(maxWidth = LayoutConstraints.PanelMaxWidth)
+                                        .align(Alignment.Center),
+                                )
+                            }
+
+                            // 右侧操作按钮
+                            trailingContent?.let { trailing ->
+                                Box(modifier = Modifier.align(Alignment.CenterEnd)) {
+                                    trailing()
+                                }
+                            }
+                        }
+                        // 顶栏扩展区（计入顶栏高度，供常驻筛选栏等）
+                        headerExtra?.let { extra ->
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .onSizeChanged { headerExtraPx = it.height },
+                            ) {
+                                extra()
+                            }
                         }
                     }
-                }
                 }
             }
         }

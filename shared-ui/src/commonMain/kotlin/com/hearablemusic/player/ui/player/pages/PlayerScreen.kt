@@ -98,7 +98,6 @@ import com.hearablemusic.player.ui.generated.resources.forward_end_fill
 import com.hearablemusic.player.ui.generated.resources.heart
 import com.hearablemusic.player.ui.generated.resources.heart_fill
 import com.hearablemusic.player.ui.generated.resources.hello
-import com.hearablemusic.player.ui.generated.resources.identify_song
 import com.hearablemusic.player.ui.generated.resources.labels
 import com.hearablemusic.player.ui.generated.resources.liked_status
 import com.hearablemusic.player.ui.generated.resources.lyrics
@@ -114,7 +113,6 @@ import com.hearablemusic.player.ui.generated.resources.playlist
 import com.hearablemusic.player.ui.generated.resources.playlist_count
 import com.hearablemusic.player.ui.generated.resources.previous
 import com.hearablemusic.player.ui.generated.resources.radio_card_idle
-import com.hearablemusic.player.ui.generated.resources.recommendation_mode
 import com.hearablemusic.player.ui.generated.resources.related_info
 import com.hearablemusic.player.ui.generated.resources.repeat
 import com.hearablemusic.player.ui.generated.resources.repeat_1
@@ -1103,8 +1101,6 @@ fun PlaybackControlsButtons(
                     contentDescription = stringResource(Res.string.playlist),
                 )
             }
-
-
         }
     }
 }
