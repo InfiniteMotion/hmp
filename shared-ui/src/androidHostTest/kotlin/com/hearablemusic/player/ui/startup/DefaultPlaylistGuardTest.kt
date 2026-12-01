@@ -2,6 +2,7 @@ package com.hearablemusic.player.ui.startup
 
 import com.hmp.domain.backup.PlaylistsSnapshot
 import com.hmp.domain.music.MusicInfo
+import com.hmp.domain.music.MusicRepository
 import com.hmp.domain.playlist.Playlist
 import com.hmp.domain.playlist.PlaylistRepository
 import com.hmp.domain.playlist.usecase.ManagePlaylistUseCase
@@ -12,6 +13,7 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
+import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -155,7 +157,10 @@ class DefaultPlaylistGuardTest {
         saves: MutableMap<String, MutableList<Long>> = defaultSaves(),
     ): DefaultPlaylistGuard {
         val settings = settingsFake(ids, saves)
-        return DefaultPlaylistGuard(ManagePlaylistUseCase(repo, settings), settings)
+        // Guard 只走 createPlaylist 等名称/元数据路径，不碰 liked 联动；
+        // UseCase 新增的 musicRepository 用 relaxed mock 满足构造即可。
+        val musicRepo = mockk<MusicRepository>(relaxed = true)
+        return DefaultPlaylistGuard(ManagePlaylistUseCase(repo, settings, musicRepo), settings)
     }
 
     @Test

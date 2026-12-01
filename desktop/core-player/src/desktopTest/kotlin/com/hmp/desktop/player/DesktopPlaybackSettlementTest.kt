@@ -67,7 +67,7 @@ class DesktopPlaybackSettlementTest {
             currentPlaybackUseCase = CurrentPlaybackUseCase(recordingRepository(log), playlistRepo, settings),
             playbackHistoryUseCase = PlaybackHistoryUseCase(recordingRepository(log)),
             timerUseCase = TimerUseCase(settings),
-            managePlaylistUseCase = ManagePlaylistUseCase(playlistRepo, settings),
+            managePlaylistUseCase = ManagePlaylistUseCase(playlistRepo, settings, stubInterface<MusicRepository>()),
             settingsRepository = settings,
         )
         return controller
@@ -171,7 +171,7 @@ class DesktopPlaybackSettlementTest {
             currentPlaybackUseCase = CurrentPlaybackUseCase(recordingRepository(log), playlistRepo, settings),
             playbackHistoryUseCase = PlaybackHistoryUseCase(recordingRepository(log)),
             timerUseCase = TimerUseCase(settings),
-            managePlaylistUseCase = ManagePlaylistUseCase(playlistRepo, settings),
+            managePlaylistUseCase = ManagePlaylistUseCase(playlistRepo, settings, stubInterface<MusicRepository>()),
             settingsRepository = settings,
         )
 

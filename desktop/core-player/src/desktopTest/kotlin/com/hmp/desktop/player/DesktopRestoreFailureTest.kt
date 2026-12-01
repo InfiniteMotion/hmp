@@ -49,7 +49,9 @@ class DesktopRestoreFailureTest {
             ),
             playbackHistoryUseCase = PlaybackHistoryUseCase(stubInterface<MusicRepository>()),
             timerUseCase = TimerUseCase(settings),
-            managePlaylistUseCase = ManagePlaylistUseCase(stubInterface<PlaylistRepository>(), settings),
+            managePlaylistUseCase = ManagePlaylistUseCase(
+                stubInterface<PlaylistRepository>(), settings, stubInterface<MusicRepository>(),
+            ),
             settingsRepository = settings,
         )
 

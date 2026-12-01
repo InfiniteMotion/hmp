@@ -55,7 +55,7 @@ class DesktopQueueDbReflowTest {
         ),
         playbackHistoryUseCase = PlaybackHistoryUseCase(stubInterface<MusicRepository>()),
         timerUseCase = TimerUseCase(settings),
-        managePlaylistUseCase = ManagePlaylistUseCase(playlistRepository, settings),
+        managePlaylistUseCase = ManagePlaylistUseCase(playlistRepository, settings, stubInterface<MusicRepository>()),
         settingsRepository = settings,
     )
 
