@@ -100,8 +100,7 @@ class MinimalSettingsRepository : SettingsRepository {
     override val customAiConfig: Flow<AiEndpointConfig>
         get() = kotlinx.coroutines.flow.flowOf(AiEndpointConfig(isConfigured = true))
 
-    override suspend fun getAgentPolicyConfig(agentRole: String): com.hmp.domain.agent.policy.AgentPolicyConfig =
-        com.hmp.domain.agent.policy.AgentPolicyConfig()
+    override suspend fun getAgentPolicyConfig(agentRole: String): com.hmp.domain.agent.policy.AgentPolicyConfig = com.hmp.domain.agent.policy.AgentPolicyConfig()
     override suspend fun saveAgentPolicyConfig(
         agentRole: String,
         config: com.hmp.domain.agent.policy.AgentPolicyConfig,
@@ -112,9 +111,7 @@ class MinimalSettingsRepository : SettingsRepository {
     override suspend fun getGlobalAgentConfig(): GlobalAgentConfig = GlobalAgentConfig()
     override suspend fun saveGlobalAgentConfig(config: GlobalAgentConfig) = unused()
 
-    override val aiFreeTrialRemainingCount: Flow<Int> get() = kotlinx.coroutines.flow.flowOf(100)
-    override suspend fun getAiFreeTrialRemainingCount(): Int = 100
-    override suspend fun decrementAiFreeTrialCount() = unused()
+    override suspend fun isBuiltInAiConfigured(): Boolean = true
 
     override val equalizerPreset: Flow<Int> get() = kotlinx.coroutines.flow.flowOf(0)
     override suspend fun saveEqualizerPreset(preset: Int) = unused()
@@ -130,9 +127,6 @@ class MinimalSettingsRepository : SettingsRepository {
 
     override val customEqualizerLevels: Flow<FloatArray> get() = kotlinx.coroutines.flow.flowOf(FloatArray(0))
     override suspend fun saveCustomEqualizerLevels(levels: FloatArray) = unused()
-
-    override val autoBatchProcess: Flow<Boolean> get() = kotlinx.coroutines.flow.flowOf(true)
-    override suspend fun saveAutoBatchProcess(enabled: Boolean) = unused()
 
     override val lyricsPlayerConfig: Flow<String> get() = kotlinx.coroutines.flow.flowOf("{}")
     override suspend fun saveLyricsPlayerConfig(json: String) = unused()
@@ -151,43 +145,55 @@ class MinimalSettingsRepository : SettingsRepository {
 
     @Deprecated("legacy")
     override val lyricsOriginalTextSize: Flow<Int> get() = kotlinx.coroutines.flow.flowOf(16)
+
     @Deprecated("legacy")
     override suspend fun saveLyricsOriginalTextSize(size: Int) = unused()
+
     @Deprecated("legacy")
     override suspend fun getLyricsOriginalTextSize(): Int = 16
 
     @Deprecated("legacy")
     override val lyricsTranslatedTextSize: Flow<Int> get() = kotlinx.coroutines.flow.flowOf(14)
+
     @Deprecated("legacy")
     override suspend fun saveLyricsTranslatedTextSize(size: Int) = unused()
+
     @Deprecated("legacy")
     override suspend fun getLyricsTranslatedTextSize(): Int = 14
 
     @Deprecated("legacy")
     override val lyricsCurrentTimeTextSize: Flow<Int> get() = kotlinx.coroutines.flow.flowOf(12)
+
     @Deprecated("legacy")
     override suspend fun saveLyricsCurrentTimeTextSize(size: Int) = unused()
+
     @Deprecated("legacy")
     override suspend fun getLyricsCurrentTimeTextSize(): Int = 12
 
     @Deprecated("legacy")
     override val lyricsLineSpacing: Flow<Int> get() = kotlinx.coroutines.flow.flowOf(8)
+
     @Deprecated("legacy")
     override suspend fun saveLyricsLineSpacing(spacing: Int) = unused()
+
     @Deprecated("legacy")
     override suspend fun getLyricsLineSpacing(): Int = 8
 
     @Deprecated("legacy")
     override val lyricsDisplayMode: Flow<com.hmp.domain.config.DisplayMode> get() = kotlinx.coroutines.flow.flowOf(com.hmp.domain.config.DisplayMode.DUAL)
+
     @Deprecated("legacy")
     override suspend fun saveLyricsDisplayMode(mode: com.hmp.domain.config.DisplayMode) = unused()
+
     @Deprecated("legacy")
     override suspend fun getLyricsDisplayMode(): com.hmp.domain.config.DisplayMode = com.hmp.domain.config.DisplayMode.DUAL
 
     @Deprecated("legacy")
     override val lyricsAlignment: Flow<com.hmp.domain.config.LyricsAlignment> get() = kotlinx.coroutines.flow.flowOf(com.hmp.domain.config.LyricsAlignment.CENTER)
+
     @Deprecated("legacy")
     override suspend fun saveLyricsAlignment(alignment: com.hmp.domain.config.LyricsAlignment) = unused()
+
     @Deprecated("legacy")
     override suspend fun getLyricsAlignment(): com.hmp.domain.config.LyricsAlignment = com.hmp.domain.config.LyricsAlignment.CENTER
 
@@ -201,23 +207,8 @@ class MinimalSettingsRepository : SettingsRepository {
     override val galleryOrderType: Flow<String> get() = kotlinx.coroutines.flow.flowOf("ASC")
     override suspend fun saveGalleryOrderType(orderType: String) = unused()
 
-    override val defaultAlgorithmType: Flow<String> get() = kotlinx.coroutines.flow.flowOf("OPTIMIZED_SIMILARITY")
-    override suspend fun saveDefaultAlgorithmType(type: String) = unused()
-    override suspend fun getDefaultAlgorithmType(): String = "OPTIMIZED_SIMILARITY"
-
-    override val defaultWeightTemplate: Flow<String> get() = kotlinx.coroutines.flow.flowOf("BALANCED")
-    override suspend fun saveDefaultWeightTemplate(template: String) = unused()
-    override suspend fun getDefaultWeightTemplate(): String = "BALANCED"
-
-    override val defaultExtensionConfig: Flow<String> get() = kotlinx.coroutines.flow.flowOf("{}")
-    override suspend fun saveDefaultExtensionConfig(configJson: String) = unused()
-    override suspend fun getDefaultExtensionConfig(): String = "{}"
-
     override suspend fun exportAppSettingsSnapshot(): AppSettingsSnapshot = unused()
     override suspend fun restoreFromSnapshot(snapshot: AppSettingsSnapshot) = unused()
-    override suspend fun backupSettings(): Result<String> = unused()
-    override suspend fun restoreSettings(backupFilePath: String): Result<Unit> = unused()
-    override suspend fun cleanOldBackups(keepCount: Int): Result<Unit> = unused()
 
     @Suppress("unused")
     private fun unused(): Nothing = throw UnsupportedOperationException("Unused in ChatViewModel test")

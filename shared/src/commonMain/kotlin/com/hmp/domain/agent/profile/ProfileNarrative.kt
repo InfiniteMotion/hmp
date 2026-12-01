@@ -58,7 +58,7 @@ object ProfileNarrative {
                 - 全文不超过 $MAX_CHARS 字
             """.trimIndent(),
         ),
-        LlmMessage(role = "user", content = factsText),
+        LlmMessage(role = "user", content = com.hmp.domain.agent.port.PromptSafety.block(factsText, label = "profile_facts")),
     )
 
     /**

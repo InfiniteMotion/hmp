@@ -1,9 +1,13 @@
 package com.hmp.desktop.player
 
+import com.hmp.log.HmpLog
+import com.hmp.log.LogTag
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -15,8 +19,6 @@ import javax.sound.sampled.AudioFormat
 import javax.sound.sampled.AudioSystem
 import javax.sound.sampled.DataLine
 import javax.sound.sampled.SourceDataLine
-import com.hmp.log.HmpLog
-import com.hmp.log.LogTag
 
 class FFmpegAudioEngine : AudioEngine {
 
@@ -25,6 +27,10 @@ class FFmpegAudioEngine : AudioEngine {
     private var ffmpegProcess: Process? = null
     private var sourceLine: SourceDataLine? = null
     private var playbackJob: Job? = null
+
+    /** 播放代次：seek/stop 后旧协程的异常与“播完”事件都必须被识别为过期。 */
+    @Volatile
+    private var playbackGeneration: Long = 0L
 
     private var currentPath: String? = null
     private var isPaused = false
@@ -57,7 +63,9 @@ class FFmpegAudioEngine : AudioEngine {
         // Bundled ffmpeg (inside packaged distribution's runtime/bin)
         val bundledCandidates = if (javaHome.isNotEmpty()) {
             listOf(File(javaHome, "bin/$ffmpegName"))
-        } else emptyList()
+        } else {
+            emptyList()
+        }
 
         // Common install locations.
         // macOS 显式列出 /opt/homebrew/bin：jpackage 应用从 Finder 启动时拿到的是 launchd
@@ -70,14 +78,14 @@ class FFmpegAudioEngine : AudioEngine {
                 File("C:/ffmpeg/bin/$ffmpegName"),
                 if (localAppData.isNotEmpty()) File("$localAppData/ffmpeg/bin/$ffmpegName") else null,
                 if (programFiles.isNotEmpty()) File("$programFiles/ffmpeg/bin/$ffmpegName") else null,
-                if (programFilesX86.isNotEmpty()) File("$programFilesX86/ffmpeg/bin/$ffmpegName") else null
+                if (programFilesX86.isNotEmpty()) File("$programFilesX86/ffmpeg/bin/$ffmpegName") else null,
             )
         } else {
             listOf(
                 File("/opt/homebrew/bin/$ffmpegName"),
                 File("/usr/local/bin/$ffmpegName"),
                 File("/usr/bin/$ffmpegName"),
-                File("${System.getProperty("user.home")}/ffmpeg/bin/$ffmpegName")
+                File("${System.getProperty("user.home")}/ffmpeg/bin/$ffmpegName"),
             )
         }
 
@@ -144,6 +152,7 @@ class FFmpegAudioEngine : AudioEngine {
     }
 
     override fun stop() {
+        playbackGeneration++
         isStopped = true
         isPaused = false
         playbackJob?.cancel()
@@ -184,6 +193,8 @@ class FFmpegAudioEngine : AudioEngine {
         sourceLine = null
         ffmpegProcess?.destroyForcibly()
         ffmpegProcess = null
+        // 先让旧协程“过期”，再取消：旧 read 可能抛 IOException 而非 CancellationException
+        playbackGeneration++
         playbackJob?.cancel()
 
         startPlayback(path, positionMs)
@@ -220,8 +231,12 @@ class FFmpegAudioEngine : AudioEngine {
         try {
             HmpLog.d(LogTag.PlayerFfmpeg) { "🎬 probing: $ffmpegPath -i $path" }
             process = ProcessBuilder(
-                ffmpegPath, "-i", path,
-                "-f", "null", "-"
+                ffmpegPath,
+                "-i",
+                path,
+                "-f",
+                "null",
+                "-",
             )
                 .redirectErrorStream(true)
                 .start()
@@ -255,7 +270,9 @@ class FFmpegAudioEngine : AudioEngine {
                 val layout = match.groupValues[1].trim()
                 channels = when {
                     layout == "mono" -> 1
+
                     layout == "stereo" -> 2
+
                     layout.contains("channel") -> {
                         // "5.1 channels" -> 6, "7.1 channels" -> 8
                         val numStr = layout.substringBefore("channel").trim()
@@ -265,8 +282,11 @@ class FFmpegAudioEngine : AudioEngine {
                             val base = num.toInt()
                             val hasSubwoofer = num > base
                             (base + if (hasSubwoofer) 1 else 0).coerceIn(1, 8)
-                        } else 2
+                        } else {
+                            2
+                        }
                     }
+
                     else -> 2
                 }
             }
@@ -284,6 +304,7 @@ class FFmpegAudioEngine : AudioEngine {
      * Checks process exit code and reports errors.
      */
     private fun startPlayback(path: String, seekMs: Long) {
+        val generation = ++playbackGeneration
         playbackJob = scope.launch {
             try {
                 // Probe duration/format on IO thread (no longer blocks Main)
@@ -303,7 +324,7 @@ class FFmpegAudioEngine : AudioEngine {
                     "-acodec", "pcm_s16le",
                     "-ar", sampleRate.toInt().toString(),
                     "-ac", channels.toString(),
-                    "-"
+                    "-",
                 )
 
                 HmpLog.d(LogTag.PlayerFfmpeg) { "🎬 command: ${command.joinToString(" ")}" }
@@ -332,7 +353,7 @@ class FFmpegAudioEngine : AudioEngine {
                     channels,
                     frameSize,
                     sampleRate,
-                    false
+                    false,
                 )
                 val info = DataLine.Info(SourceDataLine::class.java, format)
                 HmpLog.d(LogTag.PlayerFfmpeg) { "🎬 format: ${sampleRate.toInt()}Hz ${channels}ch 16bit frameSize=$frameSize" }
@@ -340,8 +361,10 @@ class FFmpegAudioEngine : AudioEngine {
                 if (!AudioSystem.isLineSupported(info)) {
                     val msg = "Audio line not supported for format: ${sampleRate.toInt()}Hz ${channels}ch"
                     HmpLog.e(LogTag.PlayerFfmpeg) { "🎬 ERROR: $msg" }
-                    withContext(Dispatchers.Main) {
-                        onError?.invoke(Exception(msg))
+                    if (generation == playbackGeneration) {
+                        withContext(Dispatchers.Main) {
+                            onError?.invoke(Exception(msg))
+                        }
                     }
                     return@launch
                 }
@@ -390,7 +413,7 @@ class FFmpegAudioEngine : AudioEngine {
 
                 HmpLog.i(LogTag.PlayerFfmpeg) { "🎬 process exited with code $exitCode, stderr: ${stderrOutput.take(300)}" }
 
-                if (!isStopped && isActive) {
+                if (!isStopped && isActive && generation == playbackGeneration) {
                     if (exitCode != 0 && bytesWritten == 0L) {
                         withContext(Dispatchers.Main) {
                             onError?.invoke(Exception("Playback failed (exit $exitCode): ${stderrOutput.take(200)}"))
@@ -402,11 +425,19 @@ class FFmpegAudioEngine : AudioEngine {
                     }
                 }
             } catch (e: Exception) {
+                // seek/stop 会取消旧协程；旧协程的 read 往往抛 IOException 而不是 CancellationException，
+                // 不能把它当播放故障上报（D1-05）。代次 + 协程存活 + isStopped 三者一起判。
+                val report = shouldReportPlaybackError(
+                    isCancellation = e is CancellationException,
+                    isStopped = isStopped,
+                    isActive = currentCoroutineContext().isActive,
+                    generation = generation,
+                    currentGeneration = playbackGeneration,
+                )
+                if (!report) return@launch
                 HmpLog.e(LogTag.PlayerFfmpeg, e) { "🎬 exception: ${e.message}" }
-                if (!isStopped) {
-                    withContext(Dispatchers.Main) {
-                        onError?.invoke(e)
-                    }
+                withContext(Dispatchers.Main) {
+                    onError?.invoke(e)
                 }
             }
         }
@@ -429,3 +460,17 @@ class FFmpegAudioEngine : AudioEngine {
         return (ms * bytesPerMs).toLong()
     }
 }
+
+/**
+ * 是否应把播放循环里的异常当成“播放错误”上报。
+ *
+ * 正常 seek 会取消旧 job；旧 job 的 read 可能抛 IOException，不能弹 toast。
+ * 拆成纯函数，便于在 `desktopTest` 里钉住四个条件。
+ */
+internal fun shouldReportPlaybackError(
+    isCancellation: Boolean,
+    isStopped: Boolean,
+    isActive: Boolean,
+    generation: Long,
+    currentGeneration: Long,
+): Boolean = !isCancellation && !isStopped && isActive && generation == currentGeneration

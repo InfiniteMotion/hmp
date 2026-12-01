@@ -6,12 +6,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -19,26 +19,27 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import com.hearablemusic.player.ui.common.components.base.TitleWidget
-import com.hearablemusic.player.ui.common.dialogs.controller.DialogManager
-import com.hearablemusic.player.ui.common.dialogs.viewmodel.DialogManagerViewModel
+import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
+import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
+import com.hearablemusic.player.ui.common.dialogs.viewmodel.DialogViewModel
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
 import com.hearablemusic.player.ui.common.layout.LocalWindowSizeInfo
-import com.hearablemusic.player.ui.common.pages.base.SubScreen
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
+import com.hearablemusic.player.ui.common.pages.base.ScrollableSubScreen
+import com.hearablemusic.player.ui.common.text.resolveForEffect
 import com.hearablemusic.player.ui.common.util.activityViewModel
 import com.hearablemusic.player.ui.generated.resources.Res
+import com.hearablemusic.player.ui.generated.resources.backup_scope_note
 import com.hearablemusic.player.ui.generated.resources.backup_settings
 import com.hearablemusic.player.ui.generated.resources.cancel_action
 import com.hearablemusic.player.ui.generated.resources.confirm_restore
@@ -54,126 +55,157 @@ import com.hearablemusic.player.ui.generated.resources.refresh
 import com.hearablemusic.player.ui.generated.resources.restore_action
 import com.hearablemusic.player.ui.generated.resources.restore_backup
 import com.hearablemusic.player.ui.generated.resources.restore_backup_desc
+import com.hearablemusic.player.ui.generated.resources.restore_overwrites_note
 import com.hearablemusic.player.ui.generated.resources.restore_successful
 import com.hearablemusic.player.ui.generated.resources.trash
-import com.hearablemusic.player.ui.platform.PlatformServices
-import com.hearablemusic.player.ui.player.components.MiniPlayerSafeSpacer
+import com.hearablemusic.player.ui.settings.viewmodel.BackupEffect
 import com.hearablemusic.player.ui.settings.viewmodel.BackupViewModel
-import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
-import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 
 @Composable
 fun BackupSettingsScreen(
     navController: NavBackStack<NavKey>,
-    backupViewModel: BackupViewModel = koinViewModel(),
-    dialogManagerViewModel: DialogManagerViewModel = activityViewModel()
+    viewModel: BackupViewModel = koinViewModel(),
+    dialogViewModel: DialogViewModel = activityViewModel(),
 ) {
-    val dialogManager = dialogManagerViewModel.dialogManager
-    val localBackups by backupViewModel.localBackups.collectAsState()
+    val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
+    // 唯一状态出口：备份列表与待确认恢复路径都在这里
+    val uiState by viewModel.uiState.collectAsState()
 
-    SubScreen(
+    // 一次性效果：VM 不持有全局事件总线，toast 由组合点消费
+    LaunchedEffect(Unit) {
+        viewModel.effect.collect { effect ->
+            when (effect) {
+                is BackupEffect.Message -> {
+                    dialogViewModel.showMessage(effect.text.resolveForEffect())
+                }
+
+                is BackupEffect.RestoreSucceeded -> {
+                    dialogViewModel.showMessage(getString(Res.string.restore_successful))
+                }
+            }
+        }
+    }
+
+    ScrollableSubScreen(
         onBackClick = { navController.removeLastOrNull() },
-        title = stringResource(Res.string.backup_settings)
+        title = stringResource(Res.string.backup_settings),
     ) {
         val isLandscape = LocalWindowSizeInfo.current.isLandscape
         Column(
             modifier = Modifier
-                .verticalScroll(rememberScrollState())
                 .fillMaxWidth()
-                .padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(24.dp)
+                .padding(pSection),
+            verticalArrangement = Arrangement.spacedBy(pSection),
         ) {
             if (isLandscape) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(24.dp)
+                    horizontalArrangement = Arrangement.spacedBy(pSection),
                 ) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(24.dp)) {
-                        ExportBackupSection(
-                            onExportBackup = backupViewModel::exportBackup,
-                            dialogManager = dialogManager
-                        )
-                        ImportBackupSection(
-                            onRestoreBackup = backupViewModel::restoreBackup,
-                            dialogManager = dialogManager
-                        )
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(pSection)) {
+                        ExportBackupSection(onExportBackup = viewModel::onExportBackup, isBusy = uiState.isBusy)
+                        ImportBackupSection(onPickBackupFile = viewModel::onPickBackupFile, isBusy = uiState.isBusy)
                     }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(pSection)) {
                         ManageBackupsSection(
-                            localBackups = localBackups,
-                            onRestoreBackup = backupViewModel::restoreBackup,
-                            onDeleteBackup = backupViewModel::deleteLocalBackup,
-                            onRefreshBackups = backupViewModel::loadLocalBackups,
-                            dialogManager = dialogManager
+                            localBackups = uiState.localBackups,
+                            onRestoreRequested = viewModel::onRestoreRequested,
+                            onDeleteBackup = viewModel::onDeleteBackup,
+                            onRefreshBackups = viewModel::onRefreshBackups,
+                            isBusy = uiState.isBusy,
                         )
                     }
                 }
             } else {
-            // 1. 生成备份
-            ExportBackupSection(
-                onExportBackup = backupViewModel::exportBackup,
-                dialogManager = dialogManager
-            )
+                // 1. 生成备份
+                ExportBackupSection(onExportBackup = viewModel::onExportBackup, isBusy = uiState.isBusy)
 
-            // 2. 导入备份
-            ImportBackupSection(
-                onRestoreBackup = backupViewModel::restoreBackup,
-                dialogManager = dialogManager
-            )
+                // 2. 导入备份
+                ImportBackupSection(onPickBackupFile = viewModel::onPickBackupFile, isBusy = uiState.isBusy)
 
-            // 3. 备份管理
-            ManageBackupsSection(
-                localBackups = localBackups,
-                onRestoreBackup = backupViewModel::restoreBackup,
-                onDeleteBackup = backupViewModel::deleteLocalBackup,
-                onRefreshBackups = backupViewModel::loadLocalBackups,
-                dialogManager = dialogManager
-            )
+                // 3. 备份管理
+                ManageBackupsSection(
+                    localBackups = uiState.localBackups,
+                    onRestoreRequested = viewModel::onRestoreRequested,
+                    onDeleteBackup = viewModel::onDeleteBackup,
+                    onRefreshBackups = viewModel::onRefreshBackups,
+                    isBusy = uiState.isBusy,
+                )
             } // else
-            MiniPlayerSafeSpacer(height = 56.dp)
         }
+    }
+
+    // 确认弹窗只有一份：由 pendingRestorePath 驱动，导入区与管理区共用
+    if (uiState.pendingRestorePath != null) {
+        RestoreConfirmDialog(
+            onConfirm = viewModel::onRestoreConfirmed,
+            onDismiss = viewModel::onRestoreDismissed,
+            isBusy = uiState.isBusy,
+        )
     }
 }
 
 @Composable
 private fun ExportBackupSection(
-    onExportBackup: ((String) -> Unit, (String) -> Unit) -> Unit,
-    dialogManager: DialogManager
+    onExportBackup: () -> Unit,
+    isBusy: Boolean,
 ) {
-    val platformServices: PlatformServices = koinInject()
-    val chooserTitle = stringResource(Res.string.export_backup)
+    val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pHair = proportional?.em(ProportionalSteps.HAIR) ?: metrics.hair
+    val typo = LocalHmpTypo.current
 
     TitleWidget(title = stringResource(Res.string.export_backup)) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+            modifier = Modifier.fillMaxWidth().padding(pCozy),
+            verticalArrangement = Arrangement.spacedBy(pCozy),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
                 text = stringResource(Res.string.export_backup_desc),
-                style = MaterialTheme.typography.bodyMedium,
+                style = typo.body,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Start,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            // D7-12③：把"备份里有什么、没有什么"写在导出按钮上方。
+            // 快照只覆盖 14 项设置（歌单 / 曲目用户态 / 听歌统计 / 外观与 AI 端点），
+            // 不写这一句，用户会以为 API Key、歌词与音效也备进去了 —— 恢复后才发现"丢了"。
+            Text(
+                text = stringResource(Res.string.backup_scope_note),
+                style = typo.caption,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Start,
+                modifier = Modifier.fillMaxWidth(),
             )
 
             Button(
                 modifier = Modifier.fillMaxWidth(),
-                onClick = {
-                    onExportBackup({ filePath ->
-                        platformServices.share.shareFile(filePath, "application/json", chooserTitle)
-                    }, { error ->
-                        dialogManager.showMessage(error)
-                    })
-                }
+                onClick = onExportBackup,
+                enabled = !isBusy,
             ) {
-                Icon(painter = painterResource(Res.drawable.externaldrive), contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(stringResource(Res.string.export_backup))
+                if (isBusy) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(pCompact),
+                        strokeWidth = pHair,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                    )
+                } else {
+                    Icon(painter = painterResource(Res.drawable.externaldrive), contentDescription = null)
+                    Spacer(modifier = Modifier.width(pCompact))
+                    Text(stringResource(Res.string.export_backup))
+                }
             }
         }
     }
@@ -181,96 +213,89 @@ private fun ExportBackupSection(
 
 @Composable
 private fun ImportBackupSection(
-    onRestoreBackup: (String, () -> Unit, (String) -> Unit) -> Unit,
-    dialogManager: DialogManager
+    onPickBackupFile: () -> Unit,
+    isBusy: Boolean,
 ) {
-    val scope = rememberCoroutineScope()
-    val platformServices: PlatformServices = koinInject()
-    var showRestoreDialog by remember { mutableStateOf(false) }
-    var selectedBackupFilePath by remember { mutableStateOf<String?>(null) }
+    val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pHair = proportional?.em(ProportionalSteps.HAIR) ?: metrics.hair
+    val typo = LocalHmpTypo.current
 
     TitleWidget(title = stringResource(Res.string.restore_backup)) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            modifier = Modifier.fillMaxWidth().padding(pCozy),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(pCozy),
         ) {
             Text(
                 text = stringResource(Res.string.restore_backup_desc),
-                style = MaterialTheme.typography.bodyMedium,
+                style = typo.body,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Start,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
             )
 
             Button(
                 modifier = Modifier.fillMaxWidth(),
-                onClick = {
-                    // 选择备份文件（复制到 cacheDir/restore_temp.json 由平台实现完成）
-                    platformServices.filePicker.openBackupFile { path ->
-                        if (path != null) {
-                            selectedBackupFilePath = path
-                            showRestoreDialog = true
-                        }
-                    }
-                }
+                onClick = onPickBackupFile,
+                enabled = !isBusy,
             ) {
-                Icon(painter = painterResource(Res.drawable.ic_gallery_material_select_checkbox), contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(stringResource(Res.string.restore_backup))
+                if (isBusy) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(pCompact),
+                        strokeWidth = pHair,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                    )
+                } else {
+                    Icon(painter = painterResource(Res.drawable.ic_gallery_material_select_checkbox), contentDescription = null)
+                    Spacer(modifier = Modifier.width(pCompact))
+                    Text(stringResource(Res.string.restore_backup))
+                }
             }
         }
-    }
-
-    if (showRestoreDialog && selectedBackupFilePath != null) {
-        RestoreConfirmDialog(
-            onConfirm = {
-                onRestoreBackup(selectedBackupFilePath!!, {
-                    scope.launch { dialogManager.showMessage(getString(Res.string.restore_successful)) }
-                }, { error ->
-                    dialogManager.showMessage(error)
-                })
-                showRestoreDialog = false
-            },
-            onDismiss = { showRestoreDialog = false }
-        )
     }
 }
 
 @Composable
 private fun ManageBackupsSection(
     localBackups: List<String>,
-    onRestoreBackup: (String, () -> Unit, (String) -> Unit) -> Unit,
+    onRestoreRequested: (String) -> Unit,
     onDeleteBackup: (String) -> Unit,
     onRefreshBackups: () -> Unit,
-    dialogManager: DialogManager
+    isBusy: Boolean,
 ) {
-    val scope = rememberCoroutineScope()
-    var showRestoreDialog by remember { mutableStateOf(false) }
-    var selectedBackupFilePath by remember { mutableStateOf<String?>(null) }
+    val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val typo = LocalHmpTypo.current
 
     TitleWidget(title = stringResource(Res.string.local_backup)) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier.fillMaxWidth().padding(pCozy),
+            verticalArrangement = Arrangement.spacedBy(pCompact),
         ) {
             Text(
                 text = stringResource(Res.string.local_backup_desc),
-                style = MaterialTheme.typography.bodyMedium,
+                style = typo.body,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Start,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
             )
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Start
+                horizontalArrangement = Arrangement.Start,
             ) {
-                IconButton(onClick = onRefreshBackups) {
+                IconButton(onClick = onRefreshBackups, enabled = !isBusy) {
                     Icon(
                         painter = painterResource(Res.drawable.externaldrive),
                         contentDescription = stringResource(Res.string.refresh),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
@@ -278,37 +303,21 @@ private fun ManageBackupsSection(
             if (localBackups.isEmpty()) {
                 Text(
                     text = stringResource(Res.string.no_local_backups),
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = typo.body,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.align(Alignment.CenterHorizontally).padding(16.dp)
+                    modifier = Modifier.align(Alignment.CenterHorizontally).padding(pCozy),
                 )
             } else {
                 localBackups.forEach { filePath ->
                     BackupItem(
                         filePath = filePath,
-                        onRestore = {
-                            selectedBackupFilePath = filePath
-                            showRestoreDialog = true
-                        },
-                        onDelete = { onDeleteBackup(filePath) }
+                        onRestore = { onRestoreRequested(filePath) },
+                        onDelete = { onDeleteBackup(filePath) },
+                        isBusy = isBusy,
                     )
                 }
             }
         }
-    }
-
-    if (showRestoreDialog && selectedBackupFilePath != null) {
-        RestoreConfirmDialog(
-            onConfirm = {
-                onRestoreBackup(selectedBackupFilePath!!, {
-                    scope.launch { dialogManager.showMessage(getString(Res.string.restore_successful)) }
-                }, { error ->
-                    dialogManager.showMessage(error)
-                })
-                showRestoreDialog = false
-            },
-            onDismiss = { showRestoreDialog = false }
-        )
     }
 }
 
@@ -316,8 +325,15 @@ private fun ManageBackupsSection(
 private fun BackupItem(
     filePath: String,
     onRestore: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    isBusy: Boolean,
 ) {
+    val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val typo = LocalHmpTypo.current
     // commonMain 不使用平台文件 API：文件名取路径末段；
     // 备份命名固定为 hearable-backup-v{N}-yyyyMMdd-HHmmss.json，日期从文件名解析（与旧 File.lastModified() 展示一致）
     val fileName = filePath.substringAfterLast('/')
@@ -326,40 +342,40 @@ private fun BackupItem(
     } ?: ""
     Surface(
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-        shape = RoundedCornerShape(12.dp),
-        modifier = Modifier.fillMaxWidth()
+        shape = RoundedCornerShape(pBase),
+        modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
-            modifier = Modifier.padding(12.dp),
+            modifier = Modifier.padding(pBase),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(pCompact),
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = fileName,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = typo.body,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = fileDate,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = typo.caption,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            IconButton(onClick = onRestore) {
+            IconButton(onClick = onRestore, enabled = !isBusy) {
                 Icon(
                     painter = painterResource(Res.drawable.ic_gallery_material_select_checkbox),
                     contentDescription = stringResource(Res.string.restore_action),
-                    tint = MaterialTheme.colorScheme.primary
+                    tint = MaterialTheme.colorScheme.primary,
                 )
             }
-            IconButton(onClick = onDelete) {
+            IconButton(onClick = onDelete, enabled = !isBusy) {
                 Icon(
                     painter = painterResource(Res.drawable.trash),
                     contentDescription = stringResource(Res.string.delete),
-                    tint = MaterialTheme.colorScheme.error
+                    tint = MaterialTheme.colorScheme.error,
                 )
             }
         }
@@ -369,14 +385,17 @@ private fun BackupItem(
 @Composable
 private fun RestoreConfirmDialog(
     onConfirm: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    isBusy: Boolean,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(Res.string.confirm_restore)) },
-        text = { Text(stringResource(Res.string.confirm_restore)) },
+        // 原来这里又渲染了一遍标题（"确认恢复"当正文），等于什么都没说明。
+        // 恢复是破坏性操作，正文该写清"会覆盖什么、不会带回什么"（D7-12③）。
+        text = { Text(stringResource(Res.string.restore_overwrites_note)) },
         confirmButton = {
-            TextButton(onClick = onConfirm) {
+            TextButton(onClick = onConfirm, enabled = !isBusy) {
                 Text(stringResource(Res.string.restore_action))
             }
         },
@@ -384,6 +403,6 @@ private fun RestoreConfirmDialog(
             TextButton(onClick = onDismiss) {
                 Text(stringResource(Res.string.cancel_action))
             }
-        }
+        },
     )
 }

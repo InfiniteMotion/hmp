@@ -44,7 +44,7 @@
 - **desktop/app**: Desktop应用入口模块，包含窗口管理、系统托盘和应用生命周期
 - **desktop/core-player**: Desktop播放核心模块，包含FFmpeg音频引擎和播放控制逻辑
 - **ios**: iOS 应用模块，原生壳（原生层：AppDelegate / 播放引擎 / MediaSession / Live Activity / 桥，共 22 个 Swift 文件 = HMP 18 + HMPNowPlaying 4）+ 共享 Compose UI
-- **storybook**: 组件展示与文档模块 (Kotlin/Wasm) —— **已移出构建**（`380f225` 起不在 `settings.gradle.kts` 中），源码保留
+- **storybook**: 组件展示与文档模块 (Kotlin/Wasm) —— **已移出构建**（`380f225` 起不在 `settings.gradle.kts` 中），源码保留。**2026-09-30 决议（`docs/archive/7_x/7_3/plan.md` §九 决策 6）：原地保留，定位为「设计沙盒」** —— 不恢复 `include`、不在任何构建图内、不保证可编译、无 CI 覆盖
 
 ### 模块间依赖关系
 
@@ -139,15 +139,16 @@
 - 统一配置：超时、重试策略、日志记录在 commonMain 中定义
 - 实现失败重试和指数退避策略
 
-#### 8. AI服务集成：多服务商支持
+#### 8. AI 服务集成：统一 OpenAI 兼容 API
 
-**选择理由**：为了提供更灵活的 AI 推荐服务，项目支持多个 AI 服务商（DeepSeek、OpenAI、Claude、通义千问、文心一言）。用户可以根据自己的需求选择不同的服务商。
+**选择理由**：AI 能力只用于用户自填 API 的推荐 / Agent，不引入账号或云端中转。把接入收敛为单一 OpenAI 兼容契约，内置 DeepSeek / OpenAI 两个快捷预设，用户也可以自填任意兼容端点与模型；新增服务商不需要改协议层。
 
 **实现细节**：
-- 统一的 API 适配器层，封装不同服务商的 API 调用
-- API 密钥加密存储，保障安全性
-- 支持 API 连接测试功能
-- 用户可在配置界面自由切换服务商
+- `AiPresetEndpoints.ALL` 只提供 DeepSeek / OpenAI 两个预设（配置页的快捷按钮）；`AiProviderType` 的五枚举是 iOS 旧桥保留款，当前设置页不消费
+- 统一走 `OpenAiCompatibleAdapter`（文件 `data/network/MultiProviderApiAdapter.kt`）：`POST {endpoint}/chat/completions` + SSE；模型列表走 `GET {endpoint}/models`
+- 上层经 `OpenAiLlmTransport` 实现 `LlmTransport.streamChat(): Flow<LlmEvent>`，Agent 与推荐共用
+- API Key 经 `SecureStorageHelper` 加密存储（iOS 侧仍是 XOR，见 TODO R10）
+- 支持连接测试与模型列表拉取
 
 #### 9. 导航系统：Navigation 3 + 自研 Router（三端共用）
 
@@ -255,11 +256,11 @@ Hearable Music Player/
 │   ├── Podfile                       # CocoaPods配置
 │   └── HMP.xcworkspace              # Xcode工作空间
 ├── docs/                             # 项目文档
-│   ├── 7_3/                          # 当前版本线（v7.3.0）的工作目录
 │   ├── spec/                         # 长期规范：hmp-release / hmp-log / hmp-design
 │   ├── archive/                      # 已收口版本线，两层：<家族>/<版本>
 │   │   ├── 5_x/{5_9,5_10}/  6_x/{6_1,6_12}/
-│   │   └── 7_x/{7_1,7_2}/            # 7_1 共享 UI 提取线；7_2 Agent 线（design/ + taskbook/）
+│   │   └── 7_x/{7_1,7_2,7_3}/        # 7_1 共享 UI 提取线；7_2 Agent 线；7_3 架构加固期（收口不发行）
+│   ├── 7_4/ 7_5/ 7_6/                # 已收口线的施工记录与台账（尚未归档）
 │   └── README.md                     # 文档索引（含目录与命名约定、搬家清单）
 ├── gradle/
 │   └── wrapper/
@@ -355,7 +356,7 @@ open HMP.xcworkspace
 - ✅ 模块化架构设计与实现
 - ✅ 核心音乐播放功能（Media3集成）
 - ✅ 本地音乐扫描与Room数据库存储
-- ✅ 多 AI 服务商集成与管理
+- ✅ OpenAI 兼容 API 统一接入（DeepSeek / OpenAI 预设 + 自填端点）
 - ✅ Jetpack Compose UI界面搭建
 - ✅ Koin 依赖注入配置（已从 Hilt 迁移）
 - ✅ 基本的播放控制功能
@@ -369,7 +370,7 @@ open HMP.xcworkspace
 - ✅ 统一调整UI组件颜色适配主题色彩体系
 - ✅ 修复播放进度调整失败的漏洞
 - ✅ 引入TabScreen模板
-- ✅ 实现每日推荐刷新策略系统
+- ✅ 每日推荐自动刷新（Hello Agent：启动检查 + 跨天 / 时段补跑）
 - ✅ API 密钥加密存储机制
 - ✅ Navigation 3 迁移与类型安全导航
 - ✅ Gradle 9.0 升级
@@ -403,9 +404,19 @@ open HMP.xcworkspace
 
 ### 代码风格
 
-项目遵循 Kotlin 官方代码风格指南，但**目前没有任何机械化风格闸门**：仓库里**不存在** `.editorconfig`、`ktlint.gradle`，也没有 detekt / spotless，`.git/hooks` 下无 `core.hooksPath` 配置。全仓 `*.kts/toml/yml/properties` 里 grep `ktlint|detekt|spotless` 零命中。
+项目遵循 Kotlin 官方代码风格指南。机械化闸门现状（2026-11-14）：**ktlint 已落地**（7.4 期，`./ktlint check` = 0 处，规则集由 `.editorconfig` 统一定义）；**UDF 形态门禁** `scripts/check-udf.py` 已挂进 `pr-check.yml` 的 `lint` job（7.5 期）；**设计 token 门禁** `checkDesignTokens` 拦截业务裸 `.dp/.sp` 与硬编码色。仍**不存在** detekt / spotless，`.git/hooks` 下无 `core.hooksPath` 配置。
 
-方案与落地步骤写在 [docs/ktlint-integration.md](docs/ktlint-integration.md)（**暂缓**，等 agent 分支线合并后启动；该文档的 CI 前提已失效，见 TODO **R50**）。在那之前，新代码靠人工保持一致。
+**2026-11-05 范围决议：7.4 期只做 ktlint。** 正式规划见 [docs/7_4/plan.md](docs/7_4/plan.md)，落地方案与全仓实测数据见 [docs/ktlint-integration.md](docs/ktlint-integration.md)（7.4 范围内的改判与施工顺序以规划为准）。
+
+```bash
+./ktlint            # 全量检查（Windows: ktlint.bat）
+./ktlint format     # 全量自动格式化
+./ktlint staged     # 只查暂存区 .kt，供 pre-commit hook 用
+```
+
+包装脚本自动下载并校验 ktlint CLI 1.8.0 的 jar 到 `tools/ktlint/`（已 gitignore，版本与 SHA256 写在脚本顶部）；规则集由仓库根 `.editorconfig` 单一定义，Android Studio 的 Reformat Code 与 CI 的 lint job 共用它，不需要装 IDE 插件。CI 侧是 `pr-check.yml` 的 `lint` job（对所有非 draft PR 生效，只 check 不 `-F`；7.5 起同 job 还跑 `scripts/check-udf.py`）。
+
+**当前状态（2026-11-05，7.4 已收口）**：全量格式化完成，`./ktlint check` 为 **0 处**（POSIX / Windows 双端一致）；格式化后 `compileAll testCore testUi` 为 `BUILD SUCCESSFUL`。改动提交为 `0d88404`（机械提交）与 `ac4165e`（`.git-blame-ignore-revs`）；本地已设 `blame.ignoreRevsFile`，`git blame` 不再落到格式化提交。仅剩首个 PR 验证 `lint` job 与 Verdict 判定（需人工开 PR）。详见 [docs/7_4/plan.md](docs/7_4/plan.md) §四。
 
 ### 测试流程
 
@@ -415,7 +426,7 @@ open HMP.xcworkspace
 
 - **测试框架是 `kotlin.test`**（`commonTest` 里 316 处引用，`org.junit` 零命中）；Android/Desktop 侧另用 MockK 1.13.13 与 Robolectric 4.14.1
 - 测试覆盖 Repository、Use Cases、ViewModel 与 Agent 运行时
-- ⚠️ **不要用裸 `./gradlew test`**：本项目的口径是自定义聚合任务，且本机必须走低内存包装脚本 —— `./gradlew-lowmem.bat testAll`（或按改动范围选 `testCore` / `testUi`，见「日常开发选任务」）
+- ⚠️ **不要用裸 `./gradlew test`**：本项目的口径是自定义聚合任务，且本机必须走智能包装脚本 —— `./gradlew-smart.bat testAll`（或按改动范围选 `testCore` / `testUi`，见「日常开发选任务」）
 - ⚠️ 分布不均：`:shared` 有 `commonTest`（94 文件）+ `desktopTest`（14 文件，**唯一的 DB / Repository 集成测试**），但**没有 `androidHostTest`、没有 `iosTest`** → `androidMain` / `iosMain` 的实现零测试覆盖（TODO **R47**）
 - 报告落在被依赖的底层任务目录：`<模块>/build/reports/tests/<任务名>/index.html`
 
@@ -453,8 +464,8 @@ open HMP.xcworkspace
 **真源是仓库根的 [`release.toml`](release.toml)**（只描述当前版本：`version` / `date` / 对外文案 `[[section]]` / 产物清单 `[[artifact]]`）。
 
 ```toml
-version = "7.2.2"          # versionCode 不写，由 MAJOR*10000 + MINOR*1000 + PATCH 派生
-date = "2026-09-28"
+version = "7.7.0"          # versionCode 不写，由 MAJOR*10000 + MINOR*1000 + PATCH 派生
+date = "2026-12-01"        # 发布当天填；只标注 bump 阶段可留空
 ```
 
 `gradle.properties` 的 `hmp.versionName`/`versionCode`、iOS 三处（`project.yml` / `Info.plist` / `project.pbxproj`）、`site/js/config.js`、`site/index.html` 的 JSON-LD、`shared-ios/.../Anchor.kt`、ROADMAP 与站点 changelog 条目 —— **全部是 `scripts/sync-release.py` 写出的派生产物，禁止手改**。改完版本跑 `./gradlew syncVersion`。
@@ -470,7 +481,7 @@ date = "2026-09-28"
 1. **确定版本类型**：按变更内容决定升级 MAJOR / MINOR / PATCH，得到新版本号
 2. **切发版分支**：从 `master` 拉出**三段式**的 `release/X.Y.Z`，把对应开发线 `feature/<line>` 合进来
 3. **只改 `release.toml`**：换 `version`（`date` 可留空，发布当天补），然后 `./gradlew syncVersion` —— 派生点由脚本写，**不要手改 `gradle.properties`、不要手写 ROADMAP 条目**
-4. **本机预检（唯一守门人，CI 不跑单测）**：`./gradlew-lowmem.bat preflight`（= `checkVersion` + `checkReleaseConsistency` + `testAll`）
+4. **本机预检（唯一守门人，CI 不跑单测）**：`./gradlew-smart.bat preflight`（= `checkVersion` + `checkReleaseConsistency` + `testAll`）
 5. **本机构建产物**：`./gradlew release`（输出到 `releases/`，含 Android + Desktop；macOS 上额外含 iOS）
    - `./gradlew releaseAndroid` — 仅 Android（APK + AAB）
    - `./gradlew releaseDesktop` — 仅 Desktop（**DMG / MSI / DEB**）
@@ -499,35 +510,44 @@ date = "2026-09-28"
 > 注：`android:app` / `android:core-player` **不暴露 `compile*` 任务**（AGP 内置 Kotlin），故 `compileAndroid` 用 `assembleDebug`。
 > `cleanOrphans` **只打印清单、不自动删除** —— 删除属破坏性操作，需人工确认。
 > `run` 不再依赖 `injectFFmpeg`：它通过 **`-Dhmp.ffmpeg.path` 直接指向 `build/ffmpeg/`**（`desktop/app/build.gradle.kts:312`），开发时二进制就位即可。
-> **`shared-ui` 的测试在 `androidHostTest`（6 文件）与 `commonTest`（3 文件）两个源集**：`desktopTest` 的**目录根本不存在**，`build.gradle.kts` 却仍硬 `dependsOn(":shared-ui:desktopTest")` → 那一档 `NO-SOURCE` 空过。故 `testUi` 同时挂两个源集；无 Android SDK 时用 `testUiDesktop`（但它只覆盖 desktop 侧）。详见 `AGENTS.md` §八 第 1 条与 TODO **R52**。
+> **`shared-ui` 的测试在两个源集**：`androidHostTest`（历史主力，需 Android SDK）与 `desktopTest`（`src/desktopTest/` 目录 2026-10-08 才建出来 —— 在此之前 `build.gradle.kts` 声明了该源集却没有目录，`:shared-ui:desktopTest` 一直 `NO-SOURCE` 空过）。`commonTest` 的用例会同时进这两个目标，所以 `testUi` / `testAll` 现在**两个都挂**；无 Android SDK 的环境用 `testUiDesktop`（它有真用例了）。详见 `AGENTS.md` §八 第 1 条与 `docs/archive/7_x/7_3/domain/X.md` X-09。
 > ⚠️ `maybeDepends` 在错误的 `HMP_BUILD_TARGET` 下会**静默丢依赖**：`export HMP_BUILD_TARGET=desktop` 后跑 `./gradlew testAndroid` 必绿且零工作（TODO **R52**）。
 
-#### 低内存构建
+#### 构建内存分档
 
-本机 Android Studio 常驻占内存，默认 `-Xmx4096m` + `parallel=true` 会让 Gradle/Kotlin daemon 被 OS 静默杀死（日志停在 "Reusing configuration cache."，报 `daemon disappeared`，无 hs_err）。
+`gradlew-smart` 每次构建前探测**当前可用物理内存**，自动选择堆档，不需要手动判断：
+
+| 档 | 可用内存 | 行为 |
+|---|---|---|
+| `high` | ≥ 10 GB | 复用 daemon / parallel / 继承 `gradle.properties` 的 4096m |
+| `balanced` | 6–10 GB | 3072m / parallel / workers=4 |
+| `low` | 3–6 GB | 2048m / 串行 / workers=2 / Kotlin in-process |
+| `rescue` | < 3 GB | 1024m / `--no-daemon` / workers=1 / in-process |
 
 **用包装脚本代替 `gradlew`**：
 
 ```bash
-./gradlew-lowmem.bat testCore   # Windows
-./gradlew-lowmem testCore       # macOS / Linux / Git Bash
+./gradlew-smart.bat testCore   # Windows
+./gradlew-smart testCore       # macOS / Linux / Git Bash
 ```
 
-> `org.gradle.jvmargs` / `parallel` / `workers.max` 是 Gradle **启动期属性**，无法在 `build.gradle.kts` 里条件化覆盖 —— 只能用包装脚本在命令行层面覆盖。这是引入 `gradlew-lowmem` 的原因。
+> `org.gradle.jvmargs` / `parallel` / `workers.max` 是 Gradle **启动期属性**，无法在 `build.gradle.kts` 里条件化覆盖 —— 只能用包装脚本在命令行层面覆盖。这是引入 `gradlew-smart` 的原因。
 >
-> **实测关键参数**（2026-09-15）：daemon 堆必须压到 **`1024m`**，Kotlin 编译器走 **`in-process`**。
-> `1536m`/`2048m` 能编译但会在 fork 测试 JVM 时被 OS 杀掉；已固化进包装脚本。
+> 内存紧张时脚本自动落到 `rescue` 档（1024m + Kotlin `in-process`）：这组参数是实测唯一能连 fork 出来的测试 JVM 一起跑通的组合（`1536m`/`2048m` 能编译但 fork 测试时会被 OS 杀掉）。
+> 需要固定档位时用 `HMP_MEM_PROFILE=high|balanced|low|rescue` 覆盖自动判断。
+>
+> 手工指定档位的典型场景：明明内存充足但想复现「低内存下的构建失败」——`set HMP_MEM_PROFILE=rescue`。
 
 #### 日常开发选任务
 
 | 改动范围 | 建议命令 |
 |---|---|
-| `shared` 的 Domain / Agent | `./gradlew-lowmem.bat testCore` |
-| `shared-ui` 的 UI | `./gradlew-lowmem.bat testUi` |
-| `shared-ui` 的 UI（无 Android SDK） | `./gradlew-lowmem.bat testUiDesktop` |
-| 改了公共 API | `./gradlew-lowmem.bat compileAll`（快速定位下游编译破坏） |
-| 提交前 | `./gradlew-lowmem.bat testAll` |
-| 发版前 | `./gradlew-lowmem.bat preflight`（CI 不跑单测，这是唯一守门人） |
+| `shared` 的 Domain / Agent | `./gradlew-smart.bat testCore` |
+| `shared-ui` 的 UI | `./gradlew-smart.bat testUi` |
+| `shared-ui` 的 UI（无 Android SDK） | `./gradlew-smart.bat testUiDesktop` |
+| 改了公共 API | `./gradlew-smart.bat compileAll`（快速定位下游编译破坏） |
+| 提交前 | `./gradlew-smart.bat testAll` |
+| 发版前 | `./gradlew-smart.bat preflight`（CI 不跑单测，这是唯一守门人） |
 
 其余数百个任务（`assemble*` / `bundle*` / `link*` / `compile*` / `package*` 等）均由 Gradle 与各插件自动生成，非本项目编写。
 
@@ -544,7 +564,7 @@ date = "2026-09-28"
 - **FFmpeg binaries**（`ffmpeg-assets`）：逐个下载 `ffmpeg-binaries` Release 的二进制，校验 SHA256，并解析 Mach-O / ELF / PE 头部确认真实 CPU 架构与 map key 匹配（脚本见 `.github/scripts/check-ffmpeg-assets.py`）
 - **Verdict**（`preflight`）：把以上结论汇成表格写进 job summary，任一失败则 PR 检查不通过
 
-> ⚠️ **两个 workflow 都不跑单元测试**（2026-09-24 起，`testAll` 在 runner 上静默挂死、成因未结案，TODO **R31**）。本机 `preflight` 是唯一把关。
+> ⚠️ **两个 workflow 都不跑单元测试**（2026-09-24 起移出 CI）。当年 `testAll` 的静默挂死已于 **2026-11-05 定案并修复**（根因是 `DesktopQueueDbReflowTest` 的虚拟时间死循环，非 Robolectric，详见 TODO **R31** 结案记录），但 X-01「CI 恢复跑测」仍属用户暂缓项。本机 `preflight` 是唯一把关，现在可正常跑完。
 >
 > feature PR **不会**触发 `version` job：`checkVersion` 要求 `versionCode` 相对上一 tag 严格递增，而普通功能 PR 不 bump 版本号，跑必红。这是刻意的分区。
 >
@@ -594,37 +614,36 @@ date = "2026-09-28"
 - `ios/HMP/HMP/PlayerEngine.swift` + `MusicPlayerController.swift`：iOS AVFoundation 引擎，经 `PlaybackBridge.swift` 接到 Kotlin 侧的 `IosPlaybackController` / `IosPlaybackStateSink`
 - UI 侧适配器：`MusicControllerPlaybackAdapter`（Android）/ `DesktopMusicControllerPlaybackAdapter`（Desktop）
 
-### AI推荐功能
+### AI 推荐与 AI 能力接入
 
 **流程**：
-1. 用户选择 AI 服务商并配置 API 密钥
-2. 系统自动或手动触发推荐（根据刷新策略）
-3. ViewModel调用Use Case
-4. Repository请求当前选中的 AI 服务商 API
-5. 解析推荐结果并生成标签
-6. 展示推荐歌曲和 AI 生成的扩展信息
+1. 用户在 AI 设置页选择 DeepSeek / OpenAI 预设，或自填 OpenAI 兼容端点、模型与 API Key
+2. 每日推荐由 `HelloSubAgent` 的 `dailyRefreshLoop` 按刷新策略生成（卡片落 `hello_card_cache`）；对话 / 电台 / 富化 / 报告由 Master / Radio / Enrich / Hello Agent 触发
+3. LLM 调用统一经 `LlmTransport`（`OpenAiLlmTransport` → `OpenAiCompatibleAdapter`）
+4. 结果投影到首页卡片、对话气泡、电台队列或报告页
 
 **关键代码**：
-- `shared/src/commonMain/.../data/network/MultiProviderApiAdapter.kt`：多服务商 API 适配器（统一 OpenAI 兼容契约，SSE 流式）
-- `shared/src/commonMain/.../domain/music/usecase/GetDailyMusicRecommendationUseCase.kt`：推荐用例
-- `shared/src/commonMain/.../domain/setting/SettingsRepository.kt`：API 密钥存储（经 `SecureStorageHelper`；⚠️ iOS 侧目前是 XOR 而非真加密，见 TODO **R10**）
-- `shared-ui/src/commonMain/.../ui/agent/config/AIScreen.kt`：AI 服务商配置界面
+- `shared/src/commonMain/.../data/network/MultiProviderApiAdapter.kt`：`OpenAiCompatibleAdapter`，OpenAI 兼容 `chat/completions` + SSE + `models`
+- `shared/src/commonMain/.../data/network/OpenAiLlmTransport.kt`：`LlmTransport` 实现
+- `shared/src/commonMain/.../domain/enum/AiProviderType.kt`：`AiPresetEndpoints.ALL` = DeepSeek / OpenAI 预设
+- `shared/src/commonMain/.../domain/agent/runtime/sub/hello/HelloSubAgent.kt`：每日推荐 `dailyRefreshLoop` 与卡片缓存
+- `shared/src/commonMain/.../domain/music/usecase/GetDailyMusicRecommendationUseCase.kt`：现用于歌曲详情扩展信息、API Key / 模型校验与热力图取数，不再承担推荐生成
+- `shared-ui/src/commonMain/.../ui/agent/config/AIScreen.kt`：预设、端点、模型与 Key 配置界面
 
-> 方向 B 之后，AI 推荐不再只走这条单层链路。对话、电台、曲库富化、画像报告都由 `shared/.../domain/agent/` 的 Agent 体系驱动（`MasterAgent` 门面 + `ReActLoop` 引擎 + 30 个工具），LLM 调用统一经 `domain/agent/port/LlmTransport`。改 AI 相关功能前先看 `AGENTS.md` §六。
+> AI 推荐 / 对话 / 电台 / 曲库富化 / 画像报告都由 `shared/.../domain/agent/` 的 Agent 体系驱动（`MasterAgent` 门面 + `ReActLoop` 引擎 + 38 个工具 = 30 基础 + 8 能力控制），LLM 调用统一经 `domain/agent/port/LlmTransport`。启动由 `AgentHealthChecker` 门控，对话只保留 LLM 路径（无本地指令词表）。改 AI 相关功能前先看 `AGENTS.md` §六。
 
-### 每日推荐刷新策略
+### 每日推荐刷新
 
-**功能**：
-- 按时间刷新：用户可设置间隔小时数（默认24小时）
-- 按启动次数刷新：用户可设置启动次数（默认3次）
-- 智能刷新：预留接口，后续可根据听歌习惯智能判断
-- 持久化存储：重启后保持同一首每日推荐
+**机制**：
+- `HelloSubAgent.runLoop()` 启动时跑一次 `dailyRefreshLoop`：检查 `hello_card_cache` 今天是否已有 RECOMMEND / DISCOVER / FORGOTTEN / ANNIVERSARY，没有则补跑
+- `minuteTickLoop()` 每分钟检测跨天与时段变化：跨天补跑今日卡，时段变化刷新 RECOMMEND
+- 卡片按 `(type, date)` 覆盖写入 `hello_card_cache`，启动只恢复今天
+- 旧的「按时间 / 按启动次数 / 智能刷新」设置已不存在；刷新由 Hello Agent 自动驱动
 
 **关键代码**：
-- `shared/src/commonMain/.../domain/setting/usecase/UserSettingsUseCase.kt`：刷新策略判断逻辑
-- `shared/src/commonMain/.../domain/setting/SettingsRepository.kt`：刷新配置存储
-- `shared-ui/src/commonMain/.../RecommendationViewModel.kt`：刷新控制逻辑（**不存在 `MusicViewModel.kt`**）
-- `shared-ui/src/commonMain/.../settings/pages/SettingScreen.kt`：刷新策略配置界面
+- `shared/src/commonMain/.../domain/agent/runtime/sub/hello/HelloSubAgent.kt`：`runLoop` / `dailyRefreshLoop` / `checkAndRunDailyRefresh` / `minuteTickLoop`
+- `shared/src/commonMain/.../data/database/HelloCardCache.kt` 与 DAO：`hello_card_cache`
+- `shared-ui/src/commonMain/.../ui/settings/viewmodel/RecommendationViewModel.kt`：现只负责近 7 日收听时长与富化启动，不再承担刷新策略
 
 ## 📚 学习资源
 

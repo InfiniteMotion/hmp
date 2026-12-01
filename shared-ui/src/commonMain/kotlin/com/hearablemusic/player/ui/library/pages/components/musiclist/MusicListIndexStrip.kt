@@ -13,8 +13,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,16 +34,19 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.hmp.domain.music.MusicInfo
+import com.hearablemusic.player.ui.common.design.metrics.HMPMetricTokens
+import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
+import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.util.rememberPlatformHaptics
 import com.hearablemusic.player.ui.platform.HapticEffect
+import com.hmp.domain.music.MusicInfo
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /** 索引条上下留白 */
-private val IndexStripVerticalPadding = 72.dp
+private val IndexStripVerticalPadding = HMPMetricTokens.Compact.row
 
 /**
  * 索引条：全高度，上下各 [IndexStripVerticalPadding]。支持 Letter 模式（A–Z #）与 Anchor 模式（数值/时间锚点）。
@@ -58,6 +61,12 @@ internal fun MusicListIndexStrip(
     modifier: Modifier = Modifier,
     columns: Int = 1,
 ) {
+    val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
+    val typo = LocalHmpTypo.current
     val scope = rememberCoroutineScope()
     var firstVisibleIndex by remember { mutableStateOf(listState.firstVisibleItemIndex) }
     LaunchedEffect(listState) {
@@ -84,7 +93,7 @@ internal fun MusicListIndexStrip(
         val listOrderKey = musicInfoList.map { it.music.id }
         val (rawLabels, rawMap) = remember(listOrderKey) { config.smartAnchor!!(musicInfoList) }
         // 降序时反转锚点条：从上到下与列表首项（大/长）对应
-        val (anchorLabels, anchorToIndexMap) = if (config.orderType.uppercase() == "DESC" && rawLabels.isNotEmpty()) {
+        val (anchorLabels, anchorToIndexMap) = if (config.orderType.isDescending && rawLabels.isNotEmpty()) {
             val rev = rawLabels.reversed()
             val n = rawLabels.size
             val remap = (0 until n).associate { i -> i to (rawMap[n - 1 - i] ?: 0) }
@@ -104,7 +113,7 @@ internal fun MusicListIndexStrip(
 
         Box(
             modifier = modifier
-                .width(24.dp)
+                .width(pSection)
                 .fillMaxHeight()
                 .onSizeChanged { stripSize = it }
                 .pointerInput(anchorLabels, anchorToIndexMap, stripSize, verticalPaddingPx) {
@@ -145,7 +154,7 @@ internal fun MusicListIndexStrip(
                 modifier = Modifier
                     .fillMaxHeight()
                     .padding(vertical = IndexStripVerticalPadding)
-                    .width(24.dp),
+                    .width(pSection),
                 verticalArrangement = Arrangement.SpaceEvenly,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -155,7 +164,7 @@ internal fun MusicListIndexStrip(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .size(20.dp)
+                            .size(pCozy)
                             .clickable(
                                 indication = null,
                                 interactionSource = remember { MutableInteractionSource() },
@@ -175,7 +184,7 @@ internal fun MusicListIndexStrip(
                         if (isCurrent) {
                             Box(
                                 modifier = Modifier
-                                    .size(20.dp)
+                                    .size(pCozy)
                                     .background(
                                         MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
                                         CircleShape,
@@ -184,7 +193,7 @@ internal fun MusicListIndexStrip(
                         }
                         Text(
                             text = label,
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                            style = typo.micro,
                             color = when {
                                 isCurrent -> MaterialTheme.colorScheme.primary
                                 else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
@@ -231,7 +240,7 @@ internal fun MusicListIndexStrip(
 
         Box(
             modifier = modifier
-                .width(24.dp)
+                .width(pSection)
                 .fillMaxHeight()
                 .onSizeChanged { stripSize = it }
                 .pointerInput(letters, letterToIndexMap, stripSize, verticalPaddingPx) {
@@ -272,7 +281,7 @@ internal fun MusicListIndexStrip(
                 modifier = Modifier
                     .fillMaxHeight()
                     .padding(vertical = IndexStripVerticalPadding)
-                    .width(24.dp),
+                    .width(pSection),
                 verticalArrangement = Arrangement.SpaceEvenly,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -282,7 +291,7 @@ internal fun MusicListIndexStrip(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .size(20.dp)
+                            .size(pCozy)
                             .clickable(
                                 indication = null,
                                 interactionSource = remember { MutableInteractionSource() },
@@ -302,7 +311,7 @@ internal fun MusicListIndexStrip(
                         if (isCurrent) {
                             Box(
                                 modifier = Modifier
-                                    .size(20.dp)
+                                    .size(pCozy)
                                     .background(
                                         MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
                                         CircleShape,
@@ -311,7 +320,7 @@ internal fun MusicListIndexStrip(
                         }
                         Text(
                             text = letter.toString(),
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                            style = typo.micro,
                             color = when {
                                 isCurrent -> MaterialTheme.colorScheme.primary
                                 else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)

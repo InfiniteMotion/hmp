@@ -2,6 +2,8 @@ package com.hmp.domain.music.usecase
 
 import com.hmp.domain.music.Music
 import com.hmp.domain.music.MusicInfo
+import com.hmp.domain.music.MusicSortKey
+import com.hmp.domain.music.SortDirection
 import com.hmp.test.fakes.FakeMusicRepository
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -15,7 +17,8 @@ class RemoveFromLibraryUseCaseTest {
 
     private fun music(id: Long) = MusicInfo(
         music = Music(id = id, title = "Song$id", artist = "A", album = "B", duration = 100, path = "/$id.mp3", albumArtUri = ""),
-        extra = null, userInfo = null
+        extra = null,
+        userInfo = null,
     )
 
     @Test
@@ -31,7 +34,7 @@ class RemoveFromLibraryUseCaseTest {
         repository.addMusic(music(2))
         repository.addMusic(music(3))
         useCase(listOf(1, 3))
-        val remaining = repository.getAllMusicInfoAsList("title", "ASC")
+        val remaining = repository.getAllMusicInfoAsList(MusicSortKey.TITLE, SortDirection.ASC)
         assertEquals(1, remaining.size)
         assertEquals(2, remaining[0].music.id)
     }
@@ -41,6 +44,6 @@ class RemoveFromLibraryUseCaseTest {
         repository.addMusic(music(1))
         repository.addMusic(music(2))
         useCase(listOf(1, 2))
-        assertTrue(repository.getAllMusicInfoAsList("title", "ASC").isEmpty())
+        assertTrue(repository.getAllMusicInfoAsList(MusicSortKey.TITLE, SortDirection.ASC).isEmpty())
     }
 }

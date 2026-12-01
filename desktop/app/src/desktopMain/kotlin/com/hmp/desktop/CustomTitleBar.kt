@@ -1,8 +1,6 @@
 package com.hmp.desktop
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
@@ -23,20 +21,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.hearablemusic.player.ui.common.design.animation.AnimationTokens
+import com.hearablemusic.player.ui.common.design.animation.HmpMotion
+import com.hearablemusic.player.ui.common.design.colors.ColorTokens
+import com.hearablemusic.player.ui.common.design.metrics.HMPMetricTokens
+import com.hearablemusic.player.ui.common.design.metrics.LayoutConstraints
 
 /**
- * 标题栏高度。Main.kt 将它 provides 给 LocalTitleBarInset，内容区为悬浮标题栏让位。
+ * 标题栏高度。Main.kt 将它写进 ShellInsets.topInset，内容区通过统一契约让位。
  */
-internal val TITLE_BAR_HEIGHT = 40.dp
+internal val TITLE_BAR_HEIGHT = HMPMetricTokens.Compact.block
 
 /**
  * Custom window title bar for undecorated desktop window.
@@ -55,108 +53,100 @@ fun CustomTitleBar(
     isDarkTheme: Boolean,
     isPlaying: Boolean = false,
     onMinimize: () -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
 ) {
-    // 背景透明度：与下方动态背景完全相同的动画机制
-    val bgAlpha by animateFloatAsState(
-        targetValue = if (isPlaying) 0f else 1f,
-        animationSpec = tween(800, easing = AnimationTokens.EASE_IN_OUT)
-    )
-
+    // 不自绘背景：标题栏高度已并入 ShellInsets.topInset，AppRoot 内容画进这一区域
+    // （列表页是离焦镜像，播放态是动态背景）。自绘纯色会把离焦盖住，出现「实色 vs 模糊」
+    // 断层；透明让下方内容直接透上来，播放/非播放只是文字与按钮的对比度不同。
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(TITLE_BAR_HEIGHT)
+            .height(TITLE_BAR_HEIGHT),
     ) {
-        // 背景层（alpha 动画）
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer(alpha = bgAlpha)
-                .background(MaterialTheme.colorScheme.background)
-        )
-
         // 内容层（始终可见）
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxSize(),
         ) {
             // Left: App title — dimmed when playing for immersive look
             val titleColor by animateColorAsState(
-                targetValue = if (isPlaying) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
-                               else MaterialTheme.colorScheme.primary,
-                animationSpec = tween(800, easing = AnimationTokens.EASE_IN_OUT)
+                targetValue = if (isPlaying) {
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+                } else {
+                    MaterialTheme.colorScheme.primary
+                },
+                animationSpec = HmpMotion.page(),
             )
             Text(
                 text = "HMP",
-                modifier = Modifier.padding(start = 16.dp),
+                modifier = Modifier.padding(start = HMPMetricTokens.Compact.cozy),
                 color = titleColor,
-                fontSize = 13.sp,
+                fontSize = LayoutConstraints.TitleBarFontSize,
                 fontWeight = FontWeight.SemiBold,
-                letterSpacing = 0.5.sp
+                letterSpacing = LayoutConstraints.TitleBarLetterSpacing,
             )
 
-        // Center: Draggable area — uses java.awt.MouseInfo for screen-absolute
-        // mouse position. This avoids the Compose coordinate feedback loop that
-        // causes jitter when using detectDragGestures.
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .height(TITLE_BAR_HEIGHT)
-                .pointerInput(Unit) {
-                    awaitPointerEventScope {
-                        while (true) {
-                            val down = awaitPointerEvent(PointerEventPass.Initial)
-                            if (!down.changes.any { it.pressed }) continue
-                            down.changes.first().consume()
-
-                            val awtWindow = java.awt.Window.getWindows().firstOrNull() ?: continue
-                            val startMouse = java.awt.MouseInfo.getPointerInfo().location
-                            val startWin = awtWindow.locationOnScreen
-
+            // Center: Draggable area — uses java.awt.MouseInfo for screen-absolute
+            // mouse position. This avoids the Compose coordinate feedback loop that
+            // causes jitter when using detectDragGestures.
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(TITLE_BAR_HEIGHT)
+                    .pointerInput(Unit) {
+                        awaitPointerEventScope {
                             while (true) {
-                                val move = awaitPointerEvent(PointerEventPass.Initial)
-                                if (!move.changes.any { it.pressed }) break
-                                move.changes.first().consume()
+                                val down = awaitPointerEvent(PointerEventPass.Initial)
+                                if (!down.changes.any { it.pressed }) continue
+                                down.changes.first().consume()
 
-                                val mouse = java.awt.MouseInfo.getPointerInfo().location
-                                awtWindow.location = java.awt.Point(
-                                    startWin.x + mouse.x - startMouse.x,
-                                    startWin.y + mouse.y - startMouse.y
-                                )
+                                val awtWindow = java.awt.Window.getWindows().firstOrNull() ?: continue
+                                val startMouse = java.awt.MouseInfo.getPointerInfo().location
+                                val startWin = awtWindow.locationOnScreen
+
+                                while (true) {
+                                    val move = awaitPointerEvent(PointerEventPass.Initial)
+                                    if (!move.changes.any { it.pressed }) break
+                                    move.changes.first().consume()
+
+                                    val mouse = java.awt.MouseInfo.getPointerInfo().location
+                                    awtWindow.location = java.awt.Point(
+                                        startWin.x + mouse.x - startMouse.x,
+                                        startWin.y + mouse.y - startMouse.y,
+                                    )
+                                }
                             }
                         }
-                    }
-                }
-        )
-
-        // Right: Window control buttons
-        val closeInteraction = remember { MutableInteractionSource() }
-        val closeHovered by closeInteraction.collectIsHoveredAsState()
-
-        Row(
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // Minimize button
-            WindowControlButton(
-                symbol = "─",
-                isDarkTheme = isDarkTheme,
-                isTransparent = isPlaying,
-                onClick = onMinimize
+                    },
             )
 
-            // Close button — red highlight on hover
-            WindowControlButton(
-                symbol = "✕",
-                isDarkTheme = isDarkTheme,
-                isClose = true,
-                isTransparent = isPlaying,
-                interactionSource = closeInteraction,
-                hoveredOverride = closeHovered,
-                onClick = onClose
-            )
+            // Right: Window control buttons
+            val closeInteraction = remember { MutableInteractionSource() }
+            val closeHovered by closeInteraction.collectIsHoveredAsState()
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // Minimize button
+                WindowControlButton(
+                    symbol = "─",
+                    isDarkTheme = isDarkTheme,
+                    isTransparent = isPlaying,
+                    onClick = onMinimize,
+                )
+
+                // Close button — red highlight on hover
+                WindowControlButton(
+                    symbol = "✕",
+                    isDarkTheme = isDarkTheme,
+                    isClose = true,
+                    isTransparent = isPlaying,
+                    interactionSource = closeInteraction,
+                    hoveredOverride = closeHovered,
+                    onClick = onClose,
+                )
+            }
         }
-    }
     }
 }
 
@@ -168,7 +158,7 @@ private fun WindowControlButton(
     isTransparent: Boolean = false,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     hoveredOverride: Boolean? = null,
-    onClick: () -> Unit
+    onClick: () -> Unit,
 ) {
     val isHovered = hoveredOverride ?: interactionSource.collectIsHoveredAsState().value
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -178,8 +168,8 @@ private fun WindowControlButton(
     val pressedAlpha = if (isTransparent) 0.12f else 0.06f
 
     val bgColor = when {
-        isClose && isHovered -> Color(0xFFC42B1C)
-        isClose && isPressed -> Color(0xFFB22419)
+        isClose && isHovered -> ColorTokens.Shell.CloseButtonHover
+        isClose && isPressed -> ColorTokens.Shell.CloseButtonPressed
         isHovered -> if (isDarkTheme) Color.White.copy(alpha = hoverAlpha) else Color.Black.copy(alpha = hoverAlpha * 0.6f)
         isPressed -> if (isDarkTheme) Color.White.copy(alpha = pressedAlpha) else Color.Black.copy(alpha = pressedAlpha)
         else -> Color.Transparent
@@ -193,22 +183,22 @@ private fun WindowControlButton(
 
     Box(
         modifier = Modifier
-            .size(46.dp, TITLE_BAR_HEIGHT)
+            .size(HMPMetricTokens.Compact.bar, TITLE_BAR_HEIGHT)
             .hoverable(interactionSource)
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
-                onClick = onClick
+                onClick = onClick,
             )
             .background(bgColor),
-        contentAlignment = Alignment.Center
+        contentAlignment = Alignment.Center,
     ) {
         Text(
             text = symbol,
             color = textColor,
-            fontSize = 11.sp,
+            fontSize = LayoutConstraints.TitleBarButtonFontSize,
             textAlign = TextAlign.Center,
-            fontWeight = FontWeight.Normal
+            fontWeight = FontWeight.Normal,
         )
     }
 }

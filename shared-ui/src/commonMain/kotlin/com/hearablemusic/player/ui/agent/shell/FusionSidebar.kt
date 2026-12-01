@@ -1,6 +1,5 @@
 package com.hearablemusic.player.ui.agent.shell
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -10,10 +9,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -21,7 +18,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -31,10 +27,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
-import com.hearablemusic.player.ui.common.design.dimens.LocalHMPDimens
+import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.text.UiText
 import com.hearablemusic.player.ui.common.text.asString
 import com.hearablemusic.player.ui.common.text.asUiText
@@ -58,14 +54,14 @@ import org.jetbrains.compose.resources.painterResource
 private data class SidebarTabItem(
     val label: UiText,
     val selectedIcon: DrawableResource,
-    val unselectedIcon: DrawableResource
+    val unselectedIcon: DrawableResource,
 )
 
 private val sidebarTabs = listOf(
     SidebarTabItem(Res.string.tab_home.asUiText(), Res.drawable.house_fill, Res.drawable.house),
     SidebarTabItem(Res.string.tab_gallery.asUiText(), Res.drawable.square_fill_grid_2x2, Res.drawable.square_grid_2x2),
     SidebarTabItem(Res.string.tab_list.asUiText(), Res.drawable.list_bullet, Res.drawable.list_bullet),
-    SidebarTabItem(Res.string.tab_user.asUiText(), Res.drawable.person_filled_viewfinder, Res.drawable.person)
+    SidebarTabItem(Res.string.tab_user.asUiText(), Res.drawable.person_filled_viewfinder, Res.drawable.person),
 )
 
 /**
@@ -82,86 +78,95 @@ fun FusionSidebar(
     onOpenPlayer: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val dimens = LocalHMPDimens.current
+    val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBar = proportional?.em(ProportionalSteps.BAR) ?: metrics.bar
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pBlock = proportional?.em(ProportionalSteps.BLOCK) ?: metrics.block
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pRow = proportional?.em(ProportionalSteps.ROW) ?: metrics.row
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     val haptic = rememberHapticFeedback()
 
     Column(
         modifier = modifier
-            .width(80.dp)
+            .width(pRow)
             .fillMaxHeight()
-            .padding(vertical = dimens.spacing.md),
+            .padding(vertical = pCozy),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.SpaceEvenly
+        verticalArrangement = Arrangement.SpaceEvenly,
     ) {
         // 导航 Tab 区域
         sidebarTabs.forEachIndexed { index, tab ->
             val isSelected = index == selectedTabIndex
-            val iconTint = if (isSelected)
+            val iconTint = if (isSelected) {
                 MaterialTheme.colorScheme.primary
-            else
+            } else {
                 MaterialTheme.colorScheme.onSurfaceVariant
+            }
 
             Box(
                 modifier = Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(dimens.corner.sm))
+                    .size(pBar)
+                    .clip(RoundedCornerShape(pBase))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
-                        indication = null
+                        indication = null,
                     ) {
                         haptic.performClick()
                         onTabSelected(index)
                     },
-                contentAlignment = Alignment.Center
+                contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     painter = painterResource(
-                        if (isSelected) tab.selectedIcon else tab.unselectedIcon
+                        if (isSelected) tab.selectedIcon else tab.unselectedIcon,
                     ),
                     contentDescription = tab.label.asString(),
                     tint = iconTint,
-                    modifier = Modifier.size(dimens.icon.md)
+                    modifier = Modifier.size(pSection),
                 )
             }
         }
 
         // 迷你播放封面（无播放时隐藏）
         if (currentMusic != null) {
-        val coverRotation = remember { Animatable(0f) }
-        LaunchedEffect(isPlaying) {
-            if (!isPlaying) return@LaunchedEffect
-            while (true) {
-                val current = coverRotation.value % 360f
-                val remaining = 360f - current
-                val durationMillis = ((remaining / 360f) * 8000f).toInt().coerceAtLeast(1)
-                coverRotation.animateTo(
-                    targetValue = 360f,
-                    animationSpec = tween(durationMillis = durationMillis, easing = LinearEasing)
-                )
-                coverRotation.snapTo(0f)
+            val coverRotation = remember { Animatable(0f) }
+            LaunchedEffect(isPlaying) {
+                if (!isPlaying) return@LaunchedEffect
+                while (true) {
+                    val current = coverRotation.value % 360f
+                    val remaining = 360f - current
+                    val durationMillis = ((remaining / 360f) * 8000f).toInt().coerceAtLeast(1)
+                    coverRotation.animateTo(
+                        targetValue = 360f,
+                        animationSpec = tween(durationMillis = durationMillis, easing = LinearEasing),
+                    )
+                    coverRotation.snapTo(0f)
+                }
             }
-        }
 
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null
-                ) { onOpenPlayer() },
-            contentAlignment = Alignment.Center
-        ) {
-            AsyncImage(
-                model = currentMusic.music.albumArtUri,
-                contentDescription = currentMusic.music.title,
+            Box(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
-                    .graphicsLayer { rotationZ = coverRotation.value },
-                contentScale = ContentScale.Crop
-            )
-        }
+                    .size(pBlock)
+                    .clip(CircleShape)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) { onOpenPlayer() },
+                contentAlignment = Alignment.Center,
+            ) {
+                AsyncImage(
+                    model = currentMusic.music.albumArtUri,
+                    contentDescription = currentMusic.music.title,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
+                        .graphicsLayer { rotationZ = coverRotation.value },
+                    contentScale = ContentScale.Crop,
+                )
+            }
         }
     }
 }

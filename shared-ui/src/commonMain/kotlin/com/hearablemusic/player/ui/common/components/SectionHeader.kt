@@ -15,33 +15,38 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import com.hearablemusic.player.ui.common.design.dimens.LocalHMPDimens
+import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
+import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 
 @Composable
 fun SectionHeader(title: String) {
-    val dimens = LocalHMPDimens.current
+    val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pHair = proportional?.em(ProportionalSteps.HAIR) ?: metrics.hair
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
+    val typo = LocalHmpTypo.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = dimens.spacing.xs),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(vertical = pMicro),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
-                .width(4.dp)
-                .height(20.dp)
-                .clip(RoundedCornerShape(2.dp))
-                .background(MaterialTheme.colorScheme.primary)
+                .width(pMicro)
+                .height(pCozy)
+                .clip(RoundedCornerShape(pHair))
+                .background(MaterialTheme.colorScheme.primary),
         )
-        Spacer(modifier = Modifier.width(dimens.spacing.md))
+        Spacer(modifier = Modifier.width(pCozy))
         Text(
             text = title,
-            style = MaterialTheme.typography.titleMedium,
-            fontSize = dimens.type.md,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface
+            style = typo.subtitle,
+            color = MaterialTheme.colorScheme.onSurface,
         )
     }
 }

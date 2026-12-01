@@ -5,6 +5,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -13,14 +14,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.graphics.Color
+import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.util.rememberPlatformHaptics
 import com.hearablemusic.player.ui.platform.HapticEffect
 import kotlinx.coroutines.Job
@@ -35,6 +37,10 @@ internal fun MusicListScrollbar(
     config: ScrollbarConfig,
     modifier: Modifier = Modifier,
 ) {
+    val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
     val density = LocalDensity.current
     val widthPx = with(density) { config.width.toPx() }
     val thumbMinPx = with(density) { config.thumbMinHeight.toPx() }
@@ -54,7 +60,7 @@ internal fun MusicListScrollbar(
 
     Box(
         modifier = modifier
-            .width(config.width + 8.dp)
+            .width(config.width + pCompact)
             .fillMaxHeight()
             .pointerInput(listState) {
                 detectDragGestures { change, dragAmount ->

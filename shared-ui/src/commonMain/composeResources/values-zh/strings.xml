@@ -49,8 +49,7 @@
     <string name="today_heartbeat_playlist">今日心动歌单</string>
     <string name="generating_heartbeat_playlist">正在生成心动歌单…</string>
     <string name="play_heartbeat_playlist">播放心动歌单</string>
-    <string name="generated">已生成</string>
-    <string name="suitable_for_now">适合现在听</string>
+<string name="suitable_for_now">适合现在听</string>
     <!-- Banner -->
     <string name="banner_daily_A">默认列表</string>
     <string name="banner_daily_AA">Default</string>
@@ -93,7 +92,8 @@
     <string name="hidden_folders">已隐藏的文件夹</string>
     <string name="confirm_hide_folder">确定要隐藏此文件夹吗？</string>
     <string name="unhide_folder">取消隐藏</string>
-    <string name="gallery_batch_delete_unsupported">此设备不支持批量删除</string>
+    <string name="edit_tags_unsupported">此设备不支持编辑标签</string>
+<string name="gallery_batch_delete_unsupported">此设备不支持批量删除</string>
     <!-- ==================== 播放器 ==================== -->
     <string name="play">播放</string>
     <string name="pause">暂停</string>
@@ -203,11 +203,9 @@
     <string name="search_failed">搜索失败</string>
     <string name="no_results_found">无结果</string>
     <!-- ==================== 设置 ==================== -->
-    <string name="title_settings">设置</string>
-    <!-- 个人资料 -->
+<!-- 个人资料 -->
     <string name="profile_settings">个人资料</string>
-    <string name="profile_desc">管理个人资料</string>
-    <string name="avatar">头像</string>
+<string name="avatar">头像</string>
     <string name="change_avatar">更改头像</string>
     <string name="avatar_changed">头像已更改!</string>
     <string name="avatar_change_cancelled">放弃更改头像！</string>
@@ -218,8 +216,7 @@
     <!-- 音乐库管理 -->
     <string name="library_management">音乐库管理</string>
     <string name="library_settings">音乐库</string>
-    <string name="library_desc">管理音乐库</string>
-    <string name="library_stats">音乐库统计</string>
+<string name="library_stats">音乐库统计</string>
     <string name="total_songs">歌曲总数</string>
     <!-- 主题 -->
     <string name="theme_customization">主题</string>
@@ -285,8 +282,7 @@
     <string name="bass_boost">低音增强</string>
     <string name="surround_sound">环绕声</string>
     <string name="reverb">混响</string>
-    <string name="balance">平衡</string>
-    <string name="hall">大厅</string>
+<string name="hall">大厅</string>
     <string name="church">教堂</string>
     <string name="small_room">小房间</string>
     <string name="large_room">大房间</string>
@@ -328,30 +324,36 @@
     <string name="relaunch_or_config_ai">请重新启动或配置 AI 服务商</string>
     <!-- AI 模式 -->
     <string name="ai_tab_free">免费体验</string>
+    <string name="ai_key_needs_refill">已保存的 API Key 无法解密（换机或云备份恢复后会这样），请重新填写并保存。</string>
     <string name="ai_tab_custom">自定义配置</string>
     <string name="ai_tab_paid">付费模式</string>
-    <string name="ai_free_remaining">剩余 %1$d 次</string>
-    <string name="ai_free_used">已使用: %1$d / %2$d</string>
-    <string name="ai_free_exhausted">免费体验次数已用完，请配置自己的 API Key 继续使用</string>
-    <string name="ai_free_hint">每处理一首歌算一次使用，无需配置 API Key</string>
+    <string name="ai_free_remaining">剩余 %1$s token</string>
+    <string name="ai_free_used">已用 %1$s / %2$s</string>
+    <string name="ai_free_exhausted">免费体验额度已用完，请配置自己的 API Key 继续使用</string>
+    <string name="ai_free_unavailable">此设备未配置内置 AI 服务，请使用自定义配置</string>
+    <string name="ai_quota_exhausted_hint">AI 用量额度已用完，可在设置里调整限额或配置自己的 API Key</string>
+    <string name="agent_token_limits_title">用量限额</string>
+    <string name="agent_token_limits_enable">启用每日限额</string>
+    <string name="agent_token_limits_global">全局每日上限（token，留空 = 不限）</string>
+    <string name="agent_token_limits_per_agent">每日上限（token，留空 = 不限）</string>
+    <string name="agent_token_limits_save">保存限额</string>
+    <string name="ai_free_hint">免费体验共用内置服务，四个 Agent 按额度分桶；用完可在自定义配置里填自己的 Key。</string>
     <string name="ai_paid_coming_soon">即将推出</string>
     <string name="ai_paid_description">付费模式提供更高配额和更多功能，正在开发中</string>
     <!-- AI 错误 -->
     <string name="test">测试</string>
     <string name="test_failed">测试失败: %1$s</string>
-    <string name="save_failed">保存失败: %1$s</string>
-    <string name="fetch_models_failed">获取模型失败: %1$s</string>
-    <string name="generation_error">生成错误: %1$s</string>
-    <string name="generation_failed">生成失败: %1$s</string>
-    <string name="connected">已连接</string>
+<string name="fetch_models_failed">获取模型失败: %1$s</string>
+<string name="connected">已连接</string>
     <!-- ==================== 备份恢复 ==================== -->
     <string name="backup">备份</string>
     <string name="backup_settings">备份</string>
-    <string name="backup_desc">备份数据</string>
-    <string name="export_backup">导出备份</string>
+<string name="export_backup">导出备份</string>
     <string name="export_backup_desc">将数据导出为备份文件</string>
+    <string name="backup_scope_note">备份包含：歌单及其顺序、曲目用户态（喜欢 / 评分 / 播放次数 / 标签）、听歌统计、外观与 AI 端点设置。不包含：API Key、扫描目录、歌词与音效设置、每个 Agent 的独立配置、播放进度。</string>
     <string name="restore_backup">恢复备份</string>
     <string name="restore_backup_desc">导入之前导出的备份文件以恢复数据。</string>
+    <string name="restore_overwrites_note">恢复会覆盖当前歌单、曲目用户态与听歌统计。API Key、扫描目录、歌词与音效设置不在备份内，恢复后保持原样。</string>
     <string name="local_backup">本地备份</string>
     <string name="local_backup_desc">本地备份文件</string>
     <string name="no_local_backups">暂无本地备份</string>
@@ -384,15 +386,10 @@
     <string name="music_not_found">未找到音乐</string>
     <!-- 分类标签 -->
     <string name="genre">风格</string>
-    <string name="mood">情绪</string>
-    <string name="scene">场景</string>
-    <string name="era">年代</string>
-    <string name="personal_stats">个人</string>
+<string name="personal_stats">个人</string>
     <string name="year">年份</string>
     <string name="favorite">收藏</string>
     <string name="heart">心动</string>
-    <string name="heart_list">心动列表</string>
-    <string name="default_list">默认列表</string>
     <string name="labels">标签</string>
     <string name="early">早</string>
     <string name="end">末</string>
@@ -430,15 +427,17 @@
     <string name="played_at">于 %1$s 播放</string>
     <string name="no_data_available">暂无数据</string>
     <string name="no_data_loaded">数据未加载</string>
-    <string name="usage_data_empty">暂无使用数据</string>
+        <string name="db_too_new_title">数据库版本过高</string>
+    <string name="db_too_new_body">本应用支持的数据版本是 %1$d，而检测到的库版本是 %2$d（更新）。你的数据没有被修改：请升级到更新版本的应用，或从更早的备份恢复。</string>
+<string name="usage_data_empty">暂无使用数据</string>
+    <string name="usage_data_load_failed">这段时间的数据读取失败，请稍后重试</string>
     <string name="completed">已完成</string>
     <string name="incomplete">未完成</string>
     <string name="counts">次数</string>
     <string name="top_songs_in_playlists">歌单中最常播放</string>
     <string name="startup_count_label">启动次数</string>
     <string name="recommendation_mode">推荐</string>
-    <string name="generate_recommend_list">生成</string>
-    <!-- ==================== 引导页 ==================== -->
+<!-- ==================== 引导页 ==================== -->
     <string name="start_experience">开始</string>
     <string name="intro_step_1">欢迎</string>
     <string name="intro_step_1_desc">感谢选择 Hearable Music</string>
@@ -508,7 +507,8 @@
     <string name="agent_capsule_radio_desc">电台已开启，长按打开控制台</string>
     <string name="agent_monitor_title">Agent 看板</string>
     <string name="agent_monitor_token_usage">Token 用量</string>
-    <string name="agent_monitor_total_usage">累计总用量 · 账本全量</string>
+    <string name="agent_monitor_total_usage">近 30 天</string>
+    <string name="agent_monitor_token_clear_confirm">将删除 %1$s 条账本记录（自 %2$s 起），此操作不可撤销。</string>
     <string name="agent_monitor_quota_line">今日 %1$s · 剩余 %2$s · %3$d%%</string>
     <string name="agent_monitor_run_logs">运行日志</string>
     <string name="agent_monitor_log_count">%1$d 条 ›</string>
@@ -546,7 +546,7 @@
     <string name="agent_ai_agent_mgmt_header">Agent 管理</string>
     <string name="agent_ai_memory_header">记忆管理</string>
     <string name="agent_ai_free_tier">免费体验</string>
-    <string name="agent_ai_free_remaining">剩余 %1$d 次</string>
+    <string name="agent_ai_free_remaining">剩余 %1$s token</string>
     <string name="agent_ai_not_configured">未配置</string>
     <string name="agent_ai_custom_endpoint">自定义端点</string>
     <string name="agent_ai_paid_mode">付费模式</string>
@@ -598,6 +598,7 @@
     <string name="agent_cfg_endpoint_custom">独立端点</string>
     <string name="agent_cfg_endpoint_url_label">端点 URL</string>
     <string name="agent_cfg_model_label">模型</string>
+    <string name="agent_cfg_global_unavailable">全局端点不可用：未配置 API Key</string>
     <string name="agent_cfg_following_global">当前跟随全局 AI 设置</string>
     <string name="agent_cfg_loading">读取中…</string>
     <string name="agent_cfg_endpoint_value">端点: %1$s</string>
@@ -610,8 +611,6 @@
     <string name="agent_cfg_trust_act">代劳</string>
     <string name="agent_cfg_trust_silent">静默</string>
     <string name="agent_cfg_always_allow_count">已授权免确认工具：%1$d 项</string>
-    <string name="agent_cfg_step_budget">步数预算</string>
-    <string name="agent_cfg_step_budget_value">%1$d 步</string>
     <string name="agent_cfg_reco_params">推荐卡参数</string>
     <string name="agent_cfg_daily_count">每日数量</string>
     <string name="agent_cfg_daily_count_value">%1$d 张</string>
@@ -644,6 +643,7 @@
     <string name="card_anchor_not_playing">未播放</string>
     <string name="card_unknown">未知</string>
     <string name="card_enrich_mixed_group">混合组</string>
+    <string name="card_enrich_chunk"> · 分段 %1$d/%2$d</string>
     <string name="card_enrich_running">富化进行中</string>
     <string name="card_enrich_paused">富化已暂停</string>
     <string name="card_enrich_progress">处理 %1$d · 成功 %2$d · 失败 %3$d · %4$d%%</string>
@@ -676,7 +676,10 @@
     <string name="home_explore">探索</string>
     <string name="home_today_reco">今日推荐</string>
     <string name="home_private_reco">私人推荐</string>
+    <string name="home_reco_unavailable">额度不足</string>
     <string name="play_all">播放全部</string>
+    <string name="shuffle_play_button_desc">随机播放</string>
+    <string name="order_play_button_desc">顺序播放</string>
     <string name="reco_label_daily">每日推荐 · 共 %1$d 首</string>
     <string name="reco_label_private">私人推荐 · 共 %1$d 首</string>
     <string name="reco_hero_private">为你而选</string>
@@ -727,6 +730,7 @@
     <string name="usage_scenario">场景</string>
     <string name="usage_rank">排行（%1$s）</string>
     <string name="usage_recent">最近（%1$s）</string>
+    <string name="heatmap_weeks">最近 %1$d 周</string>
     <string name="usage_agent_awareness">Agent 对你的认知</string>
     <string name="usage_agent_awareness_empty">再听一段时间音乐，Agent 就会形成对你的认知。</string>
     <string name="usage_peak_night">深夜 %1$s 点是你最常听歌的时段</string>
@@ -795,6 +799,7 @@
     <string name="card_avg_minutes">%1$d 分钟</string>
     <string name="card_avg_hours">%1$s 小时</string>
     <string name="card_narrative_avg_daily">日均听歌 %1$s</string>
+    <string name="card_narrative_header">%1$s听歌报告</string>
     <string name="card_ann_years_ago_today">%1$d 年前的今天</string>
     <string name="card_ann_years_ago_playlist">%1$d 年前建的歌单</string>
     <string name="card_ann_years_ago_short">年前</string>
@@ -821,4 +826,14 @@
     <string name="intro_skip_permission">稍后再说</string>
     <string name="library_permission_required">未授予音频读取权限，无法扫描音乐库</string>
     <string name="go_to_settings">去设置</string>
+
+
+    <!-- 播放页电台入口（2026-11-03） -->
+    <string name="radio_card_open_console">查看节目单</string>
+    <string name="radio_card_end_session">结束这一档</string>
+    <string name="radio_entry_seed_title">以此歌为起点</string>
+    <string name="radio_entry_seed_desc">本地先排一批，AI 接着排；接在当前曲之后</string>
+    <string name="settings_group_data">数据与备份</string>
+    <string name="settings_group_appearance">外观与播放</string>
+    <string name="settings_group_ai">AI 伙伴</string>
 </resources>

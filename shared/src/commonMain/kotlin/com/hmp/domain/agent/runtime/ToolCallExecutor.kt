@@ -1,18 +1,18 @@
 package com.hmp.domain.agent.runtime
 
-import com.hmp.domain.agent.port.AuditEntry
-import com.hmp.domain.agent.port.ConfirmGate
-import com.hmp.domain.agent.port.ConfirmOutcome
-import com.hmp.domain.agent.port.ConfirmRequest
-import com.hmp.domain.agent.port.AuditLogPort
-import com.hmp.domain.agent.port.LlmEvent
-import com.hmp.domain.agent.port.LlmMessage
 import com.hmp.domain.agent.policy.AgentPolicy
 import com.hmp.domain.agent.policy.PermissionDecision
 import com.hmp.domain.agent.policy.PolicyGuard
+import com.hmp.domain.agent.port.AuditEntry
+import com.hmp.domain.agent.port.AuditLogPort
+import com.hmp.domain.agent.port.ConfirmGate
+import com.hmp.domain.agent.port.ConfirmOutcome
+import com.hmp.domain.agent.port.ConfirmRequest
+import com.hmp.domain.agent.port.LlmEvent
+import com.hmp.domain.agent.port.LlmMessage
+import com.hmp.domain.agent.tool.spec.ToolRegistry
 import com.hmp.log.HmpLog
 import com.hmp.log.LogTag
-import com.hmp.domain.agent.tool.spec.ToolRegistry
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -28,6 +28,17 @@ import kotlinx.serialization.json.jsonObject
  *
  * 拆自 MasterAgent 的 decideChatApprovals() + executeChatOne() 两个私有方法。
  */
+/**
+ * 一批 toolCall 的权限结果（2026-11-13）。
+ *
+ * [timedOut] 是用户未在时限内确认的 id：跳过该项并结束本轮；
+ * 与 `approvals[id] == false`（用户明确拒绝）区分，后者不回拨信任、也不结束本轮。
+ */
+data class ApprovalBatch(
+    val approvals: Map<String, Boolean>,
+    val timedOut: Set<String> = emptySet(),
+)
+
 internal class ToolCallExecutor(
     private val registry: ToolRegistry,
     private val policyGuard: PolicyGuard? = null,
@@ -53,16 +64,17 @@ internal class ToolCallExecutor(
         toolCalls: List<LlmEvent.ToolCall>,
         taskId: Long? = null,
         onAllowAlways: (Set<String>) -> Unit = {},
-    ): Map<String, Boolean> {
+    ): ApprovalBatch {
         val policyGuard = policyGuard
         val confirmGate = agentPolicy.confirmGate
 
         if (policyGuard == null) {
             // 无 policyGuard 时（比如 DirectToolExecutor 路径 / 测试注入）——全自动通过
-            return toolCalls.associate { it.id to true }
+            return ApprovalBatch(toolCalls.associate { it.id to true })
         }
 
         val approvals = mutableMapOf<String, Boolean>()
+        val timedOut = mutableSetOf<String>()
         val pending = mutableListOf<LlmEvent.ToolCall>()
 
         for (tc in toolCalls) {
@@ -70,9 +82,12 @@ internal class ToolCallExecutor(
             val decision = policyGuard.decide(agentPolicy, tc.name, tool.permissionLevel, taskId)
             when (decision) {
                 is PermissionDecision.AllowSilent,
-                is PermissionDecision.AllowWithNotify -> approvals[tc.id] = true
+                is PermissionDecision.AllowWithNotify,
+                -> approvals[tc.id] = true
+
                 is PermissionDecision.RequireConfirm -> pending += tc
-                is PermissionDecision.Deny -> approvals[tc.id] = false  // Phase1 Agent 身份门拒 / Phase2 策略拒
+
+                is PermissionDecision.Deny -> approvals[tc.id] = false // Phase1 Agent 身份门拒 / Phase2 策略拒
             }
         }
 
@@ -88,9 +103,13 @@ internal class ToolCallExecutor(
                         ConfirmRequest(
                             toolName = tc.name,
                             argsSummary = summarizeArgs(tc.argumentsJson),
-                            permissionLevel = registry.find(tc.name)!!.permissionLevel,
+                            // 上文 `?: continue` 已保证 pending 只含 registry 里存在的工具；
+                            // 用 requireNotNull 而不是 !!，让未来改坏这个不变式时拿到可读消息。
+                            permissionLevel = requireNotNull(registry.find(tc.name)) {
+                                "待确认工具 ${tc.name} 不在 registry 里（pending 应只由已解析的工具构成）"
+                            }.permissionLevel,
                         )
-                    }
+                    },
                 )
                 HmpLog.d(LogTag.AgentTool) { "🛠️ confirm outcomes=$outcomes" }
 
@@ -102,14 +121,22 @@ internal class ToolCallExecutor(
                             approvals[tc.id] = true
                             // AllowOnce 不改变 trustLevel——单次确认无论多少次都不应累积信任
                         }
+
                         ConfirmOutcome.AllowAlways -> {
                             approvals[tc.id] = true
                             alwaysAllowCandidates += tc.name
-                            trustLedger?.onActionAccepted(tc.name)  // 永远允许 → 触发信任累加
+                            trustLedger?.onActionAccepted(tc.name) // 永远允许 → 触发信任累加
                         }
+
                         ConfirmOutcome.Deny -> {
                             approvals[tc.id] = false
-                            trustLedger?.onActionRejected(tc.name)  // 拒绝 → 回拨信任
+                            trustLedger?.onActionRejected(tc.name) // 拒绝 → 回拨信任
+                        }
+
+                        ConfirmOutcome.Timeout -> {
+                            approvals[tc.id] = false
+                            timedOut += tc.id
+                            // 超时不是用户拒绝：不回拨信任，由 ReActLoop 结束本轮
                         }
                     }
                 }
@@ -119,7 +146,7 @@ internal class ToolCallExecutor(
             }
         }
 
-        return approvals
+        return ApprovalBatch(approvals = approvals, timedOut = timedOut)
     }
 
     // ===== 执行单个 toolCall =====
@@ -137,23 +164,46 @@ internal class ToolCallExecutor(
         messages: MutableList<LlmMessage>? = null,
         taskId: Long? = null,
         approved: Boolean? = null,
+        timedOut: Boolean = false,
     ): ToolExecutionRecord {
         val tool = registry.find(tc.name)
         if (tool == null) {
-            auditLog?.record(AuditEntry(
-                tool = tc.name, outcome = "skipped",
-                reason = "未知工具，跳过", taskId = taskId,
-            ))
+            auditLog?.record(
+                AuditEntry(
+                    tool = tc.name,
+                    outcome = "skipped",
+                    reason = "未知工具，跳过",
+                    taskId = taskId,
+                ),
+            )
             messages?.appendToolResult(tc, "（未知工具，已跳过）")
             return ToolExecutionRecord(tc.name, "skipped", "未知工具")
         }
 
+        if (timedOut) {
+            auditLog?.record(
+                AuditEntry(
+                    tool = tc.name,
+                    outcome = "timeout",
+                    reason = "用户未在时限内确认",
+                    argsHash = argsHash(tc.name, tc.argumentsJson),
+                    taskId = taskId,
+                ),
+            )
+            messages?.appendToolResult(tc, "（确认超时：用户未在时限内回应，该操作已跳过；本轮对话到此结束）")
+            return ToolExecutionRecord(tc.name, "timeout", "确认超时")
+        }
+
         if (approved != null && !approved) {
-            auditLog?.record(AuditEntry(
-                tool = tc.name, outcome = "refused",
-                reason = "用户否决", argsHash = argsHash(tc.name, tc.argumentsJson),
-                taskId = taskId,
-            ))
+            auditLog?.record(
+                AuditEntry(
+                    tool = tc.name,
+                    outcome = "refused",
+                    reason = "用户否决",
+                    argsHash = argsHash(tc.name, tc.argumentsJson),
+                    taskId = taskId,
+                ),
+            )
             messages?.appendToolResult(tc, "（用户拒绝执行，已跳过）")
             return ToolExecutionRecord(tc.name, "refused", "用户拒绝")
         }
@@ -161,13 +211,15 @@ internal class ToolCallExecutor(
         return try {
             val args = parseArgsStrict(tc, json)
             val result = registry.executeTool(tc.name, args)
-            auditLog?.record(AuditEntry(
-                tool = tc.name,
-                outcome = if (result.success) "success" else "failed",
-                reason = result.failureReason ?: result.summary,
-                argsHash = argsHash(tc.name, tc.argumentsJson),
-                taskId = taskId,
-            ))
+            auditLog?.record(
+                AuditEntry(
+                    tool = tc.name,
+                    outcome = if (result.success) "success" else "failed",
+                    reason = result.failureReason ?: result.summary,
+                    argsHash = argsHash(tc.name, tc.argumentsJson),
+                    taskId = taskId,
+                ),
+            )
             messages?.appendToolResult(tc, result.summary)
             ToolExecutionRecord(
                 toolName = tc.name,
@@ -176,14 +228,17 @@ internal class ToolCallExecutor(
                 detail = result.detail,
             )
         } catch (ce: CancellationException) {
-            throw ce  // 协程取消不吞：吞掉会继续执行剩余 toolCalls 并写库（同 LlmCallExecutor 的约定）
+            throw ce // 协程取消不吞：吞掉会继续执行剩余 toolCalls 并写库（同 LlmCallExecutor 的约定）
         } catch (e: Exception) {
-            auditLog?.record(AuditEntry(
-                tool = tc.name, outcome = "failed",
-                reason = "执行异常: ${e.message}",
-                argsHash = argsHash(tc.name, tc.argumentsJson),
-                taskId = taskId,
-            ))
+            auditLog?.record(
+                AuditEntry(
+                    tool = tc.name,
+                    outcome = "failed",
+                    reason = "执行异常: ${e.message}",
+                    argsHash = argsHash(tc.name, tc.argumentsJson),
+                    taskId = taskId,
+                ),
+            )
             messages?.appendToolResult(tc, "（执行失败，已跳过）")
             ToolExecutionRecord(tc.name, "failed", "执行异常")
         }
@@ -192,18 +247,22 @@ internal class ToolCallExecutor(
     // ===== 工具方法 =====
 
     private fun summarizeArgs(args: String): String = args.take(80)
-    private fun argsHash(tool: String, args: String): String =
-        (tool.hashCode() * 31 + args.hashCode()).toUInt().toString(16)
+    private fun argsHash(tool: String, args: String): String = (tool.hashCode() * 31 + args.hashCode()).toUInt().toString(16)
 
     private fun MutableList<LlmMessage>.appendToolResult(
         tc: LlmEvent.ToolCall,
         content: String,
     ) {
         if (!trackMessages) return
+        val capped = com.hmp.domain.agent.config.EngineDefaults.MAX_TOOL_RESULT_CHARS
+        val safe = com.hmp.domain.agent.port.PromptSafety.block(
+            content = com.hmp.domain.agent.port.PromptSafety.clamp(content, capped),
+            label = "tool:${tc.name}",
+        )
         this += LlmMessage(
             role = "tool",
             toolCallId = tc.id,
-            content = content,
+            content = safe,
         )
     }
 
@@ -222,9 +281,12 @@ internal class ToolCallExecutor(
             json: Json = defaultJson,
         ): kotlinx.serialization.json.JsonObject? = runCatching {
             json.parseToJsonElement(tc.argumentsJson).let {
-                if (it is kotlinx.serialization.json.JsonObject) it
-                else kotlinx.serialization.json.buildJsonObject {
-                    put("raw", kotlinx.serialization.json.JsonPrimitive(tc.argumentsJson))
+                if (it is kotlinx.serialization.json.JsonObject) {
+                    it
+                } else {
+                    kotlinx.serialization.json.buildJsonObject {
+                        put("raw", kotlinx.serialization.json.JsonPrimitive(tc.argumentsJson))
+                    }
                 }
             }
         }.getOrNull()

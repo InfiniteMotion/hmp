@@ -1,11 +1,4 @@
 package com.hearablemusic.player.ui.agent.cards
-import com.hearablemusic.player.ui.generated.resources.card_enrich_mixed_group
-import com.hearablemusic.player.ui.generated.resources.card_enrich_paused
-import com.hearablemusic.player.ui.generated.resources.card_enrich_progress
-import com.hearablemusic.player.ui.generated.resources.card_enrich_running
-import com.hearablemusic.player.ui.generated.resources.Res
-import org.jetbrains.compose.resources.stringResource
-
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -29,13 +22,21 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
+import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
+import com.hearablemusic.player.ui.generated.resources.Res
+import com.hearablemusic.player.ui.generated.resources.card_enrich_chunk
+import com.hearablemusic.player.ui.generated.resources.card_enrich_mixed_group
+import com.hearablemusic.player.ui.generated.resources.card_enrich_paused
+import com.hearablemusic.player.ui.generated.resources.card_enrich_progress
+import com.hearablemusic.player.ui.generated.resources.card_enrich_running
 import com.hmp.domain.agent.card.EnrichTrackingContent
 import com.hmp.domain.agent.card.SlideCard
-
-
+import org.jetbrains.compose.resources.stringResource
 
 // ═══════════════════════════════════════════════════════════════════
 // 家族 E：ENRICH_TRACKING —— 富化进度追踪卡
@@ -48,14 +49,25 @@ internal fun FamilyEnrichTrackingCard(
     onCardClick: ((SlideCard) -> Unit)? = null,
     onLongClick: ((SlideCard) -> Unit)? = null,
 ) {
+    val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     val c = card.content as EnrichTrackingContent
     val pct = if (c.currentUnitSize > 0) (c.processed * 100 / c.currentUnitSize) else 0
     val isRunning = c.active
     val artistLabel = c.currentArtist?.let { if (it == "MIXED_GROUP") stringResource(Res.string.card_enrich_mixed_group) else it }
-    val chunkLabel = if (c.chunkTotal > 0) " · chunk ${c.chunkIndex}/${c.chunkTotal}" else ""
+    val chunkLabel = if (c.chunkTotal > 0) {
+        stringResource(Res.string.card_enrich_chunk, c.chunkIndex, c.chunkTotal)
+    } else {
+        ""
+    }
+    val typo = LocalHmpTypo.current
 
     // 点击手势统一处理（RadioStatus 同款）
-    val clickMod = modifier.clip(RoundedCornerShape(25.dp)).let { m ->
+    val clickMod = modifier.clip(RoundedCornerShape(pSection)).let { m ->
         when {
             onLongClick != null -> m.pointerInput(card.cardId) {
                 detectTapGestures(
@@ -63,15 +75,19 @@ internal fun FamilyEnrichTrackingCard(
                     onTap = { /* 短按留给 Pager 手势 */ },
                 )
             }
+
             onCardClick != null -> m.clickable { onCardClick.invoke(card) }
+
             else -> m
         }
     }
 
     Card(
         modifier = clickMod,
-        shape = RoundedCornerShape(25.dp),
+        shape = RoundedCornerShape(pSection),
         colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+        // 与全项目其它 Card 一致：关闭 Material3 默认 1dp 阴影（深底上会在圆角边缘显出一圈假描边）
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Box(
             modifier = Modifier
@@ -88,10 +104,10 @@ internal fun FamilyEnrichTrackingCard(
                                 MaterialTheme.colorScheme.outline.copy(alpha = 0.12f),
                                 MaterialTheme.colorScheme.outline.copy(alpha = 0.04f),
                             )
-                        }
-                    )
+                        },
+                    ),
                 )
-                .padding(horizontal = 20.dp, vertical = 18.dp),
+                .padding(horizontal = pCozy, vertical = pCozy),
         ) {
             // 本卡是"信息块 + 进度块"两段式。用 SpaceBetween 在大卡里同样会把两块推到
             // 上下两端、中间空出一条 → 改为 Center 分组，两段之间只留固定间隔。
@@ -99,19 +115,18 @@ internal fun FamilyEnrichTrackingCard(
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.Center,
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(pCompact)) {
                     // 标题
                     Text(
                         text = if (isRunning) stringResource(Res.string.card_enrich_running) else stringResource(Res.string.card_enrich_paused),
-                        style = MaterialTheme.typography.headlineSmall,
+                        style = typo.subtitle,
                         color = if (isRunning) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                        fontWeight = FontWeight.SemiBold,
                     )
                     // 歌手 + chunk
                     if (artistLabel != null) {
                         Text(
                             text = "$artistLabel$chunkLabel",
-                            style = MaterialTheme.typography.bodyLarge,
+                            style = typo.body,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -120,22 +135,22 @@ internal fun FamilyEnrichTrackingCard(
                     // 当前阶段
                     Text(
                         text = c.phase,
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = typo.body,
                         color = if (isRunning) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
                     )
                 }
-                Spacer(Modifier.height(28.dp))
+                Spacer(Modifier.height(pSection))
                 Column {
                     LinearProgressIndicator(
                         progress = { pct / 100f },
-                        modifier = Modifier.fillMaxWidth().height(8.dp),
+                        modifier = Modifier.fillMaxWidth().height(pCompact),
                         color = if (isRunning) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
                         trackColor = MaterialTheme.colorScheme.surfaceVariant,
                     )
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(pCompact))
                     Text(
                         text = stringResource(Res.string.card_enrich_progress, c.processed, c.success, c.failed, pct),
-                        style = MaterialTheme.typography.bodySmall,
+                        style = typo.footnote,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }

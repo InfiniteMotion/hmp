@@ -2,7 +2,6 @@ package com.hearablemusic.player.ui.agent.cards
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -36,10 +35,14 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import com.hearablemusic.player.ui.common.design.animation.HmpMotion
+import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
+import com.hearablemusic.player.ui.common.util.rememberHapticFeedback
 import com.hmp.data.database.currentTimeMillis
 import com.hmp.domain.agent.card.SlideCard
 import com.hmp.domain.agent.card.SlideType
-import com.hearablemusic.player.ui.common.util.rememberHapticFeedback
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -67,16 +70,18 @@ import kotlinx.coroutines.launch
 private const val CF_AUTO_ROTATE_MS = 4000L
 private const val CF_USER_LOCK_MS = 5000L
 private const val CF_DRAG_THRESHOLD_PX = 70f
+
 /** 甩动速度阈值（px/ms）：超过则即使位移不足也翻页 */
 private const val CF_FLING_VELOCITY_PX_PER_MS = 1.2f
+
 /** 估速时忽略超过此值的事件间隔（ms）—— 停顿后的首个 delta 不代表速度 */
 private const val CF_VELOCITY_WINDOW_MS = 100f
 
 /**
- * 落定动画：带一点点回弹的弹簧。
- * dampingRatio 0.8 略欠阻尼（翻页有"吸住"的重量感），stiffness 420 让中短距离落定干脆不拖沓。
+ * 落定动画：带一点点回弹的弹簧（统一走 `HmpMotion.snappySpring`，阻尼 0.7 / 刚度 400）。
+ * 原调参 0.8 / 420 与 snappy 档接近，归并后翻页仍保留"吸住"的重量感。
  */
-private val settleSpec = spring<Float>(dampingRatio = 0.8f, stiffness = 420f)
+private val settleSpec = HmpMotion.snappySpring<Float>()
 
 /**
  * 垂直卡片堆叠。
@@ -84,18 +89,26 @@ private val settleSpec = spring<Float>(dampingRatio = 0.8f, stiffness = 420f)
  * @param modifier 容器 modifier。**容器高度决定卡高**（见 [CardStackTuning.cardHeightFraction]）。
  * @param tuning 视觉调参包，横竖屏各一套（[CardStackTuning.Landscape] / [CardStackTuning.Portrait]）
  * @param onCardClick 卡片点击回调
- * @param permanentLock 外部强制锁定（电台激活）
  */
 @Composable
 internal fun HelloCardCoverflow(
     modifier: Modifier = Modifier,
     tuning: CardStackTuning = CardStackTuning.Landscape,
     onCardClick: ((SlideCard) -> Unit)? = null,
-    permanentLock: Boolean = false,
 ) {
+    val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pHair = proportional?.em(ProportionalSteps.HAIR) ?: metrics.hair
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
     val state = rememberHelloCardsState()
     val cards = state.cards
-    val locked = permanentLock || state.permanentLock
+    // 播放聚焦态：播放开始滑到 ANCHOR 并停轮播；用户手动拖走后置 false（恢复轮播）。
+    var focusAnchor by remember { mutableStateOf(false) }
+    // 电台锁的「用户拖走」解除标记：两个锁的语义现已统一 —— 锁定只负责"滑过去 + 停轮播"，
+    // 用户一旦主动拖拽就视为接管，轮播恢复（电台重新激活时重置）。
+    var radioLockBroken by remember { mutableStateOf(false) }
+    val locked = (state.permanentLock && !radioLockBroken) || focusAnchor
 
     // 当前"焦点索引"（浮点：拖动时是中间值，动画/静止时是整数）。
     // ⚠️ 循环模式下这个值是**不钳制**的：它可以无限增大/减小，通过 ringDelta()
@@ -137,9 +150,27 @@ internal fun HelloCardCoverflow(
         }
     }
 
+    // 电台锁重新激活（或关闭）时，清掉"已被拖走"的标记，下一次仍会滑过去。
+    LaunchedEffect(state.permanentLock) {
+        radioLockBroken = false
+    }
+
     // 永久锁（电台激活）—— 滑到 RADIO_STATUS 并停住（**只停自动轮播，不限制拖拽**）。
     // 用 ringDelta 取环形最短路径：从第 1 张滑到第 n-1 张时，应该**往回**走一格，
     // 而不是绕一整圈。
+    // 播放聚焦（与「电台永久锁」同构）：播放开始时滑到 ANCHOR 卡并停掉轮播。
+    // 只在 isPlaying 变化时触发一次 —— 用户随后手动拖走会置 focusAnchor = false，
+    // 轮播随之恢复，不会被强行弹回。
+    LaunchedEffect(state.isPlaying, cards.size) {
+        focusAnchor = state.isPlaying
+        if (!focusAnchor || cards.isEmpty()) return@LaunchedEffect
+        val idx = cards.indexOfFirst { it.type == SlideType.ANCHOR }
+        if (idx < 0) return@LaunchedEffect
+        val delta = ringDelta(idx.toFloat() - offset.value, cards.size)
+        offset.animateTo(offset.value + delta, animationSpec = settleSpec)
+        offset.snapTo(normalize(offset.value, cards.size))
+    }
+
     LaunchedEffect(locked, cards.size) {
         if (!locked || cards.isEmpty()) return@LaunchedEffect
         val idx = cards.indexOfFirst { it.type == SlideType.RADIO_STATUS }
@@ -159,9 +190,11 @@ internal fun HelloCardCoverflow(
             cardWidth = maxWidth
             cardHeight = maxHeight
         } else {
-            // 横屏：按容器高定卡高，卡宽 = 卡高 × aspect（受容器宽封顶）
+            // 横屏：按容器高定卡高，卡宽 = 卡高 × aspect。
+            // 必须再用容器宽封顶 —— 否则窄栏里卡片比栏还宽、左右被 clip 裁掉（看起来像"比例偏小"）。
             val h = (maxHeight.value * tuning.cardHeightFraction)
                 .coerceAtMost(tuning.maxCardHeightDp)
+                .coerceAtMost(maxWidth.value / tuning.aspect)
             cardHeight = h.dp
             cardWidth = cardHeight * tuning.aspect
         }
@@ -182,11 +215,11 @@ internal fun HelloCardCoverflow(
                 //    （用户裁定"锁定也循环"）。故 pointerInput 的 key 里去掉 locked。
                 .pointerInput(cards.size) {
                     if (cards.size <= 1) return@pointerInput
-                    var acc = 0f        // 本次拖拽累计位移（px）
-                    var vTime = 0L      // 上一定位事件的时间戳（估速用）
-                    var velocity = 0f   // 松手瞬间的速度（px/ms）
-                    var total = 0f      // 本次拖拽累计绝对位移（区分"点按"与"拖动"）
-                    var startIndex = 0  // 拖拽起点的整数格（翻页目标以此为基准，避免跳两格）
+                    var acc = 0f // 本次拖拽累计位移（px）
+                    var vTime = 0L // 上一定位事件的时间戳（估速用）
+                    var velocity = 0f // 松手瞬间的速度（px/ms）
+                    var total = 0f // 本次拖拽累计绝对位移（区分"点按"与"拖动"）
+                    var startIndex = 0 // 拖拽起点的整数格（翻页目标以此为基准，避免跳两格）
                     val threshold = CF_DRAG_THRESHOLD_PX
 
                     fun settle(target: Float) {
@@ -208,7 +241,10 @@ internal fun HelloCardCoverflow(
 
                     detectVerticalDragGestures(
                         onDragStart = {
-                            acc = 0f; vTime = 0L; velocity = 0f; total = 0f
+                            acc = 0f
+                            vTime = 0L
+                            velocity = 0f
+                            total = 0f
                             // 起点格必须在此刻取：拖动中 offset 是小数，
                             // 若在 onDragEnd 再 round，1.6 会算成 2、再 +1 变 3（跳两格）。
                             startIndex = offset.value.roundToIntCompat()
@@ -223,8 +259,11 @@ internal fun HelloCardCoverflow(
                                 kotlin.math.abs(velocity) > CF_FLING_VELOCITY_PX_PER_MS
                             if (pageTurn) {
                                 // 翻一格：方向由位移（或甩动方向）决定，基准是**起点格**
-                                val dir = if (acc != 0f) (if (acc < 0) 1 else -1)
-                                else (if (velocity < 0) 1 else -1)
+                                val dir = if (acc != 0f) {
+                                    (if (acc < 0) 1 else -1)
+                                } else {
+                                    (if (velocity < 0) 1 else -1)
+                                }
                                 settle((startIndex + dir).toFloat())
                             } else {
                                 // ⚠️ 未过阈值也必须吸附回最近整点 ——
@@ -243,6 +282,9 @@ internal fun HelloCardCoverflow(
                         // 手势被系统打断（如父级滚动抢占）时同样要落定，否则卡停在半路
                         onDragCancel = { settleToNearest() },
                         onVerticalDrag = { _, delta ->
+                            // 用户主动拖拽 → 解除播放聚焦与电台锁，恢复自动轮播
+                            focusAnchor = false
+                            radioLockBroken = true
                             acc += delta
                             total += kotlin.math.abs(delta)
                             // 估速：用 delta / Δt，Δt 取事件间隔；忽略过大的间隔（停顿后首个 delta 不代表速度）
@@ -275,73 +317,84 @@ internal fun HelloCardCoverflow(
             val base = center.roundToIntCompat()
             val n = cards.size
 
-            if (n > 0) for (step in -2..2) {
-                val rawIndex = base + step
-                val d = rawIndex - center                // 展开索引下的带符号距离：>0 在下方
-                val absD = kotlin.math.abs(d)
-                if (absD > 2.5f) continue
-                val cardIndex = ((rawIndex % n) + n) % n // 环形取模 → 真实卡号
-                val eased = FastOutSlowInEasing.transform(absD.coerceIn(0f, 1f))
-                val isCenter = absD < 0.5f
+            if (n > 0) {
+                for (step in -2..2) {
+                    // 单卡不成环：只有一张时不渲染 ±1 / ±2 的「邻卡」，否则会把本卡
+                    // 复制到上下邻卡位（横屏 neighborAlpha > 0 时肉眼可见）。
+                    if (n == 1 && step != 0) continue
+                    val rawIndex = base + step
+                    val d = rawIndex - center // 展开索引下的带符号距离：>0 在下方
+                    val absD = kotlin.math.abs(d)
+                    if (absD > 2.5f) continue
+                    val cardIndex = ((rawIndex % n) + n) % n // 环形取模 → 真实卡号
+                    val eased = FastOutSlowInEasing.transform(absD.coerceIn(0f, 1f))
+                    val isCenter = absD < 0.5f
 
-                // 离开缩小 / 进入放大：分两段连续缩放。
-                //   段① |d| ∈ [0,1]：1 → neighborScale（中心 → 邻卡位）
-                //   段② |d| ∈ [1,2]：1 → exitScale（邻卡位 → 更外侧，即"离开时继续缩小"）
-                // 两段相乘，故 |d|=1 处恰为 neighborScale、|d|≥2 处为 neighborScale × exitScale。
-                val nearT = eased                                   // 0→1 段已由 eased 提供
-                val farEased = FastOutSlowInEasing.transform(((absD - 1f) / 1f).coerceIn(0f, 1f))
-                val scale = (1f - nearT * (1f - tuning.neighborScale)) *
-                    (1f - farEased * (1f - tuning.exitScale))
-                // alpha 只走一段：到邻卡位即降到 neighborAlpha 后不再继续淡（再往外已基本出画）
-                val alpha = 1f - nearT * (1f - tuning.neighborAlpha)
-                val rotX = if (d > 0) -tuning.neighborRotation * eased
-                else tuning.neighborRotation * eased
+                    // 离开缩小 / 进入放大：分两段连续缩放。
+                    //   段① |d| ∈ [0,1]：1 → neighborScale（中心 → 邻卡位）
+                    //   段② |d| ∈ [1,2]：1 → exitScale（邻卡位 → 更外侧，即"离开时继续缩小"）
+                    // 两段相乘，故 |d|=1 处恰为 neighborScale、|d|≥2 处为 neighborScale × exitScale。
+                    val nearT = eased // 0→1 段已由 eased 提供
+                    val farEased = FastOutSlowInEasing.transform(((absD - 1f) / 1f).coerceIn(0f, 1f))
+                    val scale = (1f - nearT * (1f - tuning.neighborScale)) *
+                        (1f - farEased * (1f - tuning.exitScale))
+                    // alpha 只走一段：到邻卡位即降到 neighborAlpha 后不再继续淡（再往外已基本出画）
+                    val alpha = 1f - nearT * (1f - tuning.neighborAlpha)
+                    val rotX = if (d > 0) {
+                        -tuning.neighborRotation * eased
+                    } else {
+                        tuning.neighborRotation * eased
+                    }
 
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .width(cardWidth)
-                        .height(cardHeight)
-                        // 手动定位：把卡片中心按 `d × stepPx` 纵向偏移
-                        .layout { measurable, constraints ->
-                            val p = measurable.measure(constraints)
-                            layout(p.width, p.height) {
-                                p.placeRelative(
-                                    x = (constraints.maxWidth - p.width) / 2,
-                                    y = ((constraints.maxHeight - p.height) / 2 + (d * stepPx)).toInt(),
-                                )
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .width(cardWidth)
+                            .height(cardHeight)
+                            // 手动定位：把卡片中心按 `d × stepPx` 纵向偏移
+                            .layout { measurable, constraints ->
+                                val p = measurable.measure(constraints)
+                                layout(p.width, p.height) {
+                                    p.placeRelative(
+                                        x = (constraints.maxWidth - p.width) / 2,
+                                        y = ((constraints.maxHeight - p.height) / 2 + (d * stepPx)).toInt(),
+                                    )
+                                }
                             }
+                            // 层序：离中心越近越高（修正"后页盖前页"）
+                            .zIndex(10f - absD)
+                            .graphicsLayer {
+                                // 斜倚堆叠：旋转轴钉在邻卡的**内缘**（贴中卡那条边）——
+                                //   上邻卡（d<0）绕下缘、下邻卡（d>0）绕上缘。内缘位置不随缩放/旋转移动，
+                                //   卡像 panel 斜靠在中卡上下，外缘向后收进容器。
+                                // 中卡（|d|<0.5 视觉上）scale=1、rotation=0，轴点取哪都不影响渲染。
+                                transformOrigin = when {
+                                    !tuning.leanNeighbors -> TransformOrigin.Center
+                                    d < 0f -> TransformOrigin(0.5f, 1f)
+                                    else -> TransformOrigin(0.5f, 0f)
+                                }
+                                cameraDistance = tuning.cameraDistance
+                                rotationX = rotX
+                                scaleX = scale
+                                scaleY = scale
+                                this.alpha = alpha
+                            },
+                    ) {
+                        // key(cardId)：循环取模会让**同一槽位**在不同时刻轮到不同卡。
+                        // 若不显式给 key，Compose 按"槽位"复用节点 —— 归一化（5.0→0.0）时
+                        // 槽位里换了一张卡，卡内的状态（如 AsyncImage 已加载的封面）会被错误继承/重置。
+                        // 用 cardId 作 key，保证"同一张卡无论滚到哪个槽位"都复用同一个 composition。
+                        key(cards[cardIndex].cardId) {
+                            FamilyDispatch(
+                                card = cards[cardIndex],
+                                trackLookup = state.trackLookup,
+                                modifier = Modifier.fillMaxSize(),
+                                onCardClick = onCardClick,
+                                isCurrentPage = isCenter,
+                                radioMessage = state.radioMessage,
+                                radioCard = state.radioCard,
+                            )
                         }
-                        // 层序：离中心越近越高（修正"后页盖前页"）
-                        .zIndex(10f - absD)
-                        .graphicsLayer {
-                            // 斜倚堆叠：旋转轴钉在邻卡的**内缘**（贴中卡那条边）——
-                            //   上邻卡（d<0）绕下缘、下邻卡（d>0）绕上缘。内缘位置不随缩放/旋转移动，
-                            //   卡像 panel 斜靠在中卡上下，外缘向后收进容器。
-                            // 中卡（|d|<0.5 视觉上）scale=1、rotation=0，轴点取哪都不影响渲染。
-                            transformOrigin = when {
-                                !tuning.leanNeighbors -> TransformOrigin.Center
-                                d < 0f -> TransformOrigin(0.5f, 1f)
-                                else -> TransformOrigin(0.5f, 0f)
-                            }
-                            cameraDistance = tuning.cameraDistance
-                            rotationX = rotX
-                            scaleX = scale
-                            scaleY = scale
-                            this.alpha = alpha
-                        },
-                ) {
-                    // key(cardId)：循环取模会让**同一槽位**在不同时刻轮到不同卡。
-                    // 若不显式给 key，Compose 按"槽位"复用节点 —— 归一化（5.0→0.0）时
-                    // 槽位里换了一张卡，卡内的状态（如 AsyncImage 已加载的封面）会被错误继承/重置。
-                    // 用 cardId 作 key，保证"同一张卡无论滚到哪个槽位"都复用同一个 composition。
-                    key(cards[cardIndex].cardId) {
-                        FamilyDispatch(
-                            card = cards[cardIndex],
-                            modifier = Modifier.fillMaxSize(),
-                            onCardClick = onCardClick,
-                            isCurrentPage = isCenter,
-                        )
                     }
                 }
             }
@@ -351,20 +404,20 @@ internal fun HelloCardCoverflow(
             Column(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
-                    .padding(end = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                    .padding(end = pMicro),
+                verticalArrangement = Arrangement.spacedBy(pMicro),
             ) {
                 cards.forEachIndexed { index, _ ->
                     // 高亮判据也必须走**环形距离**：直接用 |index − offset| 在循环模式下会跳
-                    //（offset 归一化到 0 附近时，最后一张的点会错误地熄灭）。
+                    // （offset 归一化到 0 附近时，最后一张的点会错误地熄灭）。
                     val active = kotlin.math.abs(ringDelta(index.toFloat() - offset.value, n)) < 0.5f
                     Box(
                         modifier = Modifier
-                            .size(if (active) 6.dp else 4.dp)
-                            .clip(RoundedCornerShape(3.dp))
+                            .size(pMicro)
+                            .clip(RoundedCornerShape(pHair))
                             .background(
-                                if (active) dotColor else dotColor.copy(alpha = 0.3f)
-                            )
+                                if (active) dotColor else dotColor.copy(alpha = 0.3f),
+                            ),
                     )
                 }
             }

@@ -1,11 +1,10 @@
 package com.hmp.data.mapper
 
-import com.hmp.data.database.Playlist as PlaylistEntity
-import com.hmp.data.database.PlaylistItem as PlaylistItemEntity
 import com.hmp.domain.playlist.Playlist
-import com.hmp.domain.playlist.PlaylistItem
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import com.hmp.data.database.Playlist as PlaylistEntity
+import com.hmp.data.database.PlaylistItem as PlaylistItemEntity
 
 class PlaylistMapperTest {
 
@@ -22,7 +21,7 @@ class PlaylistMapperTest {
             description = "Test description",
             songCount = 25,
             totalDurationMs = 5400000L,
-            isPinned = true
+            isPinned = true,
         )
         val domain = entity.toDomain()
         assertEquals(1L, domain.id)
@@ -51,7 +50,7 @@ class PlaylistMapperTest {
             description = null,
             songCount = 0,
             totalDurationMs = 0L,
-            isPinned = false
+            isPinned = false,
         )
         val entity = domain.toEntity()
         assertEquals(2L, entity.id)
@@ -76,7 +75,7 @@ class PlaylistMapperTest {
             description = "desc",
             songCount = 50,
             totalDurationMs = 100000L,
-            isPinned = true
+            isPinned = true,
         )
         val entity = original.toEntity()
         val restored = entity.toDomain()
@@ -86,53 +85,19 @@ class PlaylistMapperTest {
     @Test
     fun playlistItemEntity_toDomain_mapsCorrectly() {
         val entity = PlaylistItemEntity(
-            songUrl = "/songs/test.mp3",
             songId = 42,
             playlistId = 1,
-            itemOrder = 3
+            itemOrder = 3,
         )
         val domain = entity.toDomain()
-        assertEquals("/songs/test.mp3", domain.songUrl)
         assertEquals(42L, domain.songId)
         assertEquals(1L, domain.playlistId)
+        // D3-02：顺序是用户资产，领域模型必须承载它 —— 丢在这里就等于备份/恢复时无法还原
+        assertEquals(3, domain.itemOrder)
     }
 
-    @Test
-    fun playlistItem_toEntity_mapsWithItemOrder() {
-        val domain = PlaylistItem(
-            songUrl = "/songs/test.flac",
-            songId = 50,
-            playlistId = 2
-        )
-        val entity = domain.toEntity(itemOrder = 7)
-        assertEquals("/songs/test.flac", entity.songUrl)
-        assertEquals(50L, entity.songId)
-        assertEquals(2L, entity.playlistId)
-        assertEquals(7, entity.itemOrder)
-    }
-
-    @Test
-    fun playlistItem_toEntity_defaultItemOrder() {
-        val domain = PlaylistItem(
-            songUrl = "/test",
-            songId = 1,
-            playlistId = 1
-        )
-        val entity = domain.toEntity()
-        assertEquals(0, entity.itemOrder)
-    }
-
-    @Test
-    fun playlistItem_roundTrip() {
-        val original = PlaylistItem(
-            songUrl = "/path/song.mp3",
-            songId = 99,
-            playlistId = 5
-        )
-        val entity = original.toEntity(3)
-        val restored = entity.toDomain()
-        assertEquals(original.songUrl, restored.songUrl)
-        assertEquals(original.songId, restored.songId)
-        assertEquals(original.playlistId, restored.playlistId)
-    }
+    // 原有 playlistItem 的三条反向用例（toEntity mapsWithItemOrder / defaultItemOrder / roundTrip_keepsItemOrder）
+    // 已随 `PlaylistItem.toEntity()` 一起删除（2026-11-05）：该 mapper 全仓零生产调用，是清死码时删掉的。
+    // "itemOrder 双向不丢"的判据由真 Room 的 PlaylistRepositoryImplTest.exportAndRestore_keepsUserOrder 承担，
+    // 它比 mapper 往返测试更接近真实故障面（导出查询的 ORDER BY、恢复时的重编号都在那里）。
 }

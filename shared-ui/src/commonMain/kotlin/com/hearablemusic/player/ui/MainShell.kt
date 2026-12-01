@@ -20,13 +20,13 @@ import com.hearablemusic.player.ui.settings.pages.UserScreen
  * Tab 壳。
  *
  * 形态：HorizontalPager 4 页（Home/Gallery/List/User 真实页面），
- * 切页触觉反馈；TabPageIndicator 浮层与 BottomFusionBar 由 AppRoot 持有
- * （pagerState 由 AppRoot 传入共用）。tabHeader 经 LocalTabHeaderContent 下发。
+ * 切页触觉反馈；BottomFusionBar 由 AppRoot 持有（pagerState 由 AppRoot 传入共用）。
+ * 顶部 indicator 已于 7.7 移除，Tab 切换靠底部导航栏。
  */
 @Composable
 fun MainShell(
     navController: NavBackStack<NavKey>,
-    pagerState: PagerState
+    pagerState: PagerState,
 ) {
     val haptic = rememberHapticFeedback()
     var previousPage by remember { mutableIntStateOf(pagerState.currentPage) }
@@ -38,22 +38,27 @@ fun MainShell(
         }
     }
 
+    // 四页常驻是设计前提（保留各 tab 的组合状态与滚动位置），不靠减少
+    // beyondViewportPageCount 来释放订阅；订阅生命周期改由 LocalTabVisible 表达。
     HorizontalPager(
         state = pagerState,
-        beyondViewportPageCount = 3
+        beyondViewportPageCount = 3,
     ) { page ->
         when (page) {
             0 -> HomeScreen(
-                navController = navController
+                navController = navController,
             )
+
             1 -> GalleryScreen(
-                navController = navController
+                navController = navController,
             )
+
             2 -> ListScreen(
-                navController = navController
+                navController = navController,
             )
+
             3 -> UserScreen(
-                navController = navController
+                navController = navController,
             )
         }
     }

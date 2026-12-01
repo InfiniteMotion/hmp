@@ -43,6 +43,17 @@ interface SettingsRepository {
     suspend fun saveIsLoadMusic(isLoadMusic: Boolean)
 
     // Scan Directory Config
+
+    /**
+     * 自定义扫描目录与屏蔽目录。
+     *
+     * ⚠️ **iOS 没有这个概念**（沙盒里只有 `Documents`，用户不能指定别处），那端的
+     * [scanDirectoryConfig] 恒返回默认值、[saveScanDirectoryConfig] **直接抛**
+     * `UnsupportedOperationException`（D2-14：原先是空函数体，看起来"能存"、其实什么都没写）。
+     * UI 侧的对应申报是 `IosFilePickerService.directorySelectionMode = UNSUPPORTED`，
+     * 所以「扫描目录 / 屏蔽目录」那两个区块在 iOS 上不渲染。
+     * 接新平台时请沿用"申报能力 + 写侧立刻炸"这一对，别再回到静默空实现。
+     */
     val scanDirectoryConfig: Flow<ScanDirectoryConfig>
     suspend fun saveScanDirectoryConfig(config: ScanDirectoryConfig)
 
@@ -52,7 +63,7 @@ interface SettingsRepository {
     // Playback State
     val currentMusicId: Flow<Long?>
     suspend fun saveCurrentMusicId(id: Long)
-    
+
     val currentPosition: Flow<Long>
     suspend fun saveCurrentPosition(position: Long)
 
@@ -98,9 +109,9 @@ interface SettingsRepository {
     suspend fun saveGlobalAgentConfig(config: com.hmp.domain.agent.runtime.GlobalAgentConfig)
 
     // Free Trial Quota
-    val aiFreeTrialRemainingCount: Flow<Int>
-    suspend fun getAiFreeTrialRemainingCount(): Int
-    suspend fun decrementAiFreeTrialCount()
+
+    /** 内置 Key 是否可用（免费体验 / 付费模式共用同一套内置配置）。UI 用它决定免费入口显不显示。 */
+    suspend fun isBuiltInAiConfigured(): Boolean
 
     // Audio Effects
     val equalizerPreset: Flow<Int>
@@ -117,10 +128,6 @@ interface SettingsRepository {
 
     val customEqualizerLevels: Flow<FloatArray>
     suspend fun saveCustomEqualizerLevels(levels: FloatArray)
-
-    // AI Batch Process
-    val autoBatchProcess: Flow<Boolean>
-    suspend fun saveAutoBatchProcess(enabled: Boolean)
 
     // Lyrics Configuration (per-component)
     val lyricsPlayerConfig: Flow<String>
@@ -139,46 +146,60 @@ interface SettingsRepository {
     val floatingLyricsEnabled: Flow<Boolean>
     suspend fun saveFloatingLyricsEnabled(enabled: Boolean)
 
-    // Lyrics Configuration (legacy - deprecated, use per-component configs above)
+    // Lyrics Configuration（legacy，**D4-01 起已无生产消费者**）
+    // 播放页与独立歌词页都改读上面三份 per-component 配置（经 LyricsConfigResolver 解析 linkedTo）。
+    // 这里只剩测试在引用；下次清理按 D7-07 的方式连同三端 Impl 一起删 —— 别再往这里加消费者。
     @Deprecated("Use lyricsPlayerConfig instead")
     val lyricsOriginalTextSize: Flow<Int>
+
     @Deprecated("Use lyricsPlayerConfig instead")
     suspend fun saveLyricsOriginalTextSize(size: Int)
+
     @Deprecated("Use lyricsPlayerConfig instead")
     suspend fun getLyricsOriginalTextSize(): Int
 
     @Deprecated("Use lyricsPlayerConfig instead")
     val lyricsTranslatedTextSize: Flow<Int>
+
     @Deprecated("Use lyricsPlayerConfig instead")
     suspend fun saveLyricsTranslatedTextSize(size: Int)
+
     @Deprecated("Use lyricsPlayerConfig instead")
     suspend fun getLyricsTranslatedTextSize(): Int
 
     @Deprecated("Use lyricsPlayerConfig instead")
     val lyricsCurrentTimeTextSize: Flow<Int>
+
     @Deprecated("Use lyricsPlayerConfig instead")
     suspend fun saveLyricsCurrentTimeTextSize(size: Int)
+
     @Deprecated("Use lyricsPlayerConfig instead")
     suspend fun getLyricsCurrentTimeTextSize(): Int
 
     @Deprecated("Use lyricsPlayerConfig instead")
     val lyricsLineSpacing: Flow<Int>
+
     @Deprecated("Use lyricsPlayerConfig instead")
     suspend fun saveLyricsLineSpacing(spacing: Int)
+
     @Deprecated("Use lyricsPlayerConfig instead")
     suspend fun getLyricsLineSpacing(): Int
 
     @Deprecated("Use lyricsPlayerConfig instead")
     val lyricsDisplayMode: Flow<DisplayMode>
+
     @Deprecated("Use lyricsPlayerConfig instead")
     suspend fun saveLyricsDisplayMode(mode: DisplayMode)
+
     @Deprecated("Use lyricsPlayerConfig instead")
     suspend fun getLyricsDisplayMode(): DisplayMode
 
     @Deprecated("Use lyricsPlayerConfig instead")
     val lyricsAlignment: Flow<LyricsAlignment>
+
     @Deprecated("Use lyricsPlayerConfig instead")
     suspend fun saveLyricsAlignment(alignment: LyricsAlignment)
+
     @Deprecated("Use lyricsPlayerConfig instead")
     suspend fun getLyricsAlignment(): LyricsAlignment
 
@@ -194,24 +215,7 @@ interface SettingsRepository {
     suspend fun saveGalleryOrderType(orderType: String)
 
     // Backup / Restore
-    // Playlist Algorithm Configuration
-    val defaultAlgorithmType: Flow<String>
-    suspend fun saveDefaultAlgorithmType(type: String)
-    suspend fun getDefaultAlgorithmType(): String
-    
-    val defaultWeightTemplate: Flow<String>
-    suspend fun saveDefaultWeightTemplate(template: String)
-    suspend fun getDefaultWeightTemplate(): String
-    
-    val defaultExtensionConfig: Flow<String>
-    suspend fun saveDefaultExtensionConfig(configJson: String)
-    suspend fun getDefaultExtensionConfig(): String
-    
     // Snapshot Export/Import
     suspend fun exportAppSettingsSnapshot(): com.hmp.domain.backup.AppSettingsSnapshot
     suspend fun restoreFromSnapshot(snapshot: com.hmp.domain.backup.AppSettingsSnapshot)
-    
-    suspend fun backupSettings(): Result<String>
-    suspend fun restoreSettings(backupFilePath: String): Result<Unit>
-    suspend fun cleanOldBackups(keepCount: Int = 3): Result<Unit>
 }

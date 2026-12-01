@@ -1,14 +1,12 @@
 package com.hmp.domain.agent.runtime.sub.hello
 
-import com.hmp.domain.agent.card.zhName
-
-import com.hmp.domain.agent.card.cardType
-import com.hmp.domain.agent.card.detectTimePhase
-
-import com.hmp.domain.agent.config.EngineDefaults
-import com.hmp.domain.agent.runtime.JsonText
-import com.hmp.domain.agent.runtime.sub.shared.SubAgent
-
+import com.hmp.data.database.HelloCardCache
+import com.hmp.data.database.HelloCardCacheDao
+import com.hmp.data.database.HelloReportNarrativeDao
+import com.hmp.data.database.HelloReportNarrativeEntity
+import com.hmp.data.database.currentTimeMillis
+import com.hmp.data.util.localDateString
+import com.hmp.data.util.localHourOfDay
 import com.hmp.domain.agent.card.AnchorContent
 import com.hmp.domain.agent.card.AnniversaryContent
 import com.hmp.domain.agent.card.AnniversarySubtype
@@ -21,7 +19,6 @@ import com.hmp.domain.agent.card.GreetingType
 import com.hmp.domain.agent.card.NarrativeContent
 import com.hmp.domain.agent.card.NarrativeTimeRange
 import com.hmp.domain.agent.card.RadioStatusContent
-import com.hmp.domain.agent.runtime.sub.shared.RadioTrack
 import com.hmp.domain.agent.card.RecommendContent
 import com.hmp.domain.agent.card.RecommendItemRecord
 import com.hmp.domain.agent.card.RecommendListPayload
@@ -30,35 +27,42 @@ import com.hmp.domain.agent.card.SlideCard
 import com.hmp.domain.agent.card.SlideContent
 import com.hmp.domain.agent.card.SlideType
 import com.hmp.domain.agent.card.TimePhase
-
-import com.hmp.data.database.HelloCardCache
-import com.hmp.log.HmpLog
-import com.hmp.log.LogTag
-import com.hmp.data.database.HelloCardCacheDao
-import com.hmp.data.database.HelloReportNarrativeDao
-import com.hmp.data.database.HelloReportNarrativeEntity
-import com.hmp.data.util.currentHour
-import com.hmp.data.util.todayDateString
+import com.hmp.domain.agent.card.cardType
+import com.hmp.domain.agent.card.detectTimePhase
+import com.hmp.domain.agent.card.toDays
+import com.hmp.domain.agent.card.zhName
+import com.hmp.domain.agent.config.EngineDefaults
 import com.hmp.domain.agent.infra.PresenceBus
 import com.hmp.domain.agent.infra.PresenceEvent
-import com.hmp.domain.agent.port.NowPlayingContextProvider
-import com.hmp.domain.agent.port.LlmMessage
-import com.hmp.domain.agent.runtime.AgentContextBudget
-import com.hmp.domain.agent.runtime.AgentRunState
 import com.hmp.domain.agent.port.Capability
 import com.hmp.domain.agent.port.CapabilityState
+import com.hmp.domain.agent.port.LlmMessage
+import com.hmp.domain.agent.port.NowPlayingContextProvider
+import com.hmp.domain.agent.port.TimeProvider
+import com.hmp.domain.agent.runtime.AgentContextBudget
+import com.hmp.domain.agent.runtime.AgentRunState
+import com.hmp.domain.agent.runtime.JsonText
 import com.hmp.domain.agent.runtime.StopSignal
-import com.hmp.domain.agent.runtime.i18n.resolvePrompt
 import com.hmp.domain.agent.runtime.ToolRegistryView
+import com.hmp.domain.agent.runtime.i18n.resolvePrompt
+import com.hmp.domain.agent.runtime.sub.shared.RadioTrack
+import com.hmp.domain.agent.runtime.sub.shared.SubAgent
+import com.hmp.domain.enum.LabelCategory
+import com.hmp.domain.enum.LabelName
+import com.hmp.domain.lyrics.LrcParser
 import com.hmp.domain.music.MusicInfo
 import com.hmp.domain.music.MusicRepository
-import com.hmp.domain.enum.LabelName
+import com.hmp.domain.music.MusicSortKey
+import com.hmp.domain.music.SortDirection
+import com.hmp.domain.playlist.algorithm.core.SmartWeights
 import com.hmp.domain.setting.model.AiEndpointConfig
-import com.hmp.domain.lyrics.LrcParser
+import com.hmp.log.HmpLog
+import com.hmp.log.LogTag
+import com.hmp.platform.Volatile
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -66,8 +70,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
-import com.hmp.data.database.currentTimeMillis
-import com.hmp.platform.Volatile
 
 /**
  * Hello 的**会话级可变状态** —— 跨轮演进、彼此关联的一组字段。
@@ -94,6 +96,36 @@ import com.hmp.platform.Volatile
  *
  * `@Volatile` 随字段一起搬 —— 它标的是字段本身，与宿主类无关。
  */
+/** 一次 Hello 运行的终态。Hello 是准常驻服务，**没有「达标完成」**。 */
+enum class HelloOutcome { QUOTA_EXHAUSTED, CANCELLED, FAILED }
+
+/** 生命周期状态的唯一快照（业务态仍留在 HelloSessionState 的局部字段里）。 */
+internal data class HelloRuntimeState(
+    // 对外初值保持 IDLE（原 stateFlow 的 else 分支）；基类 state() 初值仍是 PAUSED，
+    // 两者语义不同：一个是「还没启动」，一个是「启动前的内部暂停态」。
+    val runState: AgentRunState = AgentRunState.UNREGISTERED,
+    val outcome: HelloOutcome? = null,
+    val detail: String = "未启动",
+)
+
+/** 进度 → 对外只读状态；纯函数，便于单测终态。 */
+internal fun HelloRuntimeState.toCapabilityState(): CapabilityState {
+    val status = when (outcome) {
+        HelloOutcome.QUOTA_EXHAUSTED -> CapabilityState.Status.PAUSED
+
+        HelloOutcome.FAILED -> CapabilityState.Status.ERROR
+
+        HelloOutcome.CANCELLED -> CapabilityState.Status.IDLE
+
+        null -> when (runState) {
+            AgentRunState.RUNNING -> CapabilityState.Status.RUNNING
+            AgentRunState.PAUSED -> CapabilityState.Status.PAUSED
+            AgentRunState.UNREGISTERED -> CapabilityState.Status.IDLE
+        }
+    }
+    return CapabilityState(status = status, detail = detail, raw = this)
+}
+
 private class HelloSessionState {
     /** 上次检测到的播放曲目 ID（用于切歌 → GREETING 刷新检测） */
     @Volatile
@@ -159,7 +191,7 @@ private class HelloSessionState {
  * - runLoop 启动时主动 push 初始问候卡（兜底）
  *
  * MusicRepository 依赖：所有卡型生成都通过接口方法（接口返回空列表/零值不崩）。
- * enableLlm 动态启用：transport != null && enrichConfig?.isConfigured == true → LLM 生成，否则兜底模板。
+ * enableLlm 动态启用：transport != null && helloConfig?.isConfigured == true → LLM 生成，否则兜底模板。
  * 由 MasterAgent.updateAiConfig 热推送，用户改 AI 配置后 <100ms 生效。
  */
 class HelloSubAgent internal constructor(
@@ -174,7 +206,7 @@ class HelloSubAgent internal constructor(
     private val nowPlayingProvider: NowPlayingContextProvider? = null,
     private val stopSignal: StopSignal? = null,
     /** AI 端点配置（热更新：MasterAgent.updateAiConfig 可动态替换） */
-    private var enrichConfig: AiEndpointConfig? = null,
+    private var helloConfig: AiEndpointConfig? = null,
     /** 是否启用 LLM 生成（热更新：用户改配置后 MasterAgent 推新值） */
     private var enableLlm: Boolean = false,
     /** 电台查询代理（nullable；MasterAgent.queryRadioPlaylist 直接传进来，避免循环依赖） */
@@ -183,7 +215,7 @@ class HelloSubAgent internal constructor(
      * 画像简报（契约 v3.8，MasterAgent.startHello 从 `userMemory.helloBriefing()` 取）：
      * 门面卡片与推荐的听众参考 —— 自带「仅供参考」口径，null = 冷启动无画像。
      */
-    private val memoryBriefing: String? = null,
+    @Volatile private var memoryBriefing: String? = null,
     /**
      * UserMemory 引用（契约 v3.4 + F9-T1）：报告叙事生成时取画像侧写片段（`factsRenderForNarrative`）。
      * nullable —— 画像链路静默跳过，不拖垮 HelloSubAgent。
@@ -193,26 +225,32 @@ class HelloSubAgent internal constructor(
     private val userMemory: com.hmp.domain.agent.profile.UserMemory? = null,
     // ── v1 F9-T2：prompt 多语言 + 用户覆盖（可选，默认 null 回落硬编码）──
     /** Agent 独立语言偏好："global" / "zh" / "en" / "auto"。null = 全部回落硬编码。 */
-    private val promptPreferredLang: String? = null,
+    @Volatile private var promptPreferredLang: String? = null,
     /** 全局语言（preferredLang="global" 时使用）。 */
-    private val globalReplyLanguage: String = "zh",
+    @Volatile private var globalReplyLanguage: String = "zh",
     /** 用户覆盖的 prompt Map（key → 用户写的 prompt 文本）。 */
-    private val promptOverrides: Map<String, String> = emptyMap(),
+    @Volatile private var promptOverrides: Map<String, String> = emptyMap(),
     /** 统一 LLM 温度（null = 按卡型 typeTemperature 兜底）。 */
     private var llmTemperature: Float? = null,
-) : SubAgent(agentId, contextBudget, toolRegistryView), Capability {
+    /**
+     * 时钟（`D6-06`）。跨天判定与时段判定都走它，测试注入脚本化时钟后
+     * 才能断言"前进一天 → 次日刷新"；生产不传，默认系统时间。
+     */
+    private val timeProvider: TimeProvider = { currentTimeMillis() },
+) : SubAgent(agentId, contextBudget, toolRegistryView),
+    Capability {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     // ── 构造诊断日志 ──
     init {
-        val cfg = enrichConfig
+        val cfg = helloConfig
         HmpLog.i(LogTag.AgentHello) {
             "👋 HelloSubAgent created | enableLlm=$enableLlm | temp=${llmTemperature ?: "(per-card default)"} | " +
-            "hasLLM=${cfg != null} | endpoint=${cfg?.endpoint?.take(40) ?: "(none)"} | " +
-            "model=${cfg?.selectedModel?.take(30) ?: "(default)"} | hasKey=${cfg?.apiKey?.isNotBlank() == true} | " +
-            "promptLang=${promptPreferredLang ?: "(global→$globalReplyLanguage)"} | " +
-            "promptOverrides=${promptOverrides.size} keys"
+                "hasLLM=${cfg != null} | endpoint=${cfg?.endpoint?.take(40) ?: "(none)"} | " +
+                "model=${cfg?.selectedModel?.take(30) ?: "(default)"} | hasKey=${cfg?.apiKey?.isNotBlank() == true} | " +
+                "promptLang=${promptPreferredLang ?: "(global→$globalReplyLanguage)"} | " +
+                "promptOverrides=${promptOverrides.size} keys"
         }
     }
 
@@ -226,6 +264,7 @@ class HelloSubAgent internal constructor(
     val cards: StateFlow<List<SlideCard>> get() = cardPool.cards
 
     // ═══ G6：每日推荐 / 私人推荐列表 ═══
+
     /** null=尚未生成（UI 视为"生成中"）；空 items=无数据（入口隐藏） */
     private val _dailyRecommendList = MutableStateFlow<RecommendListPayload?>(null)
     private val _privateRecommendList = MutableStateFlow<RecommendListPayload?>(null)
@@ -246,7 +285,7 @@ class HelloSubAgent internal constructor(
     override suspend fun runLoop() {
         HmpLog.i(LogTag.AgentHello) { "👋 runLoop start" }
         isActive = true
-        runState = AgentRunState.RUNNING
+        transition(AgentRunState.RUNNING)
 
         // ── 同步初始化（协程启动前先铺好初始状态，避免 race） ──
         // ① 从 Room 恢复今日记忆缓存
@@ -273,27 +312,51 @@ class HelloSubAgent internal constructor(
         val presenceJob = scope.launch { collectPresenceEvents() }
         val tickJob = scope.launch { minuteTickLoop() }
 
-        // runLoop 自身只负责暂停/恢复 + 优雅退出
-        while (scope.isActive && isActive) {
-            session.agentPaused = true
-            stopSignal?.waitResume()
-            session.agentPaused = false
-            if (stopSignal?.shouldSoftStop() == true) break
-            delay(500)
+        // runLoop 自身只负责暂停/恢复 + 优雅退出。终态由 finally 唯一写入：
+        // 额度软停止 / 取消 / 异常三条路径都必须停掉内部常驻协程并发布状态。
+        var outcome: HelloOutcome? = null
+        try {
+            while (scope.isActive && isActive) {
+                session.agentPaused = true
+                stopSignal?.waitResume()
+                session.agentPaused = false
+                if (stopSignal?.shouldSoftStop() == true) {
+                    outcome = HelloOutcome.QUOTA_EXHAUSTED
+                    break
+                }
+                delay(500)
+            }
+        } catch (ce: kotlinx.coroutines.CancellationException) {
+            outcome = HelloOutcome.CANCELLED
+            throw ce
+        } catch (t: Throwable) {
+            outcome = HelloOutcome.FAILED
+            throw t
+        } finally {
+            finish(outcome ?: HelloOutcome.CANCELLED, presenceJob, tickJob)
         }
+    }
 
-        // 清理
+    /** 三种退出共用同一条收尾：停内部协程、清卡池、把终态写进唯一出口。 */
+    private fun finish(
+        outcome: HelloOutcome,
+        presenceJob: kotlinx.coroutines.Job,
+        tickJob: kotlinx.coroutines.Job,
+    ) {
         presenceJob.cancel()
         tickJob.cancel()
         cardPool.clear()
-        runState = AgentRunState.PAUSED
-        HmpLog.i(LogTag.AgentHello) { "👋 runLoop exited" }
+        isActive = false
+        // 必须是 UNREGISTERED：startHello() 的幂等守卫把「非 UNREGISTERED」当作还活着，
+        // 保留只读实例时若留 PAUSED，额度恢复后重检会被误判为「已在跑」而挡住补启。
+        transition(AgentRunState.UNREGISTERED, outcome = outcome)
+        HmpLog.i(LogTag.AgentHello) { "👋 runLoop exited (outcome=$outcome)" }
     }
 
     override suspend fun shutdown() {
         isActive = false
         cardPool.clear()
-        scope.cancel()                              // D3: 取消所有子协程（timer 等）
+        scope.cancel() // D3: 取消所有子协程（timer 等）
         super.shutdown()
         HmpLog.i(LogTag.AgentHello) { "👋 shutdown complete" }
     }
@@ -307,13 +370,14 @@ class HelloSubAgent internal constructor(
         }
         HmpLog.i(LogTag.AgentHello) { "👋 collectPresenceEvents started" }
         bus.events.collect { event ->
-            if (session.agentPaused) return@collect  // D2: runLoop 暂停期间跳过事件
+            if (session.agentPaused) return@collect // D2: runLoop 暂停期间跳过事件
             when (event) {
                 is PresenceEvent.DjBlank -> {
                     HmpLog.d(LogTag.AgentHello) { "👋 DjBlank → maybe update GREETING" }
                     runCatching { refreshGreetingIfNeeded(30_000L, reason = "DjBlank") }
                         .onFailure { e -> HmpLog.w(LogTag.AgentHello, e) { "👋 DjBlank GREETING refresh failed" } }
                 }
+
                 // 注意：AgentProgress (RADIO_STATUS) 已拆到 UI 层直接订阅 radioState
                 else -> { /* 其他事件忽略 */ }
             }
@@ -335,7 +399,9 @@ class HelloSubAgent internal constructor(
     }
 
     /** 核心逻辑：检查今日是否需要跑 dailyRefreshOnce，需要则跑 */
-    private suspend fun checkAndRunDailyRefresh() {
+
+    /** internal 仅为测试可见：跨天判定要能被 `TimeProvider` 驱动，见 `HelloDailyRefreshTest`。 */
+    internal suspend fun checkAndRunDailyRefresh() {
         val today = todayString()
         val dao = cardCacheDao
         val allTodayTypes: Set<String> = if (dao != null) {
@@ -344,10 +410,10 @@ class HelloSubAgent internal constructor(
             emptySet()
         }
         val hasTodayCards = if (dao != null) {
-            SlideType.RECOMMEND.name in allTodayTypes
-                || SlideType.DISCOVER.name in allTodayTypes
-                || SlideType.FORGOTTEN.name in allTodayTypes
-                || SlideType.ANNIVERSARY.name in allTodayTypes
+            SlideType.RECOMMEND.name in allTodayTypes ||
+                SlideType.DISCOVER.name in allTodayTypes ||
+                SlideType.FORGOTTEN.name in allTodayTypes ||
+                SlideType.ANNIVERSARY.name in allTodayTypes
         } else {
             session.todayCardsGenerated
         }
@@ -388,7 +454,7 @@ class HelloSubAgent internal constructor(
         val allCards = mutableListOf<SlideCard>()
 
         // ① RECOMMEND（兜底版：按时段 label 取曲目）
-        val currentPhase = detectTimePhase(currentHour())
+        val currentPhase = detectTimePhase(hourOfDay())
         // B4: 同类型卡只 replace 第一张，避免 forEach replace 语义导致只剩最后一张
         val recommendCard = runCatching {
             generateRecommendCards(phase = currentPhase, count = dailyRecommendCount).firstOrNull()
@@ -426,12 +492,12 @@ class HelloSubAgent internal constructor(
         // ⑤ 写入 DAO（同日同类型删旧 + 插新；保留全量历史）+ 更新 memory 缓存
         runCatching {
             allCards.forEach { card ->
-                val now = currentTimeMillis()
+                val now = timeProvider()
                 val today = todayString()
                 cardCacheDao?.deleteSameDaySameType(card.type.name, today)
                 val cache = buildHelloCardCache(card, now, today, llmUsed = enableLlm)
                 cardCacheDao?.insert(cache)
-                memory.record(cache)  // 内存缓存同步更新（DAO=null 时也能工作）
+                memory.record(cache) // 内存缓存同步更新（DAO=null 时也能工作）
             }
         }.onFailure { e -> HmpLog.w(LogTag.AgentHello, e) { "👋 DAO insert failed (non-fatal)" } }
 
@@ -448,7 +514,7 @@ class HelloSubAgent internal constructor(
 
     private suspend fun minuteTickLoop() {
         HmpLog.i(LogTag.AgentHello) { "👋 minuteTickLoop started" }
-        var lastDate = todayString()  // 跨天检测
+        var lastDate = todayString() // 跨天检测
         while (scope.isActive && isActive && !session.agentPaused) {
             delay(60_000L)
 
@@ -462,7 +528,7 @@ class HelloSubAgent internal constructor(
             }
 
             // ② 检查时段变化
-            val currentPhase = detectTimePhase(currentHour())
+            val currentPhase = detectTimePhase(hourOfDay())
             if (currentPhase != session.lastPhase) {
                 HmpLog.i(LogTag.AgentHello) { "👋 minuteTickLoop: phase changed ${session.lastPhase} → $currentPhase" }
                 session.lastPhase = currentPhase
@@ -479,7 +545,7 @@ class HelloSubAgent internal constructor(
             // 所以这里每分钟检查一次，直到卡真正出现在 CardPool 里为止。
             if (!cardPool.containsType(SlideType.RECOMMEND)) {
                 runCatching {
-                    val phase = detectTimePhase(currentHour())
+                    val phase = detectTimePhase(hourOfDay())
                     refreshRecommendCard(phase)
                 }.onFailure { e -> HmpLog.w(LogTag.AgentHello, e) { "👋 RECOMMEND missing-retry failed" } }
             }
@@ -496,7 +562,7 @@ class HelloSubAgent internal constructor(
 
             // ④ GREETING 兜底定时（每 2h 检查一次）
             runCatching {
-                val nowMs = currentTimeMillis()
+                val nowMs = timeProvider()
                 if (nowMs - session.lastGreetingPeriodicCheck >= 2 * 60 * 60_000L) {
                     session.lastGreetingPeriodicCheck = nowMs
                     refreshGreetingIfNeeded(30 * 60_000L, reason = "periodic")
@@ -548,7 +614,7 @@ class HelloSubAgent internal constructor(
         reason: String,
         songId: Long? = null,
     ) {
-        val now = currentTimeMillis()
+        val now = timeProvider()
         if (minIntervalMs > 0 && now - session.lastGreetingRefreshAt < minIntervalMs) {
             HmpLog.d(LogTag.AgentHello) { "👋 GREETING skip: too soon (interval=${minIntervalMs}ms, reason=$reason)" }
             return
@@ -562,7 +628,7 @@ class HelloSubAgent internal constructor(
         if (songId != null) session.lastGreetingSongId = songId
         cardPool.replace(
             SlideType.GREETING,
-            SlideCard(SlideCard.newId(), SlideType.GREETING, content)
+            SlideCard(SlideCard.newId(), SlideType.GREETING, content),
         )
         // GREETING 也写 DAO + memory：App 重启后 session.recentGreetingTypes 内存丢了，
         // 靠 Room 恢复 todayCache.greetingTypes 来避免重复同类型。
@@ -579,7 +645,7 @@ class HelloSubAgent internal constructor(
 
     /** GREETING 核心生成：收集上下文 → 打分路由 → LLM/fallback → 多样性更新 */
     private suspend fun generateGreeting(): GreetingContent {
-        val phase = detectTimePhase(currentHour())
+        val phase = detectTimePhase(hourOfDay())
 
         // ── 收集上下文 ──
         val nowPlaying = runCatching { nowPlayingProvider?.getNowPlaying() }.getOrNull()
@@ -648,7 +714,11 @@ class HelloSubAgent internal constructor(
         // 惩罚：session.recentGreetingTypes 中出现过的类型降分
         val penaltyMap = mutableMapOf<GreetingType, Double>()
         session.recentGreetingTypes.forEachIndexed { idx, t ->
-            val factor = when (idx) { 0 -> 0.4; 1 -> 0.6; else -> 0.8 }
+            val factor = when (idx) {
+                0 -> 0.4
+                1 -> 0.6
+                else -> 0.8
+            }
             penaltyMap[t] = (penaltyMap[t] ?: 0.0) + factor
         }
         scores.forEach { (t, _) ->
@@ -686,10 +756,12 @@ class HelloSubAgent internal constructor(
         }
         val parts = today.split("-")
         val month = parts.getOrNull(1)?.toIntOrNull() ?: run {
-            session.cachedAnniversaryHint = null; return null
+            session.cachedAnniversaryHint = null
+            return null
         }
         val day = parts.getOrNull(2)?.toIntOrNull() ?: run {
-            session.cachedAnniversaryHint = null; return null
+            session.cachedAnniversaryHint = null
+            return null
         }
         val prompt = """今天是 $month 月 $day 日。请判断音乐史上今天是否有重要事件发生。
 
@@ -701,7 +773,7 @@ class HelloSubAgent internal constructor(
 - 如果不确定或没有，请返回 {"hasEvent": false}
 - 不要编造，不确定就说没有"""
         val hint = callHelloLlm(
-            cardType = null,  // ANNIVERSARY 不注入记忆：纪念日查询走 HelloMemory.isAnniversaryQueriedToday 独立短路（仅 dailyRefreshOnce 每日调一次），不依赖 cardType 注入
+            cardType = null, // ANNIVERSARY 不注入记忆：纪念日查询走 HelloMemory.isAnniversaryQueriedToday 独立短路（仅 dailyRefreshOnce 每日调一次），不依赖 cardType 注入
             systemPrompt = resolveIfConfigured("hello.greeting.history", "你是音乐史专家，擅长准确回忆具体日期的音乐事件。"),
             userPrompt = prompt,
             temperature = resolveTemperature(0.2f),
@@ -721,14 +793,17 @@ class HelloSubAgent internal constructor(
                             else -> "音乐事件"
                         }
                         "$month 月 $day 日 · $subject 的${typeZh}纪念日"
-                    } else null
-                } else null
+                    } else {
+                        null
+                    }
+                } else {
+                    null
+                }
             },
         )
         session.cachedAnniversaryHint = hint
         return hint
     }
-
 
     /** 按类型组装完整 LLM prompt */
     private fun buildGreetingPrompt(
@@ -746,16 +821,24 @@ class HelloSubAgent internal constructor(
         // 上下文区
         sb.appendLine("当前上下文：")
         sb.appendLine("  时段：$phaseZh")
-        if (!nowPlayingStr.isNullOrBlank()) sb.appendLine("  当前播放：$nowPlayingStr")
-        if (!annivHint.isNullOrBlank()) sb.appendLine("  音乐事件：$annivHint")
+        if (!nowPlayingStr.isNullOrBlank()) {
+            sb.appendLine("  当前播放：${com.hmp.domain.agent.port.PromptSafety.inline(nowPlayingStr)}")
+        }
+        if (!annivHint.isNullOrBlank()) {
+            sb.appendLine("  音乐事件：${com.hmp.domain.agent.port.PromptSafety.block(annivHint, label = "anniversary_hint")}")
+        }
         sb.appendLine("")
 
         // 去重提示
         if (session.recentGreetingContents.isNotEmpty()) {
             sb.appendLine("以下是你最近输出过的内容，请避开相同的主题和表达：")
-            session.recentGreetingContents.forEachIndexed { i, content ->
-                sb.appendLine("  ${i + 1}. $content...")
-            }
+            sb.appendLine(
+                com.hmp.domain.agent.port.PromptSafety.block(
+                    session.recentGreetingContents.mapIndexed { i, content -> "${i + 1}. $content..." }
+                        .joinToString("\n"),
+                    label = "recent_outputs",
+                ),
+            )
             sb.appendLine("")
         }
 
@@ -767,11 +850,12 @@ class HelloSubAgent internal constructor(
     }
 
     /** 类型专属写作要求 */
+
     /** 类型专属写作要求（内容定义见 [HelloGreetingProfiles]）。 */
-    private fun typePromptRequirement(type: GreetingType): String =
-        HelloGreetingProfiles.of(type).requirement
+    private fun typePromptRequirement(type: GreetingType): String = HelloGreetingProfiles.of(type).requirement
 
     /** 类型专属 system prompt */
+
     /** 私有 helper：有 preferredLang 时走 resolvePrompt，否则回落硬编码。 */
     private fun resolveIfConfigured(key: String, fallback: String): String {
         val lang = promptPreferredLang ?: return fallback
@@ -789,8 +873,7 @@ class HelloSubAgent internal constructor(
     private fun resolveTemperature(cardSpecific: Float): Float = llmTemperature ?: cardSpecific
 
     /** 类型专属 temperature（兜底，config 未设时生效）。 */
-    private fun typeTemperature(type: GreetingType): Float =
-        HelloGreetingProfiles.of(type).temperature
+    private fun typeTemperature(type: GreetingType): Float = HelloGreetingProfiles.of(type).temperature
 
     /** 6 类型独立 fallback 模板库（LLM 不可用时的保底）—— 池子在 [HelloGreetingProfiles]，这里只做轮转。 */
     private fun fallbackForType(type: GreetingType): String {
@@ -798,7 +881,6 @@ class HelloSubAgent internal constructor(
         val idx = (session.greetingIndex++) % list.size
         return list[idx]
     }
-
 
     /** RECOMMEND：每日 + 时段切换，走 MusicRepository 接口 */
     private suspend fun generateRecommendCards(
@@ -883,7 +965,7 @@ class HelloSubAgent internal constructor(
     /** FORGOTTEN：每日凌晨扫历史——优先 getForgottenTracks(30)，没有则 90 天；用真实 lastPlayed 算 daysSince。 */
     private suspend fun checkForgotten(): SlideCard? {
         val repo = musicRepository ?: return null
-        val now = currentTimeMillis()
+        val now = timeProvider()
         val (id, lastPlayed) = runCatching {
             repo.getForgottenTracks(days = 30).firstOrNull()
                 ?: repo.getForgottenTracks(days = 90).firstOrNull()
@@ -920,7 +1002,7 @@ class HelloSubAgent internal constructor(
     private suspend fun checkAnniversary(): SlideCard? {
         val repo = musicRepository ?: return null
         val today = todayString()
-        val now = currentTimeMillis()
+        val now = timeProvider()
 
         // ── 公共数据：一次查询，多处复用 ──
         val durationsByMusic = runCatching {
@@ -936,7 +1018,7 @@ class HelloSubAgent internal constructor(
         runCatching { repo.getAnniversaryTracks(today).firstOrNull() }
             .getOrNull()?.let { (id, firstPlayedAt, thatDayPlays) ->
                 val yearsAgo = ((now - firstPlayedAt) / (365.25 * 86_400_000L)).toInt()
-                if (yearsAgo <= 0) return@let  // 数据异常 guard：0 或负年数无意义
+                if (yearsAgo <= 0) return@let // 数据异常 guard：0 或负年数无意义
                 val score = 100 * yearsAgo
                 HmpLog.i(LogTag.AgentHello) { "👋 ANNIVERSARY A: FIRST_PLAY id=$id years=$yearsAgo score=$score" }
                 candidates += AnniversaryCandidate(
@@ -949,7 +1031,7 @@ class HelloSubAgent internal constructor(
         runCatching { repo.getAnniversaryPlaylists(today).firstOrNull() }
             .getOrNull()?.let { row ->
                 val yearsAgo = ((now - row.createdAt) / (365.25 * 86_400_000L)).toInt()
-                if (yearsAgo <= 0) return@let  // 同上 guard
+                if (yearsAgo <= 0) return@let // 同上 guard
                 val score = 70 * yearsAgo
                 candidates += AnniversaryCandidate(
                     score = score,
@@ -968,7 +1050,7 @@ class HelloSubAgent internal constructor(
                 val nearest = milestones
                     .mapIndexed { i, m -> Triple(m, i, kotlin.math.abs(m - totalPlays)) }
                     .minByOrNull { it.third } ?: continue
-                if (nearest.third > 10) continue  // 距离太远，不算"跨过"
+                if (nearest.third > 10) continue // 距离太远，不算"跨过"
                 val info = repo.getMusicInfoByIds(listOf(musicId)).firstOrNull() ?: continue
                 val idx = nearest.second
                 val score = 80 * idx
@@ -994,7 +1076,7 @@ class HelloSubAgent internal constructor(
                 val crossed = thresholds.lastOrNull { row.totalMs >= it } ?: continue
                 val idx = thresholds.indexOf(crossed)
                 val score = 60 * idx
-                if (score <= 0) continue  // 10h 门槛 score=0 太弱，跳过等更高门槛
+                if (score <= 0) continue // 10h 门槛 score=0 太弱，跳过等更高门槛
                 val info = repo.getMusicInfoByIds(listOf(row.musicId)).firstOrNull() ?: continue
                 // ⚠️ P0 Bug 1 修复：比较 score 保留最高
                 if (bestDur == null || score > bestDur!!.score) {
@@ -1025,7 +1107,10 @@ class HelloSubAgent internal constructor(
 
     private suspend fun buildFirstPlayContent(
         repo: com.hmp.domain.music.MusicRepository,
-        id: Long, firstPlayedAt: Long, thatDayPlays: Int, yearsAgo: Int,
+        id: Long,
+        firstPlayedAt: Long,
+        thatDayPlays: Int,
+        yearsAgo: Int,
     ): AnniversaryContent {
         val info = runCatching { repo.getMusicInfoByIds(listOf(id)).firstOrNull() }.getOrNull()
         val durSec = (info?.music?.duration?.div(1000))?.toInt()?.coerceAtLeast(0) ?: 0
@@ -1047,7 +1132,8 @@ class HelloSubAgent internal constructor(
     }
 
     private suspend fun buildPlaylistCreateContent(
-        row: com.hmp.domain.music.PlaylistAnniversaryRow, yearsAgo: Int,
+        row: com.hmp.domain.music.PlaylistAnniversaryRow,
+        yearsAgo: Int,
     ): AnniversaryContent {
         val emotionText = generateAnniversaryEmotionText(AnniversarySubtype.PLAYLIST_CREATE, yearsAgo, row.playbackCount)
         return AnniversaryContent(
@@ -1063,7 +1149,11 @@ class HelloSubAgent internal constructor(
     }
 
     private suspend fun buildPlayMilestoneContent(
-        musicId: Long, title: String, milestoneValue: Int, totalPlays: Int, totalMs: Long,
+        musicId: Long,
+        title: String,
+        milestoneValue: Int,
+        totalPlays: Int,
+        totalMs: Long,
     ): AnniversaryContent {
         val emotionText = generateAnniversaryEmotionText(AnniversarySubtype.PLAY_MILESTONE, milestoneValue, totalPlays)
         return AnniversaryContent(
@@ -1079,7 +1169,11 @@ class HelloSubAgent internal constructor(
     }
 
     private suspend fun buildDurationMilestoneContent(
-        musicId: Long, title: String, milestoneHrs: Long, totalPlays: Int, totalMs: Long,
+        musicId: Long,
+        title: String,
+        milestoneHrs: Long,
+        totalPlays: Int,
+        totalMs: Long,
     ): AnniversaryContent {
         val emotionText = generateAnniversaryEmotionText(AnniversarySubtype.DURATION_MILESTONE, milestoneHrs.toInt(), totalPlays)
         return AnniversaryContent(
@@ -1107,8 +1201,9 @@ class HelloSubAgent internal constructor(
         val repo = musicRepository ?: return null
         val dao = narrativeDao ?: return null
 
-        // ① 按时间维度取对应的天数窗口
-        val windowDays = rangeToDays(timeRange)
+        // ① 按时间维度取对应的天数窗口（与其余维度同一份映射，D5-03：此前这里私有抄了一份
+        // `ALL -> 3650`，而 NarrativeTimeRange.toDays() 是 `-1`，两条路径的"全部"不是同一个窗口）
+        val windowDays = timeRange.toDays()
         val avgMinutes = runCatching { repo.getAvgDailyListeningMinutes(windowDays) }.getOrDefault(0f)
         val frequency = adaptiveFrequency(avgMinutes)
         val range = timeRange.name
@@ -1128,8 +1223,9 @@ class HelloSubAgent internal constructor(
         val narrative = buildStatisticsNarrative(timeRange, avgMinutes, analytics, factsSnapshot)
         val entity = HelloReportNarrativeEntity(
             timeRange = range,
-            narrative = narrative,
-            generatedAt = currentTimeMillis(),
+            // R7：AI 叙事入库前截断，避免超长文本成为后续上下文载荷。
+            narrative = com.hmp.domain.agent.port.PromptSafety.clamp(narrative, MAX_REPORT_NARRATIVE_CHARS),
+            generatedAt = timeProvider(),
             avgDailyMinutes = avgMinutes,
         )
         runCatching { dao.insert(entity) }.onFailure { e ->
@@ -1137,15 +1233,6 @@ class HelloSubAgent internal constructor(
         }
         HmpLog.i(LogTag.AgentHello) { "👋 report[$range] regenerated (avgDaily=${avgMinutes}min, freq=$frequency)" }
         return entity
-    }
-
-    /** NarrativeTimeRange → days 窗口（给 getAvgDailyListeningMinutes / 后续时段分布查询用） */
-    private fun rangeToDays(range: NarrativeTimeRange): Int = when (range) {
-        NarrativeTimeRange.DAY -> 1
-        NarrativeTimeRange.WEEK -> 7
-        NarrativeTimeRange.MONTH -> 30
-        NarrativeTimeRange.YEAR -> 365
-        NarrativeTimeRange.ALL -> 3650  // 10 年兜底（"全部"近似长期平均）
     }
 
     /** 确保所有时间维度的报告叙事段都是最新的（dailyRefreshLoop 末尾调） */
@@ -1165,13 +1252,17 @@ class HelloSubAgent internal constructor(
 
     /** 自适应频率：日均时长 → 更新频率（小时数） */
     private fun adaptiveFrequency(avgDailyMinutes: Float): Long = when {
-        avgDailyMinutes <= 30f -> 24 * 7   // ≤30min → 周更新
-        avgDailyMinutes <= 120f -> 24      // 30~120min → 日更新
-        else -> 24                          // ≥120min → 日更新（高活跃也日更）
+        avgDailyMinutes <= 30f -> 24 * 7
+
+        // ≤30min → 周更新
+        avgDailyMinutes <= 120f -> 24
+
+        // 30~120min → 日更新
+        else -> 24 // ≥120min → 日更新（高活跃也日更）
     }
 
     private fun isNarrativeExpired(entity: HelloReportNarrativeEntity, frequencyHours: Long): Boolean {
-        val ageMs = currentTimeMillis() - entity.generatedAt
+        val ageMs = timeProvider() - entity.generatedAt
         return ageMs > frequencyHours * 3_600_000L
     }
 
@@ -1193,7 +1284,7 @@ class HelloSubAgent internal constructor(
 
         // ① 时间维度差异化开场
         val (durationText, frequencyDesc) = timeRangeToLabel(timeRange, avgMinutes)
-        sb.append("${rangeLabel}${durationText}")
+        sb.append("${rangeLabel}$durationText")
         if (frequencyDesc != null) sb.append(frequencyDesc)
         sb.append("。")
 
@@ -1229,7 +1320,7 @@ class HelloSubAgent internal constructor(
         // ⑤ 画像侧写引用（可选，截断到 200 字避免过长）
         factsSnapshot?.takeIf { it.isNotBlank() }?.let { facts ->
             val truncated = facts.take(200)
-            sb.append("${truncated}")
+            sb.append("$truncated")
             if (facts.length > 200) sb.append("…")
         }
 
@@ -1248,10 +1339,15 @@ class HelloSubAgent internal constructor(
         }
         val duration = formatTotalMinutes(totalMinutes.toLong())
         val freqDesc = when (range) {
-            NarrativeTimeRange.DAY -> null  // "今日" + "听了 X 小时" 够了，不追加
+            NarrativeTimeRange.DAY -> null
+
+            // "今日" + "听了 X 小时" 够了，不追加
             NarrativeTimeRange.WEEK -> if (avgMinutes > 0f) "日均 ${avgMinutes.toInt()} 分钟" else null
+
             NarrativeTimeRange.MONTH -> if (avgMinutes > 0f) "日均 ${avgMinutes.toInt()} 分钟" else null
+
             NarrativeTimeRange.YEAR -> if (avgMinutes > 0f) "日均 ${avgMinutes.toInt()} 分钟" else null
+
             NarrativeTimeRange.ALL -> if (avgMinutes > 0f) "日均 ${avgMinutes.toInt()} 分钟" else null
         }
         return duration to freqDesc
@@ -1262,7 +1358,7 @@ class HelloSubAgent internal constructor(
         val totalMinutes = totalMinutes.coerceAtLeast(0)
         return when {
             totalMinutes == 0L -> "几乎没听歌"
-            totalMinutes < 60L -> "听了 ${totalMinutes} 分钟"
+            totalMinutes < 60L -> "听了 $totalMinutes 分钟"
             totalMinutes < 600L -> "听了 ${totalMinutes / 60} 小时"
             else -> "听了 ${totalMinutes / 60} 小时"
         }
@@ -1284,14 +1380,45 @@ class HelloSubAgent internal constructor(
      *
      * 注意：已生成的卡不会自动重生成——下一个触发点（DjBlank/时段变化/跨天）会用新配置。
      */
-    fun updateAiConfig(enableLlm: Boolean, enrichConfig: AiEndpointConfig?) {
+    fun updateAiConfig(enableLlm: Boolean, helloConfig: AiEndpointConfig?) {
         this.enableLlm = enableLlm
-        this.enrichConfig = enrichConfig
+        this.helloConfig = helloConfig
         HmpLog.i(LogTag.AgentHello) {
-            "🔄 updateAiConfig | enableLlm=$enableLlm | hasLLM=${enrichConfig != null} | " +
-            "endpoint=${enrichConfig?.endpoint?.take(40) ?: "(none)"} | " +
-            "model=${enrichConfig?.selectedModel?.take(30) ?: "(default)"} | " +
-            "hasKey=${enrichConfig?.apiKey?.isNotBlank() == true}"
+            "🔄 updateAiConfig | enableLlm=$enableLlm | hasLLM=${helloConfig != null} | " +
+                "endpoint=${helloConfig?.endpoint?.take(40) ?: "(none)"} | " +
+                "model=${helloConfig?.selectedModel?.take(30) ?: "(default)"} | " +
+                "hasKey=${helloConfig?.apiKey?.isNotBlank() == true}"
+        }
+    }
+
+    /**
+     * 开始新一次运行（单例语义，2026-11-13）：实例常驻，`start` 只重置**运行态**。
+     *
+     * Hello **不持有长期记忆**：卡片与推荐列表都在数据层（DAO），每轮由 `runLoop`
+     * 重新水化；画像简报 / 语言 / prompt 覆盖 / 温度按次注入。
+     */
+    fun beginRun(
+        enableLlm: Boolean,
+        config: AiEndpointConfig?,
+        memoryBriefing: String?,
+        preferredLang: String?,
+        globalReplyLanguage: String,
+        promptOverrides: Map<String, String>,
+        temperature: Float?,
+    ) {
+        this.enableLlm = enableLlm
+        this.helloConfig = config
+        this.memoryBriefing = memoryBriefing
+        this.promptPreferredLang = preferredLang
+        this.globalReplyLanguage = globalReplyLanguage
+        this.promptOverrides = promptOverrides
+        this.llmTemperature = temperature
+        isActive = false
+        // 清上一次的终态（否则状态映射一直停在 COMPLETED / ERROR，pause 守卫也会挡住）。
+        _runtimeState.value = HelloRuntimeState()
+        _capabilityState.value = _runtimeState.value.toCapabilityState()
+        HmpLog.i(LogTag.AgentHello) {
+            "👋 beginRun | enableLlm=$enableLlm hasBriefing=${memoryBriefing != null} overrides=${promptOverrides.size}"
         }
     }
 
@@ -1319,17 +1446,6 @@ class HelloSubAgent internal constructor(
         TimePhase.EVENING_COMMUTE -> LabelName.DRIVING
         TimePhase.EVENING_LEISURE -> LabelName.CALM
         TimePhase.UNKNOWN -> null
-    }
-
-    /** TimePhase → 中文描述（给 LLM prompt 用） */
-    private fun TimePhase.zhName(): String = when (this) {
-        TimePhase.NIGHT -> "深夜"
-        TimePhase.MORNING_COMMUTE -> "早高峰"
-        TimePhase.WORK -> "工作时段"
-        TimePhase.LUNCH -> "午休"
-        TimePhase.EVENING_COMMUTE -> "晚高峰"
-        TimePhase.EVENING_LEISURE -> "晚间休闲"
-        TimePhase.UNKNOWN -> "随机时段"
     }
 
     /** RECOMMEND 推荐理由——结合歌曲信息 + 时段 + 歌词摘要，LLM 优先，兜底模板 */
@@ -1403,7 +1519,7 @@ class HelloSubAgent internal constructor(
             ?: return false
         cardPool.replace(card.type, card)
         runCatching {
-            val now = currentTimeMillis()
+            val now = timeProvider()
             val today = todayString()
             cardCacheDao?.deleteSameDaySameType(SlideType.RECOMMEND.name, today)
             val cache = buildHelloCardCache(card, now, today, llmUsed = enableLlm)
@@ -1432,22 +1548,31 @@ class HelloSubAgent internal constructor(
                     source = source,
                     overview = "",
                     phase = null,
-                    generatedAt = currentTimeMillis(),
+                    generatedAt = timeProvider(),
                     generatedForDate = todayString(),
                     items = emptyList(),
-                )
+                ),
             )
             return
         }
 
         val (payload, cache) = built
-        runCatching {
-            cardCacheDao?.deleteSameDaySameType(payload.source.cardType(), payload.generatedForDate)
-            cardCacheDao?.insert(cache)
-            memory.record(cache)  // 并入 recommend* 桶（跨列表 / 跨卡去重）
-        }.onFailure { e -> HmpLog.w(LogTag.AgentHello, e) { "👋 recommend list DAO write failed" } }
+        runCatching { persistRecommendSnapshot(cache) }
+            .onFailure { e -> HmpLog.w(LogTag.AgentHello, e) { "👋 recommend list DAO write failed" } }
         emitRecommendList(payload)
         HmpLog.i(LogTag.AgentHello) { "👋 refreshRecommendList: source=$source items=${payload.items.size}" }
+    }
+
+    /**
+     * D2：覆盖式写入 —— 每个 type 只保留最新一份，跨天不累积。
+     *
+     * 先删后插而不是 upsert：`hello_card_cache` 没有 (type) 唯一键，
+     * 且历史版本可能已经留下多行，`deleteByType` 能一次清干净。
+     */
+    internal suspend fun persistRecommendSnapshot(cache: HelloCardCache) {
+        cardCacheDao?.deleteByType(cache.cardType)
+        cardCacheDao?.insert(cache)
+        memory.record(cache) // 并入 recommend* 桶（跨列表 / 跨卡去重）
     }
 
     private fun emitRecommendList(payload: RecommendListPayload) {
@@ -1462,14 +1587,26 @@ class HelloSubAgent internal constructor(
         source: RecommendSource,
         repo: com.hmp.domain.music.MusicRepository,
     ): Pair<RecommendListPayload, HelloCardCache>? {
-        val phase = detectTimePhase(currentHour())
+        val phase = detectTimePhase(hourOfDay())
         val phaseLabel = labelForPhase(phase)
+        val today = todayString()
+        // D1：内部黑盒权重。每次生成现取 seed —— 同一首歌、同一天、连续两次生成
+        // 也会换一套权重与偏重维度（这是设计意图，不是漂移）。
+        val previousEmphasis = when (source) {
+            RecommendSource.DAILY -> _dailyRecommendList.value?.weightEmphasis
+            RecommendSource.PRIVATE -> _privateRecommendList.value?.weightEmphasis
+        }?.let { name -> runCatching { LabelCategory.valueOf(name) }.getOrNull() }
+        val weightSet = SmartWeights.forSeed(
+            seed = SmartWeights.randomSeed(),
+            avoidEmphasis = previousEmphasis,
+        )
 
         // ① 选 1 首种子
         val seedId: Long = when (source) {
             // 每日：与滑动卡 RECOMMEND 同源（同 label 取第一首）
             RecommendSource.DAILY ->
                 phaseLabel?.let { runCatching { repo.getMusicIdListByType(it, limit = 1).firstOrNull() }.getOrNull() }
+
             // 私人：收藏优先，其次近期高频播放
             RecommendSource.PRIVATE -> {
                 val liked = runCatching { repo.getLikedMusicIds() }.getOrDefault(emptyList())
@@ -1485,11 +1622,13 @@ class HelloSubAgent internal constructor(
             .toSet()
 
         // ③ 扩列（种子本身由 getSimilarSongsByWeightedLabels 内部排除）
-        val expanded = runCatching { repo.getSimilarSongsByWeightedLabels(seedId, limit = recommendListSize * 2) }
+        val expanded = runCatching {
+            repo.getSimilarSongsByWeightedLabels(seedId, limit = recommendListSize * 2, weights = weightSet.weights)
+        }
             .getOrDefault(emptyList())
 
         val ordered = LinkedHashSet<Long>()
-        ordered += seedId  // 种子恒为首项
+        ordered += seedId // 种子恒为首项
         expanded.forEach { if (it.music.id !in excluded) ordered += it.music.id }
 
         // 兜底补齐：扩列不足时用当前时段 label 列表填充
@@ -1499,44 +1638,120 @@ class HelloSubAgent internal constructor(
                 .forEach { if (ordered.size < recommendListSize && it !in excluded) ordered += it }
         }
 
-        val finalIds = ordered.take(recommendListSize).toList()
-        if (finalIds.isEmpty()) return null
+        // ④ 本地保底：种子 + 加权扩列 + 时段补齐，取前 N
+        val localIds = ordered.take(recommendListSize).toList()
+        if (localIds.isEmpty()) return null
 
-        // ④ hydrate + 每首按语
-        val infos = runCatching { repo.getMusicInfoByIds(finalIds) }
-            .getOrDefault(emptyList())
-            .associateBy { it.music.id }
-        val reasonLabel = phaseLabel ?: LabelName.CALM
-        val items = ArrayList<RecommendItemRecord>(finalIds.size)
-        val artists = ArrayList<String>(finalIds.size)
-        for (id in finalIds) {
-            val info = infos[id] ?: continue
-            val playCount = info.userInfo?.playCount ?: 0
-            val lyric = runCatching { fetchLyricSummary(id) }.getOrNull()
-            val reason = reasonForTrack(
-                label = reasonLabel,
-                phase = phase,
-                trackTitle = info.music.title,
-                artist = info.music.artist,
-                playCount = playCount,
-                lyricSummary = lyric,
-            )
-            items += RecommendItemRecord(trackId = id, reason = reason)
-            info.music.artist?.takeIf { it.isNotBlank() }?.let { artists += it }
+        // ⑤ 曲库视图：尽量给全量；超出 token 预算时按播放次数截断，并强制包含本地推荐
+        val allInfos = runCatching {
+            repo.getAllMusicInfoAsList(MusicSortKey.PLAY_COUNT, SortDirection.DESC)
+        }.getOrDefault(emptyList())
+        val allById = allInfos.associateBy { it.music.id }
+        val missingLocalIds = localIds.filter { it !in allById }
+        val fallbackInfos = if (missingLocalIds.isEmpty()) {
+            emptyList()
+        } else {
+            runCatching { repo.getMusicInfoByIds(missingLocalIds) }.getOrDefault(emptyList())
         }
+        val infoById = allById + fallbackInfos.associateBy { it.music.id }
+        val labelsById = runCatching { repo.getAllMusicLabels() }.getOrDefault(emptyMap())
+
+        fun toCandidate(info: com.hmp.domain.music.MusicInfo): RecommendCandidate = RecommendCandidate(
+            id = info.music.id,
+            title = info.music.title,
+            artist = info.music.artist,
+            labels = labelsById[info.music.id]
+                ?.map { it.label.name }
+                ?.distinct()
+                ?.take(3)
+                .orEmpty(),
+            playCount = info.userInfo?.playCount ?: 0,
+            liked = info.userInfo?.liked == true,
+        )
+
+        val localCandidates = localIds.mapNotNull { infoById[it]?.let(::toCandidate) }
+        if (localCandidates.isEmpty()) return null
+
+        val budgetRows = HelloRecommendSelector.libraryRowBudget()
+        val shownInfos = if (allInfos.size <= budgetRows) {
+            allInfos
+        } else {
+            val head = allInfos.take(budgetRows)
+            val shownIds = head.map { it.music.id }.toMutableSet()
+            val missingLocal = localIds.filter { it !in shownIds }
+            (head + missingLocal.mapNotNull { allById[it] }).distinctBy { it.music.id }
+        }
+        val libraryCandidates = shownInfos.map(::toCandidate)
+        val allowedCandidates = (libraryCandidates + localCandidates).distinctBy { it.id }
+        val totalCount = allInfos.size.coerceAtLeast(localCandidates.size)
+        val omitted = (totalCount - libraryCandidates.size).coerceAtLeast(0)
+
+        val reasonLabel = phaseLabel ?: LabelName.CALM
+        val localItems = localCandidates.map { c ->
+            RecommendItemRecord(
+                trackId = c.id,
+                reason = fallbackShortReason(c.title, c.artist, phase, reasonLabel),
+            )
+        }
+
+        // ⑥ 模型层：一次调用，在「本地参考 + 曲库视图」里选 N 首并排序（D3，radio 式）
+        //    失败 / 未配置 / 额度耗尽 → null，回落本地保底
+        val selection = if (enableLlm) {
+            runCatching {
+                val raw = callHelloLlm(
+                    cardType = null,
+                    systemPrompt = resolveIfConfigured(
+                        "hello.recommend.select",
+                        "你是音乐策展人，擅长从曲库中挑出有起伏、有场景感的播放顺序。",
+                    ),
+                    userPrompt = HelloRecommendSelector.buildPrompt(
+                        source = source,
+                        phase = phase,
+                        localPicks = localCandidates,
+                        library = libraryCandidates,
+                        totalCount = totalCount,
+                        omittedCount = omitted,
+                        count = recommendListSize,
+                    ),
+                    temperature = resolveTemperature(0.7f),
+                    postProcess = { it.trim() },
+                )
+                HelloRecommendSelector.parse(
+                    raw = raw.orEmpty(),
+                    allowedIds = allowedCandidates.map { it.id }.toSet(),
+                    max = recommendListSize,
+                )
+            }.getOrNull()
+        } else {
+            null
+        }
+
+        // ⑦ 合并：模型选择优先，不足按本地顺序补齐（模型只给 5 首而 N=8 时不空着）
+        val merged = LinkedHashMap<Long, String>()
+        selection?.items?.forEach { rec -> merged[rec.trackId] = rec.reason }
+        localItems.forEach { rec ->
+            if (merged.size < recommendListSize && rec.trackId !in merged) {
+                merged[rec.trackId] = rec.reason
+            }
+        }
+        val items = merged.map { (id, reason) -> RecommendItemRecord(trackId = id, reason = reason) }
         if (items.isEmpty()) return null
+        val artists = items.mapNotNull { infoById[it.trackId]?.music?.artist?.takeIf { a -> a.isNotBlank() } }
 
-        // ⑤ 总述
-        val overview = buildListOverview(source, phase, items.size)
+        // ⑧ 总述：模型那次调用已一并返回；为空才用模板（不再额外发一次请求）
+        val overview = selection?.overview?.takeIf { it.isNotBlank() }
+            ?: templateOverview(source, phase, items.size)
 
-        val now = currentTimeMillis()
+        val now = timeProvider()
         val payload = RecommendListPayload(
             source = source,
             overview = overview,
             phase = phase,
             generatedAt = now,
-            generatedForDate = todayString(),
+            generatedForDate = today,
             items = items,
+            weightSeed = weightSet.seed,
+            weightEmphasis = weightSet.emphasis.name,
         )
         val cache = HelloCardCache(
             cardType = source.cardType(),
@@ -1545,39 +1760,49 @@ class HelloSubAgent internal constructor(
             }.getOrElse { "" },
             generatedAt = now,
             generatedForDate = payload.generatedForDate,
-            llmUsed = enableLlm,
+            llmUsed = selection != null,
             recommendSongIds = items.map { it.trackId.toString() },
             recommendArtists = artists.distinct(),
         )
         return payload to cache
     }
 
-    /** 顶部总述：LLM 优先，模板兜底 */
-    private suspend fun buildListOverview(source: RecommendSource, phase: TimePhase, count: Int): String {
+    /** 顶部总述的模板兜底（模型那次调用会一并返回 overview，正常不走这里）。 */
+    private fun templateOverview(source: RecommendSource, phase: TimePhase, count: Int): String {
         val phaseDesc = phase.zhName()
-        val sourceDesc = when (source) {
-            RecommendSource.DAILY -> "今天的每日推荐"
-            RecommendSource.PRIVATE -> "根据你的收藏与收听做的私人推荐"
-        }
-        val llm = callHelloLlm(
-            cardType = null,
-            systemPrompt = resolveIfConfigured("hello.recommend.short", "你是一个懂音乐的朋友，用温暖简洁的中文写一句推荐开场白。"),
-            userPrompt = "用一句话（≤40字）为「$sourceDesc」写个开场总述，当前时段：$phaseDesc，共 $count 首。直接返回中文句子。",
-            temperature = resolveTemperature(0.7f),
-        )
-        if (!llm.isNullOrBlank()) return llm
         return when (source) {
             RecommendSource.DAILY -> "$phaseDesc，为你精选 $count 首"
             RecommendSource.PRIVATE -> "依你的收藏与收听，挑了 $count 首"
         }
     }
 
-    /** 启动时从 DAO 恢复今日推荐列表（跨重启不重算） */
-    private suspend fun restoreRecommendLists() {
+    /** 每首按语的短兜底（不调模型；模型选择时会给一句）。 */
+    private fun fallbackShortReason(
+        title: String,
+        artist: String?,
+        phase: TimePhase,
+        label: LabelName,
+    ): String {
+        val artistPart = artist?.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
+        return when (label) {
+            LabelName.SLEEP -> "$title$artistPart，深夜听这首很合适"
+            LabelName.MORNING -> "$title$artistPart，早晨提神来一首"
+            LabelName.FOCUS -> "$title$artistPart，工作时专注背景音"
+            LabelName.RELAX -> "$title$artistPart，放松一下吧"
+            LabelName.DRIVING -> "$title$artistPart，开车路上的陪伴"
+            else -> "$title$artistPart，${phase.zhName()}听这首不错"
+        }
+    }
+
+    /**
+     * 启动时从 DAO 恢复**最近一次**推荐列表（D2：跨重启可见，哪怕不是今天）。
+     *
+     * 恢复后 `dailyRefreshLoop` 仍会按"今天有没有卡"决定是否重跑；重跑会覆盖这一份。
+     */
+    internal suspend fun restoreRecommendLists() {
         val dao = cardCacheDao ?: return
-        val today = todayString()
         for (source in RecommendSource.entries) {
-            val cache = runCatching { dao.getLatest(source.cardType(), today) }.getOrNull() ?: continue
+            val cache = runCatching { dao.getLatestOfAnyDate(source.cardType()) }.getOrNull() ?: continue
             val payload = runCatching {
                 json.decodeFromString(RecommendListPayload.serializer(), cache.cardContentJson)
             }.getOrNull() ?: continue
@@ -1624,20 +1849,24 @@ class HelloSubAgent internal constructor(
             daysSince >= 365 -> "超过一年没听了"
             daysSince >= 180 -> "半年多没听了"
             daysSince >= 90 -> "三个月没听了"
-            else -> "${daysSince} 天没听了"
+            else -> "$daysSince 天没听了"
         }
         val prompt = buildString {
             appendLine("请生成一段中文怀旧文案，唤醒用户对一首老歌的记忆。")
             appendLine("")
             appendLine("歌曲信息：")
-            appendLine("  标题：$trackTitle")
-            if (artistPart.isNotBlank()) appendLine("  $artistPart")
+            appendLine("  标题：${com.hmp.domain.agent.port.PromptSafety.inline(trackTitle)}")
+            if (artistPart.isNotBlank()) {
+                appendLine("  艺术家：${com.hmp.domain.agent.port.PromptSafety.inline(artist.orEmpty())}")
+            }
             appendLine("  遗忘时长：$timePart")
             appendLine("  播放历史：$historyPart")
             if (!lyricSummary.isNullOrBlank()) {
                 appendLine("")
                 appendLine("完整歌词：")
-                lyricSummary.lines().forEach { appendLine("  $it") }
+                appendLine(
+                    com.hmp.domain.agent.port.PromptSafety.block(lyricSummary, label = "lyrics"),
+                )
             }
             appendLine("")
             appendLine("写作要求：")
@@ -1659,31 +1888,34 @@ class HelloSubAgent internal constructor(
         // 兜底——仍然结合歌曲名
         val artistSuffix = artist?.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""
         return when {
-            playCount > 0 && daysSince >= 180 -> "那年你循环了 $playCount 遍的「${trackTitle}」，还记得吗？"
-            playCount > 0 -> "「${trackTitle}」$artistSuffix，你曾经播放过 $playCount 次"
-            daysSince >= 90 -> "「${trackTitle}」$artistSuffix，好久没想起它了"
-            else -> "「${trackTitle}」$artistSuffix，再听一次？"
+            playCount > 0 && daysSince >= 180 -> "那年你循环了 $playCount 遍的「$trackTitle」，还记得吗？"
+            playCount > 0 -> "「$trackTitle」$artistSuffix，你曾经播放过 $playCount 次"
+            daysSince >= 90 -> "「$trackTitle」$artistSuffix，好久没想起它了"
+            else -> "「$trackTitle」$artistSuffix，再听一次？"
         }
     }
 
     /** ANNIVERSARY 情感化文案——按 subtype 分 4 种 prompt + 兜底模板。 */
     private suspend fun generateAnniversaryEmotionText(
         subtype: com.hmp.domain.agent.card.AnniversarySubtype,
-        value: Int,  // 含义随 subtype 变：yearsAgo / milestoneValue
-        total: Int,  // 累计播放
+        value: Int, // 含义随 subtype 变：yearsAgo / milestoneValue
+        total: Int, // 累计播放
     ): String {
         val prompt = when (subtype) {
             com.hmp.domain.agent.card.AnniversarySubtype.FIRST_PLAY ->
-                "用一句话（≤25字）庆祝「${value}年前的今天」第一次收藏一首歌。累计播放 ${total} 次。温暖带感动。"
+                "用一句话（≤25字）庆祝「${value}年前的今天」第一次收藏一首歌。累计播放 $total 次。温暖带感动。"
+
             com.hmp.domain.agent.card.AnniversarySubtype.PLAYLIST_CREATE ->
-                "用一句话（≤25字）庆祝「${value}年前的今天」创建了一个歌单。累计被播放 ${total} 次。温暖。"
+                "用一句话（≤25字）庆祝「${value}年前的今天」创建了一个歌单。累计被播放 $total 次。温暖。"
+
             com.hmp.domain.agent.card.AnniversarySubtype.PLAY_MILESTONE ->
-                "用一句话（≤25字）庆祝一首歌累计播放达到第 ${value} 次。当前共 ${total} 次。有成就感。"
+                "用一句话（≤25字）庆祝一首歌累计播放达到第 $value 次。当前共 $total 次。有成就感。"
+
             com.hmp.domain.agent.card.AnniversarySubtype.DURATION_MILESTONE ->
-                "用一句话（≤25字）庆祝一首歌累计听了 ${value} 小时。共播放 ${total} 次。有成就感。"
+                "用一句话（≤25字）庆祝一首歌累计听了 $value 小时。共播放 $total 次。有成就感。"
         }
         val llmText = callHelloLlm(
-            cardType = null,  // 里程碑文案，不参与跨卡协调
+            cardType = null, // 里程碑文案，不参与跨卡协调
             systemPrompt = resolveIfConfigured("hello.forgotten.card", "你是一个懂音乐的朋友，擅长用温暖简洁的文字唤起听众的回忆。"),
             userPrompt = prompt,
             temperature = resolveTemperature(0.6f),
@@ -1698,7 +1930,10 @@ class HelloSubAgent internal constructor(
         }
     }
 
-    private fun todayString(): String = todayDateString()
+    private fun todayString(): String = localDateString(timeProvider())
+
+    /** 当前小时（本地时区），与 [todayString] 同源注入时钟。 */
+    private fun hourOfDay(): Int = localHourOfDay(timeProvider())
 
     // ═══ Hello 卡片生成统一 LLM 调用入口 ═══
     //
@@ -1718,7 +1953,7 @@ class HelloSubAgent internal constructor(
         postProcess: ((String) -> String?) = { it.trim().trim('\u0022', '\u300C', '\u300D', '\u201C', '\u201D') },
     ): String? {
         if (!enableLlm) return null
-        val cfg = enrichConfig ?: return null
+        val cfg = helloConfig ?: return null
         // 画像简报（v3.8）统一追加到 system —— 自带「仅供参考」口径，是背景不是指令
         val systemWithMemory = memoryBriefing?.takeIf { it.isNotBlank() }
             ?.let { "$systemPrompt\n\n$it" } ?: systemPrompt
@@ -1727,7 +1962,9 @@ class HelloSubAgent internal constructor(
                 if (cardType != null) {
                     val ctx = memory.buildContextForCard(cardType)
                     if (ctx.isNotBlank()) "$userPrompt\n\n$ctx" else userPrompt
-                } else userPrompt
+                } else {
+                    userPrompt
+                }
             }.getOrDefault(userPrompt)
             val raw = contextBudget.callLlmText(
                 config = cfg,
@@ -1737,7 +1974,7 @@ class HelloSubAgent internal constructor(
             ) ?: return@runCatching null
             postProcess(raw)
         }
-        contextBudget.clearHistory()  // Hello 各任务独立，清 history 防串味（无论成功失败）
+        contextBudget.clearHistory() // Hello 各任务独立，清 history 防串味（无论成功失败）
         return result.getOrNull()
     }
 
@@ -1749,23 +1986,29 @@ class HelloSubAgent internal constructor(
         isLenient = true
     }
 
-    private fun cardContentToString(content: SlideContent): String {
-        return runCatching { json.encodeToString(SlideContent.serializer(), content) }
-            .getOrElse { "" }
-    }
+    private fun cardContentToString(content: SlideContent): String = runCatching { json.encodeToString(SlideContent.serializer(), content) }
+        .getOrElse { "" }
 
     private fun stringToCardContent(type: SlideType, jsonStr: String): SlideContent? {
         if (jsonStr.isBlank()) return null
         return runCatching {
             when (type) {
                 SlideType.ANCHOR -> json.decodeFromString(AnchorContent.serializer(), jsonStr)
+
                 SlideType.RADIO_STATUS -> json.decodeFromString(RadioStatusContent.serializer(), jsonStr)
+
                 SlideType.GREETING -> json.decodeFromString(GreetingContent.serializer(), jsonStr)
+
                 SlideType.RECOMMEND -> json.decodeFromString(RecommendContent.serializer(), jsonStr)
+
                 SlideType.DISCOVER -> json.decodeFromString(DiscoverContent.serializer(), jsonStr)
+
                 SlideType.FORGOTTEN -> json.decodeFromString(ForgottenContent.serializer(), jsonStr)
+
                 SlideType.ANNIVERSARY -> json.decodeFromString(AnniversaryContent.serializer(), jsonStr)
+
                 SlideType.ENRICH_TRACKING -> json.decodeFromString(EnrichTrackingContent.serializer(), jsonStr)
+
                 // 叙事卡不进卡池 DAO（直接读 hello_report_narrative 表），此处不参与反序列化
                 SlideType.NARRATIVE -> json.decodeFromString(NarrativeContent.serializer(), jsonStr)
             }
@@ -1781,11 +2024,11 @@ class HelloSubAgent internal constructor(
         llmUsed: Boolean,
     ): HelloCardCache {
         val c = card.content
+
         // 按 trackId 反查歌手名（RECOMMEND/FORGOTTEN/ANNIVERSARY 用）；repo 为 null 或查不到时返回 null
-        suspend fun artistOf(trackId: Long): String? =
-            musicRepository?.getMusicInfoByIds(listOf(trackId))
-                ?.firstOrNull()?.music?.artist
-                ?.takeIf { it.isNotBlank() }
+        suspend fun artistOf(trackId: Long): String? = musicRepository?.getMusicInfoByIds(listOf(trackId))
+            ?.firstOrNull()?.music?.artist
+            ?.takeIf { it.isNotBlank() }
 
         val recommendTrackId = (c as? RecommendContent)?.trackId
         val forgottenTrackId = (c as? ForgottenContent)?.trackId
@@ -1794,7 +2037,11 @@ class HelloSubAgent internal constructor(
 
         return HelloCardCache(
             cardType = card.type.name,
-            cardContentJson = cardContentToString(c),
+            // R7：卡片结构化 payload 入库前限长（正常 < 8KB，超长说明模型输出失控）。
+            cardContentJson = com.hmp.domain.agent.port.PromptSafety.clamp(
+                cardContentToString(c),
+                MAX_CARD_JSON_CHARS,
+            ),
             generatedAt = now,
             generatedForDate = today,
             llmUsed = llmUsed,
@@ -1816,6 +2063,12 @@ class HelloSubAgent internal constructor(
     }
 
     companion object {
+        /** R7：报告叙事入库上限。 */
+        private const val MAX_REPORT_NARRATIVE_CHARS = 4_000
+
+        /** R7：Hello 卡片 JSON 入库上限。 */
+        private const val MAX_CARD_JSON_CHARS = 8_000
+
         // 空 companion —— 旧 DEFAULT_FALLBACK_GREETINGS 已删除，
         // 6 类型独立 fallback 模板库已外移到 HelloGreetingProfiles.of(type).fallbacks
     }
@@ -1823,22 +2076,56 @@ class HelloSubAgent internal constructor(
     /** 毫秒时间戳 → "MM.dd · N 年前" 格式。mmdd 为空时退化为 "N 年前"。 */
     private fun formatDate(ms: Long, yearsAgo: Int): String {
         val mmdd = runCatching { com.hmp.data.util.formatMmddFromMillis(ms) }.getOrDefault("")
-        return if (mmdd.isBlank()) "${yearsAgo} 年前" else "$mmdd · ${yearsAgo} 年前"
+        return if (mmdd.isBlank()) "$yearsAgo 年前" else "$mmdd · $yearsAgo 年前"
     }
 
     // ── Capability 接口实现（F9-A0） ──
 
     override val capabilityName = "hello"
 
-    /** HelloSubAgent 自动启动/停止——用 SubAgent 基类 runState 映射 */
-    override val stateFlow: StateFlow<CapabilityState> = kotlinx.coroutines.flow.MutableStateFlow(
-        CapabilityState(
-            status = when (state()) {
-                AgentRunState.RUNNING -> CapabilityState.Status.RUNNING
-                else -> CapabilityState.Status.IDLE
-            },
-            detail = if (state() == AgentRunState.RUNNING) "运行中" else "未启动",
-        )
-    )
-}
+    /**
+     * R6：状态流不再是构造期算一次就冻结的值。`transition()` 是生命周期状态的
+     * 唯一写入口，`stateFlow` 直接读这份 MutableStateFlow —— 不依赖收集协程，
+     * 所以 `shutdown()` 取消内部 scope 后最后一帧终态仍留得住。
+     */
+    private val _runtimeState = kotlinx.coroutines.flow.MutableStateFlow(HelloRuntimeState())
+    private val _capabilityState = kotlinx.coroutines.flow.MutableStateFlow(HelloRuntimeState().toCapabilityState())
+    override val stateFlow: StateFlow<CapabilityState> get() = _capabilityState
 
+    /** 生命周期迁移的统一写入口。 */
+    private fun transition(state: AgentRunState, outcome: HelloOutcome? = null) {
+        runState = state
+        val detail = when {
+            outcome == HelloOutcome.QUOTA_EXHAUSTED -> "额度已用完，恢复后自动继续"
+            outcome == HelloOutcome.FAILED -> "运行异常，已停止"
+            outcome == HelloOutcome.CANCELLED -> "已停止"
+            state == AgentRunState.RUNNING -> "运行中"
+            else -> "未启动"
+        }
+        _runtimeState.value = HelloRuntimeState(runState = state, outcome = outcome, detail = detail)
+        _capabilityState.value = _runtimeState.value.toCapabilityState()
+    }
+
+    /** 基类 pause/resume 直接改 runState，这里把状态出口同步过去（终态不允许被覆盖）。 */
+    override suspend fun pause() {
+        // 终态后不再动 runState：否则会把 UNREGISTERED 改回 PAUSED，挡住重建。
+        if (_runtimeState.value.outcome != null) return
+        super.pause()
+        syncCapabilityState()
+    }
+
+    override suspend fun resume() {
+        if (_runtimeState.value.outcome != null) return
+        super.resume()
+        syncCapabilityState()
+    }
+
+    private fun syncCapabilityState() {
+        if (_runtimeState.value.outcome != null) return
+        _runtimeState.value = _runtimeState.value.copy(runState = state())
+        _capabilityState.value = _runtimeState.value.toCapabilityState()
+    }
+
+    /** Master 消费终态时读取（只读，不改状态）。 */
+    internal fun terminalOutcome(): HelloOutcome? = _runtimeState.value.outcome
+}

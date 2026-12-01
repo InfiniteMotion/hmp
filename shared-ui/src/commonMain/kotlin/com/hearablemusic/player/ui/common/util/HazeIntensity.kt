@@ -1,10 +1,12 @@
 package com.hearablemusic.player.ui.common.util
 
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.hearablemusic.player.ui.common.design.colors.ColorTokens
+import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
@@ -24,12 +26,10 @@ enum class HazeMaterialPreset(val value: String, val intensity: Float) {
     THIN("thin", 0.25f),
     REGULAR("regular", 0.50f),
     THICK("thick", 0.75f),
-    ULTRA_THICK("ultra_thick", 1.0f)
+    ULTRA_THICK("ultra_thick", 1.0f),
 }
 
-fun hazeMaterialPresetFromValue(value: String): HazeMaterialPreset {
-    return HazeMaterialPreset.entries.firstOrNull { it.value == value } ?: HazeMaterialPreset.REGULAR
-}
+fun hazeMaterialPresetFromValue(value: String): HazeMaterialPreset = HazeMaterialPreset.entries.firstOrNull { it.value == value } ?: HazeMaterialPreset.REGULAR
 
 data class HazeRenderSettings(
     val mode: String = DEFAULT_HAZE_MODE,
@@ -37,15 +37,25 @@ data class HazeRenderSettings(
     val intensity: Float = DEFAULT_HAZE_INTENSITY,
     val blurRadius: Float = DEFAULT_HAZE_BLUR_RADIUS,
     val noiseFactor: Float = DEFAULT_HAZE_NOISE_FACTOR,
-    val tintAlpha: Float = DEFAULT_HAZE_TINT_ALPHA
+    val tintAlpha: Float = DEFAULT_HAZE_TINT_ALPHA,
 )
 
 val LocalHazeRenderSettings = staticCompositionLocalOf { HazeRenderSettings() }
 
+/** AppRoot 的背景采样源。屏内自持的弹窗读取它来保留毛玻璃；未提供时为 null（走不透明回退）。 */
+val LocalAppHazeState = staticCompositionLocalOf<HazeState?> { null }
+
+/**
+ * 当前明暗模式，由 AppRoot 下发。
+ * 中性染色不读 `colorScheme.surface`——播放态它被封彩色覆盖，取色偏差会污染大面积玻璃底色；
+ * 这里只用一个稳定的明暗标志去选固定白/深灰。
+ */
+val LocalHazeDarkTheme = staticCompositionLocalOf { false }
+
 @Composable
 fun ProvideHazeRenderSettings(
     settings: HazeRenderSettings,
-    content: @Composable () -> Unit
+    content: @Composable () -> Unit,
 ) {
     CompositionLocalProvider(LocalHazeRenderSettings provides settings, content = content)
 }
@@ -59,6 +69,23 @@ private fun resolveEffectiveIntensity(settings: HazeRenderSettings): Float {
     return normalizeHazeIntensity(settings.intensity)
 }
 
+/**
+ * 毛玻璃的中性染色色值：亮色=白、暗色=深灰，均取预置 surface 的固定值，
+ * 与播放态被动态取色覆盖的 `colorScheme.surface` 解耦。封彩色仍只来自 hazeSource 的模糊采样。
+ */
+@Composable
+fun hazeNeutralColor(): Color = if (LocalHazeDarkTheme.current) {
+    ColorTokens.DarkSurface
+} else {
+    ColorTokens.LightSurface
+}
+
+/**
+ * 毛玻璃容器底色的透明度。
+ *
+ * 容器底色统一由 [hazeContainerColor] 提供（中性色 + 该 alpha）。
+ * 想再回到「纯模糊、零染色」，把这里改为返回 `0f` 即可，21 处调用点无需改动。
+ */
 @Composable
 fun hazeTintAlpha(): Float {
     val settings = LocalHazeRenderSettings.current
@@ -69,26 +96,37 @@ fun hazeTintAlpha(): Float {
     return 0.08f + normalized * 0.24f
 }
 
+/** 毛玻璃容器底色：固定中性色 + 染色强度。所有玻璃容器统一走这里，不再各自读 surface。 */
+@Composable
+fun hazeContainerColor(): Color = hazeNeutralColor().copy(alpha = hazeTintAlpha())
+
 @Composable
 @OptIn(ExperimentalHazeMaterialsApi::class)
 fun hazeStyleForIntensity(): HazeStyle {
     val settings = LocalHazeRenderSettings.current
-    if (settings.mode == HAZE_MODE_CUSTOM) {
-        val tint = HazeTint(MaterialTheme.colorScheme.surface.copy(alpha = settings.tintAlpha.coerceIn(0f, 1f)))
-        return HazeMaterials.regular().copy(
-            backgroundColor = MaterialTheme.colorScheme.surface,
-            tints = listOf(tint),
-            blurRadius = settings.blurRadius.coerceAtLeast(0f).dp,
-            noiseFactor = settings.noiseFactor.coerceIn(0f, 1f),
-            fallbackTint = tint
-        )
-    }
-
-    return when (resolveEffectiveIntensity(settings)) {
+    // 材质档位仍决定 blur/noise 基线；tint/背景色一律用中性色，不混入动态封彩色。
+    val neutral = hazeNeutralColor()
+    val tint = HazeTint(neutral.copy(alpha = hazeTintAlpha()))
+    val material = when (resolveEffectiveIntensity(settings)) {
         in 0f..0.15f -> HazeMaterials.ultraThin()
         in 0.15f..0.4f -> HazeMaterials.thin()
         in 0.4f..0.65f -> HazeMaterials.regular()
         in 0.65f..0.9f -> HazeMaterials.thick()
         else -> HazeMaterials.ultraThick()
     }
+    return material.copy(
+        backgroundColor = neutral,
+        tints = listOf(tint),
+        fallbackTint = tint,
+        blurRadius = if (settings.mode == HAZE_MODE_CUSTOM) {
+            settings.blurRadius.coerceAtLeast(0f).dp
+        } else {
+            material.blurRadius
+        },
+        noiseFactor = if (settings.mode == HAZE_MODE_CUSTOM) {
+            settings.noiseFactor.coerceIn(0f, 1f)
+        } else {
+            material.noiseFactor
+        },
+    )
 }

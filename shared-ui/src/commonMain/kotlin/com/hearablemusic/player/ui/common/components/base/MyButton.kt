@@ -1,387 +1,177 @@
 package com.hearablemusic.player.ui.common.components.base
 
-import com.hearablemusic.player.ui.generated.resources.Res
-import org.jetbrains.compose.resources.painterResource
-import org.jetbrains.compose.resources.stringResource
-
-import com.hearablemusic.player.ui.generated.resources.back_button_desc
-import com.hearablemusic.player.ui.generated.resources.balance
-import com.hearablemusic.player.ui.generated.resources.chevron_left
-import com.hearablemusic.player.ui.generated.resources.era
-import com.hearablemusic.player.ui.generated.resources.generate_recommend_list
-import com.hearablemusic.player.ui.generated.resources.heart
-import com.hearablemusic.player.ui.generated.resources.lightbulb
-import com.hearablemusic.player.ui.generated.resources.magnifyingglass
-import com.hearablemusic.player.ui.generated.resources.mood
-import com.hearablemusic.player.ui.generated.resources.new_playlist_desc
-import com.hearablemusic.player.ui.generated.resources.order
-import com.hearablemusic.player.ui.generated.resources.order_asc
-import com.hearablemusic.player.ui.generated.resources.order_desc
-import com.hearablemusic.player.ui.generated.resources.order_play
-import com.hearablemusic.player.ui.generated.resources.plus
-import com.hearablemusic.player.ui.generated.resources.scene
-import com.hearablemusic.player.ui.generated.resources.search_button_desc
-import com.hearablemusic.player.ui.generated.resources.shuffle
-import com.hearablemusic.player.ui.generated.resources.similar
-import com.hearablemusic.player.ui.generated.resources.slider_vertical_3
-import com.hearablemusic.player.ui.generated.resources.sort
-import com.hearablemusic.player.ui.generated.resources.sort_add_time
-import com.hearablemusic.player.ui.generated.resources.sort_artist
-import com.hearablemusic.player.ui.generated.resources.sort_duration
-import com.hearablemusic.player.ui.generated.resources.sort_play_count
-import com.hearablemusic.player.ui.generated.resources.sort_size
-import com.hearablemusic.player.ui.generated.resources.sort_title
-import com.hearablemusic.player.ui.generated.resources.style
-
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color.Companion.Transparent
-import androidx.compose.ui.unit.dp
-import androidx.navigation3.runtime.NavBackStack
-import androidx.navigation3.runtime.NavKey
-import com.hmp.domain.playlist.AlgorithmType
-import com.hmp.domain.playlist.ExtensionConfig
-import com.hmp.domain.playlist.WeightTemplate
-import com.hearablemusic.player.ui.common.components.SegmentedControl
-import com.hearablemusic.player.ui.common.components.SegmentedOption
-import com.hearablemusic.player.ui.common.design.animation.AnimationTokens
-import com.hearablemusic.player.ui.common.navigation.Routes
+import com.hearablemusic.player.ui.common.design.metrics.LayoutConstraints
+import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.util.rememberHapticFeedback
+import com.hearablemusic.player.ui.generated.resources.Res
+import com.hearablemusic.player.ui.generated.resources.back_button_desc
+import com.hearablemusic.player.ui.generated.resources.chevron_left
+import com.hearablemusic.player.ui.generated.resources.magnifyingglass
+import com.hearablemusic.player.ui.generated.resources.new_playlist_desc
+import com.hearablemusic.player.ui.generated.resources.order_play
+import com.hearablemusic.player.ui.generated.resources.order_play_button_desc
+import com.hearablemusic.player.ui.generated.resources.plus
+import com.hearablemusic.player.ui.generated.resources.search_button_desc
+import com.hearablemusic.player.ui.generated.resources.shuffle
+import com.hearablemusic.player.ui.generated.resources.shuffle_play_button_desc
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
 
 @Composable
-fun PlayControlButtonOne(
-    selectedGenre: String,
-    selectedOrder: String,
-    onFilterGenreChange: (String) -> Unit,
-    onFilterOrderChange: (String) -> Unit,
+fun PlayControlButtonTwo(
+    onShufflePlay: () -> Unit,
     onOrderPlay: () -> Unit,
-    onShufflePlay: () -> Unit
 ) {
-    var expanded by remember { mutableStateOf(false) }
+    val metrics = LocalHmpMetrics.current
     val haptic = rememberHapticFeedback()
-
-    Column {
+    val proportional = LocalProportionalScope.current
+    val touchSize = proportional?.em(ProportionalSteps.BLOCK) ?: metrics.block
+    val glyphSize = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
+    val vPadding = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
+    val buttonGap = proportional?.w(PLAY_BUTTON_GAP) ?: LayoutConstraints.CoverHeightSmall
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = vPadding),
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceEvenly
+            horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
-            IconButton(
-                onClick = {
-                    haptic.performClick()
-                    expanded = !expanded
-                },
-                modifier = Modifier
-                    .size(32.dp)
-            ) {
-                Icon(
-                    painter = painterResource(Res.drawable.slider_vertical_3),
-                    tint = MaterialTheme.colorScheme.onSurface,
-                    contentDescription = "select Button",
-                    modifier = Modifier.size(24.dp),
-                )
-            }
-            IconButton(
-                onClick = {
-                    onOrderPlay()
-                },
-                modifier = Modifier
-                    .size(32.dp)
-            ) {
-                Icon(
-                    painter = painterResource(Res.drawable.order_play),
-                    tint = MaterialTheme.colorScheme.onSurface,
-                    contentDescription = "order play Button",
-                    modifier = Modifier.size(24.dp),
-                )
-            }
             IconButton(
                 onClick = {
                     haptic.performConfirm()
                     onShufflePlay()
                 },
                 modifier = Modifier
-                    .size(32.dp)
+                    .size(touchSize),
             ) {
                 Icon(
                     painter = painterResource(Res.drawable.shuffle),
                     tint = MaterialTheme.colorScheme.onSurface,
-                    contentDescription = "shuffle play Button",
-                    modifier = Modifier.size(24.dp),
+                    contentDescription = stringResource(Res.string.shuffle_play_button_desc),
+                    modifier = Modifier.size(glyphSize),
                 )
             }
-            IconButton(
-                onClick = {
-                    haptic.performLightClick()
-                },
-                modifier = Modifier
-                    .size(32.dp)
-            ) {
-                Icon(
-                    painter = painterResource(Res.drawable.lightbulb),
-                    tint = MaterialTheme.colorScheme.onSurface,
-                    contentDescription = "self play Button",
-                    modifier = Modifier.size(24.dp),
-                )
-            }
-        }
-        // 可隐藏的内容块
-        AnimatedVisibility(
-            visible = expanded,
-            enter = expandVertically(animationSpec = tween(durationMillis = 300, easing = AnimationTokens.EASE_OUT)) +
-                    fadeIn(animationSpec = tween(durationMillis = 300, easing = AnimationTokens.EASE_OUT)),
-            exit = shrinkVertically(animationSpec = tween(durationMillis = 300, easing = AnimationTokens.EASE_IN)) +
-                    fadeOut(animationSpec = tween(durationMillis = 300, easing = AnimationTokens.EASE_IN))
-        ) {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                color = Transparent,
-            ) {
-                val genres = listOf(
-                    stringResource(Res.string.sort_title) to "title",
-                    stringResource(Res.string.sort_artist) to "artist",
-                    stringResource(Res.string.sort_duration) to "duration",
-                    stringResource(Res.string.sort_size) to "fileSize",
-                    stringResource(Res.string.sort_play_count) to "playCount",
-                    stringResource(Res.string.sort_add_time) to "date"
-                )
-                val orders = listOf(
-                    stringResource(Res.string.order_asc) to "ASC",
-                    stringResource(Res.string.order_desc) to "DESC"
-                )
-                Column(
-                    modifier = Modifier.padding(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = stringResource(Res.string.sort),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(end = 8.dp)
-                        )
-                        FlowRow(
-                            maxItemsInEachRow = 3,
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            genres.forEach { (genre,eGenre) ->
-                                FilterChip(
-                                    selected = selectedGenre == eGenre,
-                                    onClick = {
-                                        haptic.performLightClick()
-                                        (if (selectedGenre == eGenre) null else eGenre)?.let {
-                                            onFilterGenreChange(it)
-                                        }
-                                    },
-                                    label = { Text(text = genre, style = MaterialTheme.typography.titleSmall) },
-                                    // 选中状态样式
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                    ),
-                                )
-                            }
-                        }
-                    }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = stringResource(Res.string.order),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(end = 8.dp)
-                        )
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            orders.forEach{ (order,eOrder) ->
-                                FilterChip(
-                                    selected = selectedOrder == eOrder,
-                                    onClick = {
-                                        haptic.performLightClick()
-                                        (if (selectedOrder == eOrder) null else eOrder)?.let {
-                                            onFilterOrderChange(it)
-                                        }
-                                    },
-                                    label = { Text(text = order, style = MaterialTheme.typography.titleSmall) },
-                                    // 选中状态样式
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                    ),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun PlayControlButtonTwo(
-    onShufflePlay: () -> Unit,
-    onOrderPlay: () -> Unit
-) {
-    val haptic = rememberHapticFeedback()
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 24.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceEvenly
-        ) {
-            IconButton(
-                    onClick = {
-                        haptic.performConfirm()
-                        onShufflePlay()
-                    },
-            modifier = Modifier
-                .size(32.dp)
-            ) {
-            Icon(
-                painter = painterResource(Res.drawable.shuffle),
-                tint = MaterialTheme.colorScheme.onSurface,
-                contentDescription = "shuffle play Button",
-                modifier = Modifier.size(24.dp),
-            )
-            }
-            Spacer(modifier = Modifier.width(160.dp))
+            Spacer(modifier = Modifier.width(buttonGap))
             IconButton(
                 onClick = {
                     haptic.performConfirm()
                     onOrderPlay()
                 },
                 modifier = Modifier
-                    .size(32.dp)
+                    .size(touchSize),
             ) {
                 Icon(
                     painter = painterResource(Res.drawable.order_play),
                     tint = MaterialTheme.colorScheme.onSurface,
-                    contentDescription = "order play Button",
-                    modifier = Modifier.size(24.dp),
+                    contentDescription = stringResource(Res.string.order_play_button_desc),
+                    modifier = Modifier.size(glyphSize),
                 )
             }
         }
     }
 }
 
-
-
 @Composable
 fun BackButton(
-    onClick: () -> Unit
-){
+    onClick: () -> Unit,
+) {
+    val metrics = LocalHmpMetrics.current
     val haptic = rememberHapticFeedback()
+    val proportional = LocalProportionalScope.current
+    val touchSize = proportional?.em(ProportionalSteps.BLOCK) ?: metrics.block
+    val glyphSize = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     FilledIconButton(
         onClick = {
             haptic.performClick()
             onClick()
         },
         modifier = Modifier
-            .size(32.dp), // Larger touch target
+            .size(touchSize), // Larger touch target
         colors = IconButtonDefaults.filledIconButtonColors(
             containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary
-        )
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+        ),
     ) {
         Icon(
             painter = painterResource(Res.drawable.chevron_left),
             contentDescription = stringResource(Res.string.back_button_desc),
-            modifier = Modifier.size(24.dp)
+            modifier = Modifier.size(glyphSize),
         )
     }
 }
 
 @Composable
 fun SearchButton(
-    navController: NavBackStack<NavKey>
-){
+    onClick: () -> Unit,
+) {
+    val metrics = LocalHmpMetrics.current
     val haptic = rememberHapticFeedback()
+    val proportional = LocalProportionalScope.current
+    val touchSize = proportional?.em(ProportionalSteps.BLOCK) ?: metrics.block
+    val glyphSize = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
     FilledIconButton(
         onClick = {
             haptic.performClick()
-            navController.add(Routes.Library.Search)
+            onClick()
         },
         modifier = Modifier
-            .size(32.dp), // Larger touch target
+            .size(touchSize), // Larger touch target
         colors = IconButtonDefaults.filledIconButtonColors(
             containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary
-        )
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+        ),
     ) {
         Icon(
             painter = painterResource(Res.drawable.magnifyingglass),
             contentDescription = stringResource(Res.string.search_button_desc),
-            modifier = Modifier.size(16.dp)
+            modifier = Modifier.size(glyphSize),
         )
     }
 }
 
 @Composable
 fun NewPlaylistButton(onClick: () -> Unit) {
+    val metrics = LocalHmpMetrics.current
     val haptic = rememberHapticFeedback()
+    val proportional = LocalProportionalScope.current
+    val touchSize = proportional?.em(ProportionalSteps.BLOCK) ?: metrics.block
+    val glyphSize = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
     FilledIconButton(
         onClick = {
             haptic.performClick()
             onClick()
         },
-        modifier = Modifier.size(32.dp),
+        modifier = Modifier.size(touchSize),
         colors = IconButtonDefaults.filledIconButtonColors(
             containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary
-        )
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+        ),
     ) {
         Icon(
             painter = painterResource(Res.drawable.plus),
             contentDescription = stringResource(Res.string.new_playlist_desc),
-            modifier = Modifier.size(16.dp)
+            modifier = Modifier.size(glyphSize),
         )
     }
 }
@@ -392,105 +182,6 @@ fun NewPlaylistButton(onClick: () -> Unit) {
  * 第一排：偏好选择（多选一）
  * 第二排：算法选择（二选一）+ 生成按钮
  */
-@Composable
-fun GeneratePlaylistComboButtons(
-    seedMusicId: Long,
-    defaultAlgorithmType: AlgorithmType?,
-    defaultTemplate: WeightTemplate?,
-    onGeneratePlaylist: (Long) -> Unit,
-    onSaveDefaultConfig: ((AlgorithmType, WeightTemplate, ExtensionConfig) -> Unit)
-) {
-    val haptic = rememberHapticFeedback()
-    var selectedAlgorithm by remember { mutableStateOf(defaultAlgorithmType?: AlgorithmType.OPTIMIZED_SIMILARITY) }
-    var selectedTemplate by remember { mutableStateOf(defaultTemplate?: WeightTemplate.BALANCED) }
-    val weightOptions = listOf(
-        SegmentedOption(
-            id = WeightTemplate.BALANCED.name,
-            label = stringResource(Res.string.balance)
-        ),
-        SegmentedOption(
-            id = WeightTemplate.GENRE_FOCUS.name,
-            label = stringResource(Res.string.style)
-        ),
-        SegmentedOption(
-            id = WeightTemplate.MOOD_FOCUS.name,
-            label = stringResource(Res.string.mood)
-        ),
-        SegmentedOption(
-            id = WeightTemplate.SCENARIO_FOCUS.name,
-            label = stringResource(Res.string.scene)
-        ),
-        SegmentedOption(
-            id = WeightTemplate.ERA_FOCUS.name,
-            label = stringResource(Res.string.era)
-        )
-    )
-    val algorithmOptions = listOf(
-        SegmentedOption(
-            id = AlgorithmType.OPTIMIZED_SIMILARITY.name,
-            label = stringResource(Res.string.similar)
-        ),
-        SegmentedOption(
-            id = AlgorithmType.CHAIN_SIMILARITY.name,
-            label = stringResource(Res.string.heart)
-        )
-    )
-    Column(
-        modifier = Modifier
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        SegmentedControl(
-            modifier = Modifier,
-            options = weightOptions,
-            selectedOption = selectedTemplate.name,
-            onOptionSelected = { optionId ->
-                WeightTemplate.entries.find { it.name == optionId }?.let {
-                    selectedTemplate = it
-                }
-                onSaveDefaultConfig(selectedAlgorithm, selectedTemplate, ExtensionConfig())
-                haptic.performClick()
-            },
-            showIcons = false
-        )
 
-        SegmentedControl(
-            modifier = Modifier,
-            options = algorithmOptions,
-            selectedOption = selectedAlgorithm.name,
-            onOptionSelected = { optionId ->
-                AlgorithmType.entries.find { it.name == optionId }?.let {
-                    selectedAlgorithm = it
-                }
-                onSaveDefaultConfig(selectedAlgorithm, selectedTemplate, ExtensionConfig())
-                haptic.performClick()
-            },
-            showIcons = false
-        )
-
-        Row(
-            modifier = Modifier.height(48.dp)
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.1f))
-                .border(1.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(16.dp))
-                .clickable { onGeneratePlaylist(seedMusicId) },
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
-        ) {
-            Icon(
-                painter = painterResource(Res.drawable.lightbulb),
-                tint = MaterialTheme.colorScheme.primary,
-                contentDescription = "generate Button",
-                modifier = Modifier.size(16.dp)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = stringResource(Res.string.generate_recommend_list),
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.primary
-            )
-        }
-    }
-}
+/** 两个播放控制按钮之间的间距（相对页面宽）。 */
+private const val PLAY_BUTTON_GAP = 0.12f

@@ -97,12 +97,138 @@
 
   <div class="changelog-timeline">
     <!-- BEGIN GENERATED (scripts/sync-release.py) -->
+    <!-- v7.7.0 -->
+    <div class="cl-entry">
+      <div class="cl-head">
+        <span class="cl-version">v7.7.0</span>
+        <span class="cl-date">2026-12-01</span>
+        <span class="cl-latest">Latest</span>
+      </div>
+      <div class="cl-card">
+        <div class="cl-section">
+          <div class="cl-section-title">全新界面与布局</div>
+          <ul>
+            <li><strong>界面视觉全面升级</strong>：颜色、字体、间距与动效统一为一套设计语言；歌曲信息、导航栏、设置等各处字号重新校准，视觉更清爽</li>
+            <li><strong>布局随屏幕自适应</strong>：手机、平板与桌面端按统一比例排布，横竖屏切换更自然</li>
+            <li><strong>顶栏滚动离焦</strong>：列表滚动时顶部标题栏呈模糊过渡；播放状态下透出动态背景</li>
+            <li><strong>歌词展示更聚焦</strong>：只保留上下边缘渐隐，切到当前行时整行平滑放大；首页歌词卡片可点击跳转播放进度</li>
+            <li><strong>个人页重新整理</strong>：头像与听歌数据合并为一张卡片，热力图按屏幕宽度调整显示周数，设置项按领域分组</li>
+          </ul>
+        </div>
+        <div class="cl-section">
+          <div class="cl-section-title">AI 伙伴更稳定</div>
+          <ul>
+            <li>对话、问候、富化与电台同一时间只保留一个运行实例，暂停、恢复与结束状态不再互相覆盖</li>
+            <li>修复修改 AI 配置后未及时生效、部分入口在额度或配置未就绪时没有提示、后台任务回到前台后状态不同步</li>
+            <li>增强使用曲库信息时的安全性：曲名、歌手、歌单名等文本与指令明确区分，降低异常文本干扰 AI 判断的风险</li>
+          </ul>
+        </div>
+        <div class="cl-section">
+          <div class="cl-section-title">稳定性与修复</div>
+          <ul>
+            <li>页面交互状态统一管理，修复设置草稿被异步加载覆盖、部分弹窗与歌词页状态不同步</li>
+            <li>修复桌面端进入备份页面时可能崩溃的问题</li>
+            <li>心动歌单与收藏状态保持同步</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- v7.6.0 -->
+    <div class="cl-entry">
+      <div class="cl-head">
+        <span class="cl-version">v7.6.0</span>
+      </div>
+      <div class="cl-card">
+        <div class="cl-section">
+          <div class="cl-section-title">AI 伙伴运行稳定性（开发阶段收口，不发行）</div>
+          <ul>
+            <li><strong>AI 伙伴运行更稳定</strong>：对话、问候、富化与电台同一时间只保留一个运行实例，暂停、恢复与结束状态不再互相覆盖</li>
+            <li>修复若干 AI 服务问题：修改 AI 配置后未及时生效、部分入口在额度或配置未就绪时没有提示、后台任务在应用回到前台后状态不同步</li>
+            <li><strong>增强 AI 使用曲库信息时的安全性</strong>：曲名、歌手、歌单名等文本会与指令明确区分，降低异常文本干扰 AI 判断的风险</li>
+            <li><strong>本阶段不提供安装包</strong>：上述变化随下一个发行版分发</li>
+          </ul>
+        </div>
+        <div class="cl-section">
+          <div class="cl-section-title">已知限制</div>
+          <ul>
+            <li>本版为开发阶段快照，不发行；iOS 与桌面端无新增安装包</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- v7.5.0 -->
+    <div class="cl-entry">
+      <div class="cl-head">
+        <span class="cl-version">v7.5.0</span>
+      </div>
+      <div class="cl-card">
+        <div class="cl-section">
+          <div class="cl-section-title">界面状态统一管理（开发阶段收口，不发行）</div>
+          <ul>
+            <li><strong>统一各页面的交互状态</strong>：设置、歌单、曲库、播放与 AI 相关页面的状态改为由各自的视图模型集中持有，界面只负责显示与上报操作</li>
+            <li>修复若干交互问题：AI 设置页草稿被异步加载覆盖、部分弹窗与歌词页状态不同步、播放操作入口不一致</li>
+            <li><strong>本阶段不提供安装包</strong>：上述变化随下一个发行版分发</li>
+          </ul>
+        </div>
+        <div class="cl-section">
+          <div class="cl-section-title">已知限制</div>
+          <ul>
+            <li>本版为开发阶段快照，不发行；iOS 与桌面端无新增安装包</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- v7.4.0 -->
+    <div class="cl-entry cl-entry--void">
+      <div class="cl-head">
+        <span class="cl-version">v7.4.0</span>
+        <span class="cl-void">未发布</span>
+      </div>
+      <div class="cl-card">
+        <div class="cl-section">
+          <div class="cl-section-title">代码风格规范化（开发阶段收口，不发行）</div>
+          <ul>
+            <li><strong>引入统一的代码风格检查</strong>：项目新增一份代码风格配置，全仓 Kotlin 代码按同一套规则排版</li>
+            <li>新增本地检查命令与 PR 门禁，风格问题会在合入前被发现</li>
+            <li><strong>本阶段不提供安装包</strong>：上述变化随下一个发行版分发</li>
+          </ul>
+        </div>
+        <div class="cl-section">
+          <div class="cl-section-title">已知限制</div>
+          <ul>
+            <li>本版为开发阶段快照，不发行；iOS 与桌面端无新增安装包</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- v7.3.0 -->
+    <div class="cl-entry cl-entry--void">
+      <div class="cl-head">
+        <span class="cl-version">v7.3.0</span>
+        <span class="cl-date">2026-11-05</span>
+        <span class="cl-void">未发布</span>
+      </div>
+      <div class="cl-card">
+        <div class="cl-section">
+          <div class="cl-section-title">架构加固（开发阶段收口，不发行）</div>
+          <ul>
+            <li><strong>本版没有安装包</strong>：架构加固作为开发阶段收口，不单独发行 —— 期间的界面与稳定性变化将随下一个发行版分发，下载请取 <strong>v7.2.3</strong></li>
+            <li>数据库架构升级与数据一致性加固，为后续版本的稳定性打地基</li>
+            <li>设计体系（颜色 / 字体 / 尺寸 / 动效）全面重构，<strong>下一个发行版的应用外观将有明显变化</strong>，发行前会完成一次设计校准</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
     <!-- v7.2.3 -->
     <div class="cl-entry">
       <div class="cl-head">
         <span class="cl-version">v7.2.3</span>
         <span class="cl-date">2026-10-07</span>
-        <span class="cl-latest">Latest</span>
       </div>
       <div class="cl-card">
         <div class="cl-section">

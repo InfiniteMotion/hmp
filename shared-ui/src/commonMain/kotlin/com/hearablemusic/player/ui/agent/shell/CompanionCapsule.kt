@@ -16,8 +16,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
+import com.hearablemusic.player.ui.common.design.metrics.HMPMetricTokens
+import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
+import com.hearablemusic.player.ui.common.util.hazeContainerColor
 import com.hearablemusic.player.ui.common.util.hazeStyleForIntensity
-import com.hearablemusic.player.ui.common.util.hazeTintAlpha
 import com.hearablemusic.player.ui.common.util.rememberPlatformHaptics
 import com.hearablemusic.player.ui.generated.resources.Res
 import com.hearablemusic.player.ui.generated.resources.agent_capsule_desc
@@ -62,10 +64,11 @@ fun CompanionCapsule(
     hazeState: HazeState? = null,
     radioActive: Boolean = false,
 ) {
+    val metrics = LocalHmpMetrics.current
     val haptic = rememberPlatformHaptics()
-    val capsuleShape = RoundedCornerShape(36.dp)
+    val capsuleShape = RoundedCornerShape(HMPMetricTokens.Compact.block)
     val container = if (hazeState != null) {
-        MaterialTheme.colorScheme.surface.copy(alpha = hazeTintAlpha())
+        hazeContainerColor()
     } else {
         MaterialTheme.colorScheme.surface
     }
@@ -74,18 +77,22 @@ fun CompanionCapsule(
         shape = capsuleShape,
         colors = CardDefaults.cardColors(containerColor = container),
         border = BorderStroke(
-            width = 0.5.dp,
-            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.14f)
+            width = metrics.stroke.hairline,
+            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.14f),
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         modifier = modifier
             .clip(capsuleShape)
             .then(
-                if (hazeState != null) Modifier.hazeEffect(
-                    state = hazeState,
-                    style = hazeStyleForIntensity()
-                ) else Modifier
-            )
+                if (hazeState != null) {
+                    Modifier.hazeEffect(
+                        state = hazeState,
+                        style = hazeStyleForIntensity(),
+                    )
+                } else {
+                    Modifier
+                },
+            ),
     ) {
         Box(
             modifier = Modifier
@@ -107,19 +114,22 @@ fun CompanionCapsule(
             // 内容区与导航/播放胶囊同构：8dp 内边距 + 48dp 内容盒 + 图标 24dp（全局恒定 48dp 体系）
             Box(
                 modifier = Modifier
-                    .padding(8.dp)
-                    .size(48.dp),
+                    .padding(HMPMetricTokens.Compact.compact)
+                    .size(HMPMetricTokens.Compact.bar),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     painter = painterResource(
                         // 电台开启 → `radiowaves`（"正在播送"的状态语感，比静态的耳机标识更贴合"电台活着"；
                         // RadioCard 的入口身份仍用 headphones_fill，二者是"状态"与"身份"的分工）
-                        if (radioActive) Res.drawable.radiowaves else Res.drawable.player_d
+                        if (radioActive) Res.drawable.radiowaves else Res.drawable.player_d,
                     ),
                     contentDescription = stringResource(
-                        if (radioActive) Res.string.agent_capsule_radio_desc
-                        else Res.string.agent_capsule_desc
+                        if (radioActive) {
+                            Res.string.agent_capsule_radio_desc
+                        } else {
+                            Res.string.agent_capsule_desc
+                        },
                     ),
                     // 电台态恒定高亮：它此刻代表"正在播的电台"，优先于门面选中态
                     tint = if (radioActive || selected) {
@@ -127,7 +137,7 @@ fun CompanionCapsule(
                     } else {
                         MaterialTheme.colorScheme.onSurface
                     },
-                    modifier = Modifier.size(24.dp)
+                    modifier = Modifier.size(HMPMetricTokens.Compact.section),
                 )
             }
         }

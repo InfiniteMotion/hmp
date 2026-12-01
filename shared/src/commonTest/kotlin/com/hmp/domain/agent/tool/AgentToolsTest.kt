@@ -1,15 +1,13 @@
 package com.hmp.domain.agent.tool
-import com.hmp.domain.agent.tool.ToolDependencies
-import com.hmp.domain.agent.tool.createBaseToolRegistry
-import com.hmp.domain.agent.tool.spec.ToolRegistry
-import com.hmp.domain.agent.tool.spec.ToolParamError
-import com.hmp.domain.agent.tool.spec.ToolNotFoundException
-import com.hmp.domain.agent.tool.spec.ToolNames
-
-import com.hmp.domain.enum.LabelCategory
-import com.hmp.domain.enum.LabelName
 import com.hmp.domain.agent.port.FakeNowPlayingContextProvider
 import com.hmp.domain.agent.port.FakePlaybackCommandPort
+import com.hmp.domain.agent.tool.ToolDependencies
+import com.hmp.domain.agent.tool.createBaseToolRegistry
+import com.hmp.domain.agent.tool.spec.ToolNames
+import com.hmp.domain.agent.tool.spec.ToolNotFoundException
+import com.hmp.domain.agent.tool.spec.ToolParamError
+import com.hmp.domain.enum.LabelCategory
+import com.hmp.domain.enum.LabelName
 import com.hmp.domain.music.Music
 import com.hmp.domain.music.MusicInfo
 import com.hmp.domain.music.MusicLabel
@@ -22,25 +20,29 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import kotlin.test.assertFailsWith
 
 class AgentToolsTest {
-    private fun song(id: Long, title: String, artist: String, path: String = "/$id.mp3") =
-        MusicInfo(Music(id, title, artist, "Album", 180_000, path, ""), null, null)
+    private fun song(id: Long, title: String, artist: String, path: String = "/$id.mp3") = MusicInfo(Music(id, title, artist, "Album", 180_000, path, ""), null, null)
 
     private fun jsonArgs(vararg pairs: Pair<String, Any>): JsonObject = buildJsonObject {
         pairs.forEach { (k, v) ->
             when (v) {
                 is Long -> put(k, JsonPrimitive(v))
+
                 is Int -> put(k, JsonPrimitive(v))
+
                 is String -> put(k, JsonPrimitive(v))
-                is List<*> -> put(k, kotlinx.serialization.json.buildJsonArray {
-                    v.forEach { add(JsonPrimitive((it as Long).toString())) }
-                })
+
+                is List<*> -> put(
+                    k,
+                    kotlinx.serialization.json.buildJsonArray {
+                        v.forEach { add(JsonPrimitive((it as Long).toString())) }
+                    },
+                )
             }
         }
     }
@@ -179,6 +181,62 @@ class AgentToolsTest {
         assertEquals(1, fx.playlistRepo.playlists.size)
     }
 
+    // ---------- playlist 名称校验：Agent 与 UI 共用口径（D3-05④ / D3-12）----------
+
+    @Test
+    fun createPlaylist_rejectsDuplicateName() = runTest {
+        val fx = Fixture()
+        assertTrue(fx.registry.executeTool(ToolNames.PLAYLIST_CREATE, jsonArgs("name" to "跑步歌单")).success)
+
+        val dup = fx.registry.executeTool(ToolNames.PLAYLIST_CREATE, jsonArgs("name" to "跑步歌单"))
+        assertFalse(dup.success, "重名应失败，实际: ${dup.summary}")
+        assertTrue(dup.summary.contains("已存在同名歌单"))
+        assertEquals(1, fx.playlistRepo.playlists.size, "重名不应落库")
+    }
+
+    @Test
+    fun createPlaylist_rejectsBlankAndOverlongName() = runTest {
+        val fx = Fixture()
+        val blank = fx.registry.executeTool(ToolNames.PLAYLIST_CREATE, jsonArgs("name" to "   "))
+        assertFalse(blank.success)
+        assertTrue(blank.summary.contains("不能为空"))
+
+        val overlong = fx.registry.executeTool(ToolNames.PLAYLIST_CREATE, jsonArgs("name" to "名".repeat(31)))
+        assertFalse(overlong.success)
+        assertTrue(overlong.summary.contains("30"))
+
+        assertEquals(0, fx.playlistRepo.playlists.size, "空名/超长名都不应落库")
+    }
+
+    @Test
+    fun renamePlaylist_rejectsDuplicate_butAllowsOwnName() = runTest {
+        val fx = Fixture()
+        val a = fx.playlistRepo.createPlaylist("歌单A")
+        val b = fx.playlistRepo.createPlaylist("歌单B")
+
+        val dup = fx.registry.executeTool(
+            ToolNames.PLAYLIST_RENAME,
+            jsonArgs("playlist_id" to b, "new_name" to "歌单A"),
+        )
+        assertFalse(dup.success, "改成别人的名字应失败，实际: ${dup.summary}")
+        assertEquals("歌单B", fx.playlistRepo.playlists[b]?.name, "失败时不应改名")
+
+        // excludeId 生效：改成自己原名不算重名
+        val same = fx.registry.executeTool(
+            ToolNames.PLAYLIST_RENAME,
+            jsonArgs("playlist_id" to b, "new_name" to "歌单B"),
+        )
+        assertTrue(same.success, "改成自己原名不该被判重名: ${same.summary}")
+
+        val renamed = fx.registry.executeTool(
+            ToolNames.PLAYLIST_RENAME,
+            jsonArgs("playlist_id" to b, "new_name" to "歌单C"),
+        )
+        assertTrue(renamed.success)
+        assertEquals("歌单C", fx.playlistRepo.playlists[b]?.name)
+        assertEquals("歌单A", fx.playlistRepo.playlists[a]?.name)
+    }
+
     // ---------- addToPlaylist ----------
     @Test
     fun addToPlaylist_success_playlistMissing_musicMissing() = runTest {
@@ -198,18 +256,108 @@ class AgentToolsTest {
         assertFalse(noSong.success)
     }
 
+    /**
+     * D3-12：`playlist_remove_song` 以前不查成员就报"已移除" —— Agent 向用户宣称了一件没发生的事，
+     * 而对话状态与真实数据就此不一致。现在非成员必须是 failure，且什么都不删。
+     */
+    @Test
+    fun removeSong_notAMember_failsAndDeletesNothing() = runTest {
+        val fx = Fixture()
+        val pid = fx.playlistRepo.createPlaylist("List")
+        fx.playlistRepo.addToPlaylist(pid, 1L)
+
+        val missing = fx.registry.executeTool(
+            ToolNames.PLAYLIST_REMOVE_SONG,
+            jsonArgs("playlist_id" to pid, "music_id" to 999L),
+        )
+        assertFalse(missing.success, "不在歌单里的曲目应当被拒")
+        assertEquals(listOf(1L), fx.playlistRepo.playlistItems[pid]!!.toList(), "被拒时不该删掉任何东西")
+
+        val ok = fx.registry.executeTool(
+            ToolNames.PLAYLIST_REMOVE_SONG,
+            jsonArgs("playlist_id" to pid, "music_id" to 1L),
+        )
+        assertTrue(ok.success)
+        assertEquals(emptyList<Long>(), fx.playlistRepo.playlistItems[pid]!!.toList())
+    }
+
+    /**
+     * 2026-11-30：Agent 往心动列表加/删歌，必须同步歌曲的 liked 状态，
+     * 与播放页心形按钮保持同一真相。工具直接调 UseCase（而非仓库）以保证联动。
+     */
+    @Test
+    fun playlistTools_heartPlaylist_syncsLikedStatus() = runTest {
+        val fx = Fixture()
+        fx.musicRepo.songs[1L] = song(1, "Title", "Artist", "/1.mp3")
+        val likedId = fx.playlistRepo.createPlaylist("心动")
+        fx.settingsRepo.saveLikedPlaylistId(likedId)
+
+        val added = fx.registry.executeTool(
+            ToolNames.PLAYLIST_ADD_SONG,
+            jsonArgs("playlist_id" to likedId, "music_id" to 1L),
+        )
+        assertTrue(added.success)
+        assertTrue(fx.musicRepo.getLikedStatus(1L), "加入心动列表应置 liked=true")
+
+        val removed = fx.registry.executeTool(
+            ToolNames.PLAYLIST_REMOVE_SONG,
+            jsonArgs("playlist_id" to likedId, "music_id" to 1L),
+        )
+        assertTrue(removed.success)
+        assertFalse(fx.musicRepo.getLikedStatus(1L), "从心动列表移除应置 liked=false")
+    }
+
     // ---------- reorderPlaylist / controlPlayback ----------
+
+    /**
+     * D3-04：`playlist_reorder` 的入参必须是完整排列。
+     *
+     * 这条以前是"直接 `reorderPlaylistItems(pid, listOf(3,1,2))` 把替身的列表整个换掉" ——
+     * 那是替身在替仓库做事，工具本身的校验一点没测到。现在改成先真加三首，再走工具。
+     */
     @Test
     fun reorderPlaylist_success() = runTest {
         val fx = Fixture()
         val pid = fx.playlistRepo.createPlaylist("List")
-        fx.playlistRepo.reorderPlaylistItems(pid, listOf(3L, 1L, 2L))
+        listOf(1L, 2L, 3L).forEach { fx.playlistRepo.addToPlaylist(pid, it) }
+
         val r = fx.registry.executeTool(
             ToolNames.PLAYLIST_REORDER,
             jsonArgs("playlist_id" to pid, "ordered_music_ids" to listOf(2L, 1L, 3L)),
         )
         assertTrue(r.success)
         assertEquals(listOf(2L, 1L, 3L), fx.playlistRepo.playlistItems[pid]!!.toList())
+    }
+
+    /** D3-04 的另一半，也是修前真正会发生的事：传个子集过来，以前报成功、只改了三首里的两首。 */
+    @Test
+    fun reorderPlaylist_partialOrInvalid_isRejectedAndChangesNothing() = runTest {
+        val fx = Fixture()
+        val pid = fx.playlistRepo.createPlaylist("List")
+        listOf(1L, 2L, 3L).forEach { fx.playlistRepo.addToPlaylist(pid, it) }
+
+        // 少一首
+        val tooFew = fx.registry.executeTool(
+            ToolNames.PLAYLIST_REORDER,
+            jsonArgs("playlist_id" to pid, "ordered_music_ids" to listOf(3L, 1L)),
+        )
+        assertFalse(tooFew.success)
+        assertEquals(listOf(1L, 2L, 3L), fx.playlistRepo.playlistItems[pid]!!.toList())
+
+        // 重复 id
+        val duplicated = fx.registry.executeTool(
+            ToolNames.PLAYLIST_REORDER,
+            jsonArgs("playlist_id" to pid, "ordered_music_ids" to listOf(2L, 2L, 3L)),
+        )
+        assertFalse(duplicated.success)
+        assertEquals(listOf(1L, 2L, 3L), fx.playlistRepo.playlistItems[pid]!!.toList())
+
+        // 歌单不存在：以前不校验存在性（D3-12 里同一形状），现在"可见集合为空 + 入参非空"必然对不上
+        val noList = fx.registry.executeTool(
+            ToolNames.PLAYLIST_REORDER,
+            jsonArgs("playlist_id" to 999L, "ordered_music_ids" to listOf(1L)),
+        )
+        assertFalse(noList.success)
     }
 
     @Test

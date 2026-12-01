@@ -9,9 +9,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
-import com.hmp.data.database.currentTimeMillis
 import com.hmp.data.network.BuiltInApiKeyProvider
-import com.hmp.data.util.SecureStorageHelper
 import com.hmp.domain.backup.AppSettingsSnapshot
 import com.hmp.domain.config.DisplayMode
 import com.hmp.domain.config.LyricsAlignment
@@ -20,18 +18,21 @@ import com.hmp.domain.setting.SettingsRepository
 import com.hmp.domain.setting.model.AiAccessMode
 import com.hmp.domain.setting.model.AiEndpointConfig
 import com.hmp.domain.setting.model.ScanDirectoryConfig
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
-import java.io.File
 
 class SettingsRepositoryImpl(
     private val dataStore: DataStore<Preferences>,
     private val json: Json,
-    private val builtInApiKeyProvider: BuiltInApiKeyProvider = BuiltInApiKeyProvider()
+    private val builtInApiKeyProvider: BuiltInApiKeyProvider = BuiltInApiKeyProvider(),
+    /**
+     * 密钥读写门面（D7-01）。默认走各端真实的 `SecureStorageHelper`；
+     * **测试必须注入替身** —— Desktop 的密钥文件路径写死在 `user.home/.hmp/keystore.p12`，
+     * 不打桩就是拿开发者机器上的真密钥跑单测。
+     */
+    private val secrets: com.hmp.data.util.SecureSecrets = com.hmp.data.util.PlatformSecureSecrets,
 ) : SettingsRepository {
     private companion object {
         const val HAZE_MODE_CUSTOM = "custom"
@@ -65,7 +66,6 @@ class SettingsRepositoryImpl(
         val CUSTOM_AI_ENDPOINT = stringPreferencesKey("custom_ai_endpoint")
         val CUSTOM_AI_API_KEY = stringPreferencesKey("custom_ai_api_key")
         val CUSTOM_AI_MODEL = stringPreferencesKey("custom_ai_model")
-        val AI_FREE_TRIAL_REMAINING = intPreferencesKey("ai_free_trial_remaining")
         fun agentTrustLevelKey(role: String) = intPreferencesKey("agent_policy_${role}_trust_level")
         fun agentAlwaysAllowKey(role: String) = stringSetPreferencesKey("agent_policy_${role}_always_allow")
         fun agentTemperatureKey(role: String) = floatPreferencesKey("agent_policy_${role}_temperature")
@@ -73,16 +73,15 @@ class SettingsRepositoryImpl(
         fun agentPromptOverridesKey(role: String) = stringPreferencesKey("agent_policy_${role}_prompt_overrides")
         fun agentPreferredLangKey(role: String) = stringPreferencesKey("agent_policy_${role}_preferred_lang")
         fun agentEnabledKey(role: String) = booleanPreferencesKey("agent_policy_${role}_enabled")
-        fun agentEndpointKey(role: String) = stringPreferencesKey("agent_endpoint_${role}")
-        fun agentApiKeyKey(role: String) = stringPreferencesKey("agent_apikey_${role}")
-        fun agentModelKey(role: String) = stringPreferencesKey("agent_model_${role}")
+        fun agentEndpointKey(role: String) = stringPreferencesKey("agent_endpoint_$role")
+        fun agentApiKeyKey(role: String) = stringPreferencesKey("agent_apikey_$role")
+        fun agentModelKey(role: String) = stringPreferencesKey("agent_model_$role")
         val AGENT_GLOBAL = stringPreferencesKey("agent_global")
         val EQUALIZER_PRESET = intPreferencesKey("equalizer_preset")
         val BASS_BOOST_LEVEL = intPreferencesKey("bass_boost_level")
         val IS_SURROUND_SOUND_ENABLED = booleanPreferencesKey("is_surround_sound_enabled")
         val REVERB_PRESET = intPreferencesKey("reverb_preset")
         val CUSTOM_EQUALIZER_LEVELS = stringPreferencesKey("custom_equalizer_levels")
-        val AUTO_BATCH_PROCESS = booleanPreferencesKey("auto_batch_process")
         val LYRICS_ORIGINAL_TEXT_SIZE = intPreferencesKey("lyrics_original_text_size")
         val LYRICS_TRANSLATED_TEXT_SIZE = intPreferencesKey("lyrics_translated_text_size")
         val LYRICS_CURRENT_TIME_TEXT_SIZE = intPreferencesKey("lyrics_current_time_text_size")
@@ -94,23 +93,16 @@ class SettingsRepositoryImpl(
         val LYRICS_FULLSCREEN_CONFIG = stringPreferencesKey("lyrics_fullscreen_config")
         val LYRICS_FLOATING_CONFIG = stringPreferencesKey("lyrics_floating_config")
         val FLOATING_LYRICS_ENABLED = booleanPreferencesKey("floating_lyrics_enabled")
-        val DEFAULT_ALGORITHM_TYPE = stringPreferencesKey("default_algorithm_type")
-        val DEFAULT_WEIGHT_TEMPLATE = stringPreferencesKey("default_weight_template")
-        val DEFAULT_EXTENSION_CONFIG = stringPreferencesKey("default_extension_config")
         val GALLERY_ORDER_BY = stringPreferencesKey("gallery_order_by")
         val GALLERY_ORDER_TYPE = stringPreferencesKey("gallery_order_type")
         val SCAN_DIRECTORY_CONFIG = stringPreferencesKey("scan_directory_config")
     }
 
-    private fun normalizeHazeMode(mode: String): String {
-        return if (mode == HAZE_MODE_PRESET) HAZE_MODE_PRESET else HAZE_MODE_CUSTOM
-    }
+    private fun normalizeHazeMode(mode: String): String = if (mode == HAZE_MODE_PRESET) HAZE_MODE_PRESET else HAZE_MODE_CUSTOM
 
-    private fun normalizeHazeMaterialPreset(preset: String): String {
-        return when (preset) {
-            "ultra_thin", "thin", "regular", "thick", "ultra_thick" -> preset
-            else -> HAZE_MATERIAL_PRESET_REGULAR
-        }
+    private fun normalizeHazeMaterialPreset(preset: String): String = when (preset) {
+        "ultra_thin", "thin", "regular", "thick", "ultra_thick" -> preset
+        else -> HAZE_MATERIAL_PRESET_REGULAR
     }
 
     override val isFirstLaunch: Flow<Boolean> = dataStore.data.map { prefs -> prefs[PreferencesKeys.IS_FIRST_LAUNCH] ?: true }
@@ -127,8 +119,11 @@ class SettingsRepositoryImpl(
 
     override val scanDirectoryConfig: Flow<ScanDirectoryConfig> = dataStore.data.map { prefs ->
         prefs[PreferencesKeys.SCAN_DIRECTORY_CONFIG]?.let {
-            try { json.decodeFromString<ScanDirectoryConfig>(it) }
-            catch (_: Exception) { ScanDirectoryConfig() }
+            try {
+                json.decodeFromString<ScanDirectoryConfig>(it)
+            } catch (_: Exception) {
+                ScanDirectoryConfig()
+            }
         } ?: ScanDirectoryConfig()
     }
     override val currentMusicId: Flow<Long?> = dataStore.data.map { prefs -> prefs[PreferencesKeys.CURRENT_MUSIC_ID] }
@@ -136,15 +131,17 @@ class SettingsRepositoryImpl(
     override val likedPlaylistId: Flow<Long?> = dataStore.data.map { prefs -> prefs[PreferencesKeys.LIKED_PLAYLIST_ID] }
     override val recentPlaylistId: Flow<Long?> = dataStore.data.map { prefs -> prefs[PreferencesKeys.RECENT_PLAYLIST_ID] }
     override val aiAccessMode: Flow<AiAccessMode> = dataStore.data.map { prefs ->
-        try { AiAccessMode.valueOf(prefs[PreferencesKeys.AI_ACCESS_MODE] ?: "FREE") } catch (e: Exception) { AiAccessMode.FREE }
+        try {
+            AiAccessMode.valueOf(prefs[PreferencesKeys.AI_ACCESS_MODE] ?: "FREE")
+        } catch (e: Exception) {
+            AiAccessMode.FREE
+        }
     }
-    override val aiFreeTrialRemainingCount: Flow<Int> = dataStore.data.map { prefs -> prefs[PreferencesKeys.AI_FREE_TRIAL_REMAINING] ?: 100 }
     override val equalizerPreset: Flow<Int> = dataStore.data.map { prefs -> prefs[PreferencesKeys.EQUALIZER_PRESET] ?: 0 }
     override val bassBoostLevel: Flow<Int> = dataStore.data.map { prefs -> prefs[PreferencesKeys.BASS_BOOST_LEVEL] ?: 0 }
     override val isSurroundSoundEnabled: Flow<Boolean> = dataStore.data.map { prefs -> prefs[PreferencesKeys.IS_SURROUND_SOUND_ENABLED] ?: false }
     override val reverbPreset: Flow<Int> = dataStore.data.map { prefs -> prefs[PreferencesKeys.REVERB_PRESET] ?: 0 }
     override val customEqualizerLevels: Flow<FloatArray> = dataStore.data.map { prefs -> prefs[PreferencesKeys.CUSTOM_EQUALIZER_LEVELS]?.let { it.split(",").mapNotNull { s -> s.toFloatOrNull() }.toFloatArray() } ?: floatArrayOf() }
-    override val autoBatchProcess: Flow<Boolean> = dataStore.data.map { prefs -> prefs[PreferencesKeys.AUTO_BATCH_PROCESS] ?: true }
     override val currentPosition: Flow<Long> = dataStore.data.map { prefs -> prefs[PreferencesKeys.CURRENT_POSITION] ?: 0L }
     override val lyricsOriginalTextSize: Flow<Int> = dataStore.data.map { prefs -> prefs[PreferencesKeys.LYRICS_ORIGINAL_TEXT_SIZE] ?: 14 }
     override val lyricsTranslatedTextSize: Flow<Int> = dataStore.data.map { prefs -> prefs[PreferencesKeys.LYRICS_TRANSLATED_TEXT_SIZE] ?: 14 }
@@ -152,11 +149,19 @@ class SettingsRepositoryImpl(
     override val lyricsLineSpacing: Flow<Int> = dataStore.data.map { prefs -> prefs[PreferencesKeys.LYRICS_LINE_SPACING] ?: 6 }
     override val lyricsDisplayMode: Flow<DisplayMode> = dataStore.data.map {
         val modeStr = it[PreferencesKeys.LYRICS_DISPLAY_MODE] ?: "DUAL"
-        try { DisplayMode.valueOf(modeStr) } catch (e: IllegalArgumentException) { DisplayMode.DUAL }
+        try {
+            DisplayMode.valueOf(modeStr)
+        } catch (e: IllegalArgumentException) {
+            DisplayMode.DUAL
+        }
     }
     override val lyricsAlignment: Flow<LyricsAlignment> = dataStore.data.map {
         val alignmentStr = it[PreferencesKeys.LYRICS_ALIGNMENT] ?: "CENTER"
-        try { LyricsAlignment.valueOf(alignmentStr) } catch (e: IllegalArgumentException) { LyricsAlignment.CENTER }
+        try {
+            LyricsAlignment.valueOf(alignmentStr)
+        } catch (e: IllegalArgumentException) {
+            LyricsAlignment.CENTER
+        }
     }
     override val lyricsKaraokeEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
         prefs[PreferencesKeys.LYRICS_KARAOKE_ENABLED] ?: true
@@ -175,70 +180,120 @@ class SettingsRepositoryImpl(
     }
     override val galleryOrderBy: Flow<String> = dataStore.data.map { prefs -> prefs[PreferencesKeys.GALLERY_ORDER_BY] ?: "title" }
     override val galleryOrderType: Flow<String> = dataStore.data.map { prefs -> prefs[PreferencesKeys.GALLERY_ORDER_TYPE] ?: "ASC" }
-    override suspend fun saveGalleryOrderBy(orderBy: String) { dataStore.edit { prefs -> prefs[PreferencesKeys.GALLERY_ORDER_BY] = orderBy } }
-    override suspend fun saveGalleryOrderType(orderType: String) { dataStore.edit { prefs -> prefs[PreferencesKeys.GALLERY_ORDER_TYPE] = orderType } }
-
-    override val defaultAlgorithmType: Flow<String> = dataStore.data.map { prefs -> prefs[PreferencesKeys.DEFAULT_ALGORITHM_TYPE] ?: "OPTIMIZED_SIMILARITY" }
-    override val defaultWeightTemplate: Flow<String> = dataStore.data.map { prefs -> prefs[PreferencesKeys.DEFAULT_WEIGHT_TEMPLATE] ?: "BALANCED" }
-    override val defaultExtensionConfig: Flow<String> = dataStore.data.map { prefs -> prefs[PreferencesKeys.DEFAULT_EXTENSION_CONFIG] ?: "{}" }
-
-    override suspend fun saveIsFirstLaunch(isFirstLaunch: Boolean) { dataStore.edit { prefs -> prefs[PreferencesKeys.IS_FIRST_LAUNCH] = isFirstLaunch } }
-    override suspend fun saveIsLoadMusic(isLoadMusic: Boolean) { dataStore.edit { prefs -> prefs[PreferencesKeys.IS_LOAD_MUSIC] = isLoadMusic } }
-    override suspend fun saveScanDirectoryConfig(config: ScanDirectoryConfig) { dataStore.edit { prefs -> prefs[PreferencesKeys.SCAN_DIRECTORY_CONFIG] = json.encodeToString(ScanDirectoryConfig.serializer(), config) } }
-    override suspend fun saveThemeMode(themeMode: String) { dataStore.edit { prefs -> prefs[PreferencesKeys.THEME_MODE] = themeMode } }
-    override suspend fun saveBackgroundStyle(style: String) { dataStore.edit { prefs -> prefs[PreferencesKeys.BACKGROUND_STYLE] = style } }
-    override suspend fun saveHazeMode(mode: String) { dataStore.edit { prefs -> prefs[PreferencesKeys.HAZE_MODE] = normalizeHazeMode(mode) } }
-    override suspend fun saveHazeMaterialPreset(preset: String) { dataStore.edit { prefs -> prefs[PreferencesKeys.HAZE_MATERIAL_PRESET] = normalizeHazeMaterialPreset(preset) } }
-    override suspend fun saveHazeBlurRadius(radius: Float) { dataStore.edit { prefs -> prefs[PreferencesKeys.HAZE_BLUR_RADIUS] = radius.coerceAtLeast(0f) } }
-    override suspend fun saveHazeNoiseFactor(noiseFactor: Float) { dataStore.edit { prefs -> prefs[PreferencesKeys.HAZE_NOISE_FACTOR] = noiseFactor.coerceIn(0f, 1f) } }
-    override suspend fun saveHazeTintAlpha(alpha: Float) { dataStore.edit { prefs -> prefs[PreferencesKeys.HAZE_TINT_ALPHA] = alpha.coerceIn(0f, 1f) } }
-    override suspend fun saveHazeIntensity(intensity: Float) { dataStore.edit { prefs -> prefs[PreferencesKeys.HAZE_INTENSITY] = intensity.coerceIn(0f, 1f) } }
-    override suspend fun saveUserName(name: String) { dataStore.edit { prefs -> prefs[PreferencesKeys.USER_NAME] = name } }
-    override suspend fun saveAvatarUri(uri: String) { dataStore.edit { prefs -> prefs[PreferencesKeys.AVATAR_URI] = uri } }
-    override suspend fun getAvatarUri(): String? = dataStore.data.first()[PreferencesKeys.AVATAR_URI]
-    override suspend fun saveCurrentMusicId(id: Long) { dataStore.edit { prefs -> prefs[PreferencesKeys.CURRENT_MUSIC_ID] = id } }
-    override suspend fun saveCurrentPosition(position: Long) { dataStore.edit { prefs -> prefs[PreferencesKeys.CURRENT_POSITION] = position } }
-    override suspend fun getCurrentPlaylistId(): Long? = dataStore.data.first()[PreferencesKeys.CURRENT_PLAYLIST_ID]
-    override suspend fun saveCurrentPlaylistId(playlistId: Long) { dataStore.edit { prefs -> prefs[PreferencesKeys.CURRENT_PLAYLIST_ID] = playlistId } }
-    override suspend fun getLikedPlaylistId(): Long? = dataStore.data.first()[PreferencesKeys.LIKED_PLAYLIST_ID]
-    override suspend fun saveLikedPlaylistId(playlistId: Long) { dataStore.edit { prefs -> prefs[PreferencesKeys.LIKED_PLAYLIST_ID] = playlistId } }
-    override suspend fun getRecentPlaylistId(): Long? = dataStore.data.first()[PreferencesKeys.RECENT_PLAYLIST_ID]
-    override suspend fun saveRecentPlaylistId(playlistId: Long) { dataStore.edit { prefs -> prefs[PreferencesKeys.RECENT_PLAYLIST_ID] = playlistId } }
-    override suspend fun saveAutoBatchProcess(enabled: Boolean) { dataStore.edit { prefs -> prefs[PreferencesKeys.AUTO_BATCH_PROCESS] = enabled } }
-    override suspend fun getAiAccessMode(): AiAccessMode {
-        return try { AiAccessMode.valueOf(dataStore.data.first()[PreferencesKeys.AI_ACCESS_MODE] ?: "FREE") } catch (e: Exception) { AiAccessMode.FREE }
+    override suspend fun saveGalleryOrderBy(orderBy: String) {
+        dataStore.edit { prefs -> prefs[PreferencesKeys.GALLERY_ORDER_BY] = orderBy }
     }
-    override suspend fun saveAiAccessMode(mode: AiAccessMode) { dataStore.edit { prefs -> prefs[PreferencesKeys.AI_ACCESS_MODE] = mode.name } }
+    override suspend fun saveGalleryOrderType(orderType: String) {
+        dataStore.edit { prefs -> prefs[PreferencesKeys.GALLERY_ORDER_TYPE] = orderType }
+    }
+
+    override suspend fun saveIsFirstLaunch(isFirstLaunch: Boolean) {
+        dataStore.edit { prefs -> prefs[PreferencesKeys.IS_FIRST_LAUNCH] = isFirstLaunch }
+    }
+    override suspend fun saveIsLoadMusic(isLoadMusic: Boolean) {
+        dataStore.edit { prefs -> prefs[PreferencesKeys.IS_LOAD_MUSIC] = isLoadMusic }
+    }
+    override suspend fun saveScanDirectoryConfig(config: ScanDirectoryConfig) {
+        dataStore.edit { prefs -> prefs[PreferencesKeys.SCAN_DIRECTORY_CONFIG] = json.encodeToString(ScanDirectoryConfig.serializer(), config) }
+    }
+    override suspend fun saveThemeMode(themeMode: String) {
+        dataStore.edit { prefs -> prefs[PreferencesKeys.THEME_MODE] = themeMode }
+    }
+    override suspend fun saveBackgroundStyle(style: String) {
+        dataStore.edit { prefs -> prefs[PreferencesKeys.BACKGROUND_STYLE] = style }
+    }
+    override suspend fun saveHazeMode(mode: String) {
+        dataStore.edit { prefs -> prefs[PreferencesKeys.HAZE_MODE] = normalizeHazeMode(mode) }
+    }
+    override suspend fun saveHazeMaterialPreset(preset: String) {
+        dataStore.edit { prefs -> prefs[PreferencesKeys.HAZE_MATERIAL_PRESET] = normalizeHazeMaterialPreset(preset) }
+    }
+    override suspend fun saveHazeBlurRadius(radius: Float) {
+        dataStore.edit { prefs -> prefs[PreferencesKeys.HAZE_BLUR_RADIUS] = radius.coerceAtLeast(0f) }
+    }
+    override suspend fun saveHazeNoiseFactor(noiseFactor: Float) {
+        dataStore.edit { prefs -> prefs[PreferencesKeys.HAZE_NOISE_FACTOR] = noiseFactor.coerceIn(0f, 1f) }
+    }
+    override suspend fun saveHazeTintAlpha(alpha: Float) {
+        dataStore.edit { prefs -> prefs[PreferencesKeys.HAZE_TINT_ALPHA] = alpha.coerceIn(0f, 1f) }
+    }
+    override suspend fun saveHazeIntensity(intensity: Float) {
+        dataStore.edit { prefs -> prefs[PreferencesKeys.HAZE_INTENSITY] = intensity.coerceIn(0f, 1f) }
+    }
+    override suspend fun saveUserName(name: String) {
+        dataStore.edit { prefs -> prefs[PreferencesKeys.USER_NAME] = name }
+    }
+    override suspend fun saveAvatarUri(uri: String) {
+        dataStore.edit { prefs -> prefs[PreferencesKeys.AVATAR_URI] = uri }
+    }
+    override suspend fun getAvatarUri(): String? = dataStore.data.first()[PreferencesKeys.AVATAR_URI]
+    override suspend fun saveCurrentMusicId(id: Long) {
+        dataStore.edit { prefs -> prefs[PreferencesKeys.CURRENT_MUSIC_ID] = id }
+    }
+    override suspend fun saveCurrentPosition(position: Long) {
+        dataStore.edit { prefs -> prefs[PreferencesKeys.CURRENT_POSITION] = position }
+    }
+    override suspend fun getCurrentPlaylistId(): Long? = dataStore.data.first()[PreferencesKeys.CURRENT_PLAYLIST_ID]
+    override suspend fun saveCurrentPlaylistId(playlistId: Long) {
+        dataStore.edit { prefs -> prefs[PreferencesKeys.CURRENT_PLAYLIST_ID] = playlistId }
+    }
+    override suspend fun getLikedPlaylistId(): Long? = dataStore.data.first()[PreferencesKeys.LIKED_PLAYLIST_ID]
+    override suspend fun saveLikedPlaylistId(playlistId: Long) {
+        dataStore.edit { prefs -> prefs[PreferencesKeys.LIKED_PLAYLIST_ID] = playlistId }
+    }
+    override suspend fun getRecentPlaylistId(): Long? = dataStore.data.first()[PreferencesKeys.RECENT_PLAYLIST_ID]
+    override suspend fun saveRecentPlaylistId(playlistId: Long) {
+        dataStore.edit { prefs -> prefs[PreferencesKeys.RECENT_PLAYLIST_ID] = playlistId }
+    }
+    override suspend fun getAiAccessMode(): AiAccessMode = try {
+        AiAccessMode.valueOf(dataStore.data.first()[PreferencesKeys.AI_ACCESS_MODE] ?: "FREE")
+    } catch (e: Exception) {
+        AiAccessMode.FREE
+    }
+    override suspend fun saveAiAccessMode(mode: AiAccessMode) {
+        dataStore.edit { prefs -> prefs[PreferencesKeys.AI_ACCESS_MODE] = mode.name }
+    }
+
+    /** 三端同一份读取规则见 `readEndpointConfig`（D7-01）：解不开不抛，回空串 + `keyNeedsRefill`。 */
     override val customAiConfig: kotlinx.coroutines.flow.Flow<AiEndpointConfig>
         get() = dataStore.data.map { prefs ->
-            val endpoint = prefs[PreferencesKeys.CUSTOM_AI_ENDPOINT] ?: ""
-            val encryptedKey = prefs[PreferencesKeys.CUSTOM_AI_API_KEY]
-            val apiKey = encryptedKey?.let { SecureStorageHelper.decrypt(it) } ?: ""
-            val model = prefs[PreferencesKeys.CUSTOM_AI_MODEL] ?: ""
-            AiEndpointConfig(endpoint = endpoint, apiKey = apiKey, selectedModel = model, isConfigured = endpoint.isNotBlank() && apiKey.isNotBlank())
+            readEndpointConfig(
+                endpoint = prefs[PreferencesKeys.CUSTOM_AI_ENDPOINT] ?: "",
+                encryptedKey = prefs[PreferencesKeys.CUSTOM_AI_API_KEY],
+                model = prefs[PreferencesKeys.CUSTOM_AI_MODEL] ?: "",
+                secrets = secrets,
+            )
         }
     override suspend fun getCustomAiConfig(): AiEndpointConfig {
         val prefs = dataStore.data.first()
-        val endpoint = prefs[PreferencesKeys.CUSTOM_AI_ENDPOINT] ?: ""
-        val encryptedKey = prefs[PreferencesKeys.CUSTOM_AI_API_KEY]
-        val apiKey = encryptedKey?.let { SecureStorageHelper.decrypt(it) } ?: ""
-        val model = prefs[PreferencesKeys.CUSTOM_AI_MODEL] ?: ""
-        return AiEndpointConfig(endpoint = endpoint, apiKey = apiKey, selectedModel = model, isConfigured = endpoint.isNotBlank() && apiKey.isNotBlank())
+        return readEndpointConfig(
+            endpoint = prefs[PreferencesKeys.CUSTOM_AI_ENDPOINT] ?: "",
+            encryptedKey = prefs[PreferencesKeys.CUSTOM_AI_API_KEY],
+            model = prefs[PreferencesKeys.CUSTOM_AI_MODEL] ?: "",
+            secrets = secrets,
+        )
     }
     override suspend fun saveCustomAiConfig(config: AiEndpointConfig) {
-        dataStore.edit { prefs -> prefs[PreferencesKeys.CUSTOM_AI_ENDPOINT] = config.endpoint; prefs[PreferencesKeys.CUSTOM_AI_API_KEY] = SecureStorageHelper.encrypt(config.apiKey); prefs[PreferencesKeys.CUSTOM_AI_MODEL] = config.selectedModel }
+        dataStore.edit { prefs ->
+            prefs[PreferencesKeys.CUSTOM_AI_ENDPOINT] = config.endpoint
+            prefs[PreferencesKeys.CUSTOM_AI_API_KEY] = secrets.encrypt(config.apiKey)
+            prefs[PreferencesKeys.CUSTOM_AI_MODEL] = config.selectedModel
+        }
     }
-    override suspend fun getActiveAiConfig(): AiEndpointConfig {
-        return when (getAiAccessMode()) { AiAccessMode.FREE, AiAccessMode.PAID -> builtInApiKeyProvider.getConfig(); AiAccessMode.CUSTOM -> getCustomAiConfig() }
+    override suspend fun getActiveAiConfig(): AiEndpointConfig = when (getAiAccessMode()) {
+        AiAccessMode.FREE, AiAccessMode.PAID -> builtInApiKeyProvider.getConfig()
+        AiAccessMode.CUSTOM -> getCustomAiConfig()
     }
     override suspend fun getAgentEndpointConfig(agentRole: String): AiEndpointConfig? {
         val prefs = dataStore.data.first()
         val endpoint = prefs[PreferencesKeys.agentEndpointKey(agentRole)] ?: ""
         if (endpoint.isBlank()) return null
-        val encryptedKey = prefs[PreferencesKeys.agentApiKeyKey(agentRole)]
-        val apiKey = encryptedKey?.let { runCatching { SecureStorageHelper.decrypt(it) }.getOrDefault("") } ?: ""
-        val model = prefs[PreferencesKeys.agentModelKey(agentRole)] ?: ""
-        return AiEndpointConfig(endpoint = endpoint, apiKey = apiKey, selectedModel = model, isConfigured = endpoint.isNotBlank() && apiKey.isNotBlank())
+        return readEndpointConfig(
+            endpoint = endpoint,
+            encryptedKey = prefs[PreferencesKeys.agentApiKeyKey(agentRole)],
+            model = prefs[PreferencesKeys.agentModelKey(agentRole)] ?: "",
+            secrets = secrets,
+        )
     }
     override suspend fun saveAgentEndpointConfig(agentRole: String, config: AiEndpointConfig?) {
         dataStore.edit { prefs ->
@@ -248,13 +303,12 @@ class SettingsRepositoryImpl(
                 prefs.remove(PreferencesKeys.agentModelKey(agentRole))
             } else {
                 prefs[PreferencesKeys.agentEndpointKey(agentRole)] = config.endpoint
-                prefs[PreferencesKeys.agentApiKeyKey(agentRole)] = SecureStorageHelper.encrypt(config.apiKey)
+                prefs[PreferencesKeys.agentApiKeyKey(agentRole)] = secrets.encrypt(config.apiKey)
                 prefs[PreferencesKeys.agentModelKey(agentRole)] = config.selectedModel
             }
         }
     }
-    override suspend fun getAiFreeTrialRemainingCount(): Int = dataStore.data.first()[PreferencesKeys.AI_FREE_TRIAL_REMAINING] ?: 100
-    override suspend fun decrementAiFreeTrialCount() { dataStore.edit { prefs -> val current = prefs[PreferencesKeys.AI_FREE_TRIAL_REMAINING] ?: 100; prefs[PreferencesKeys.AI_FREE_TRIAL_REMAINING] = (current - 1).coerceAtLeast(0) } }
+    override suspend fun isBuiltInAiConfigured(): Boolean = builtInApiKeyProvider.getConfig().isConfigured
 
     override suspend fun getAgentPolicyConfig(agentRole: String): com.hmp.domain.agent.policy.AgentPolicyConfig {
         val prefs = dataStore.data.first()
@@ -309,143 +363,90 @@ class SettingsRepositoryImpl(
         }
     }
 
-    override suspend fun saveEqualizerPreset(preset: Int) { dataStore.edit { prefs -> prefs[PreferencesKeys.EQUALIZER_PRESET] = preset } }
-    override suspend fun saveBassBoostLevel(level: Int) { dataStore.edit { prefs -> prefs[PreferencesKeys.BASS_BOOST_LEVEL] = level } }
-    override suspend fun saveSurroundSoundEnabled(enabled: Boolean) { dataStore.edit { prefs -> prefs[PreferencesKeys.IS_SURROUND_SOUND_ENABLED] = enabled } }
-    override suspend fun saveReverbPreset(preset: Int) { dataStore.edit { prefs -> prefs[PreferencesKeys.REVERB_PRESET] = preset } }
-    override suspend fun saveCustomEqualizerLevels(levels: FloatArray) { dataStore.edit { prefs -> prefs[PreferencesKeys.CUSTOM_EQUALIZER_LEVELS] = levels.joinToString(",") } }
-    override suspend fun backupSettings(): Result<String> = withContext(Dispatchers.IO) {
-        try {
-            val prefs = dataStore.data.first()
-            val entries = prefs.asMap().entries.mapNotNull { (key, value) ->
-                val keyName = key.name
-                val valueStr = when (value) {
-                    is String -> "\"$value\""
-                    is Boolean -> value.toString()
-                    is Long -> value.toString()
-                    is Int -> value.toString()
-                    is Float -> value.toString()
-                    else -> null
-                }
-                valueStr?.let { "\"$keyName\":$it" }
-            }
-            val jsonString = "{${entries.joinToString(",")}}"
-
-            val backupDir = getBackupDir()
-            val filename = "settings_backup_${currentTimeMillis()}.json"
-            val file = File(backupDir, filename)
-            file.writeText(jsonString)
-            Result.success(file.absolutePath)
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
+    override suspend fun saveEqualizerPreset(preset: Int) {
+        dataStore.edit { prefs -> prefs[PreferencesKeys.EQUALIZER_PRESET] = preset }
     }
-
-    override suspend fun restoreSettings(backupFilePath: String): Result<Unit> = withContext(Dispatchers.IO) {
-        try {
-            val file = File(backupFilePath)
-            if (!file.exists()) {
-                return@withContext Result.failure(Exception("Backup file does not exist"))
-            }
-            val jsonString = file.readText()
-            val regex = """"([^"]+)":\s*([^,}]+)""".toRegex()
-            val matches = regex.findAll(jsonString)
-
-            dataStore.edit { prefs ->
-                matches.forEach { match ->
-                    val key = match.groupValues[1]
-                    val value = match.groupValues[2].trim()
-                    try {
-                        when (key) {
-                            PreferencesKeys.IS_FIRST_LAUNCH.name -> prefs[PreferencesKeys.IS_FIRST_LAUNCH] = value.toBoolean()
-                            PreferencesKeys.IS_LOAD_MUSIC.name -> prefs[PreferencesKeys.IS_LOAD_MUSIC] = value.toBoolean()
-                            PreferencesKeys.CURRENT_MUSIC_ID.name -> prefs[PreferencesKeys.CURRENT_MUSIC_ID] = value.toLong()
-                            PreferencesKeys.CURRENT_PLAYLIST_ID.name -> prefs[PreferencesKeys.CURRENT_PLAYLIST_ID] = value.toLong()
-                            PreferencesKeys.LIKED_PLAYLIST_ID.name -> prefs[PreferencesKeys.LIKED_PLAYLIST_ID] = value.toLong()
-                            PreferencesKeys.RECENT_PLAYLIST_ID.name -> prefs[PreferencesKeys.RECENT_PLAYLIST_ID] = value.toLong()
-                            PreferencesKeys.USER_NAME.name -> prefs[PreferencesKeys.USER_NAME] = value.trim('"')
-                            PreferencesKeys.AVATAR_URI.name -> prefs[PreferencesKeys.AVATAR_URI] = value.trim('"')
-                            PreferencesKeys.HAZE_INTENSITY.name -> prefs[PreferencesKeys.HAZE_INTENSITY] = value.toFloat()
-                            PreferencesKeys.HAZE_BLUR_RADIUS.name -> prefs[PreferencesKeys.HAZE_BLUR_RADIUS] = value.toFloat().coerceAtLeast(0f)
-                            PreferencesKeys.EQUALIZER_PRESET.name -> prefs[PreferencesKeys.EQUALIZER_PRESET] = value.toInt()
-                            PreferencesKeys.BASS_BOOST_LEVEL.name -> prefs[PreferencesKeys.BASS_BOOST_LEVEL] = value.toInt()
-                            PreferencesKeys.IS_SURROUND_SOUND_ENABLED.name -> prefs[PreferencesKeys.IS_SURROUND_SOUND_ENABLED] = value.toBoolean()
-                            PreferencesKeys.REVERB_PRESET.name -> prefs[PreferencesKeys.REVERB_PRESET] = value.toInt()
-                            PreferencesKeys.CUSTOM_EQUALIZER_LEVELS.name -> prefs[PreferencesKeys.CUSTOM_EQUALIZER_LEVELS] = value.trim('"')
-                        }
-                    } catch (_: Exception) { }
-                }
-            }
-            Result.success(Unit)
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
+    override suspend fun saveBassBoostLevel(level: Int) {
+        dataStore.edit { prefs -> prefs[PreferencesKeys.BASS_BOOST_LEVEL] = level }
     }
-    override suspend fun saveLyricsOriginalTextSize(size: Int) { dataStore.edit { prefs -> prefs[PreferencesKeys.LYRICS_ORIGINAL_TEXT_SIZE] = size } }
-    override suspend fun saveLyricsTranslatedTextSize(size: Int) { dataStore.edit { prefs -> prefs[PreferencesKeys.LYRICS_TRANSLATED_TEXT_SIZE] = size } }
-    override suspend fun saveLyricsCurrentTimeTextSize(size: Int) { dataStore.edit { prefs -> prefs[PreferencesKeys.LYRICS_CURRENT_TIME_TEXT_SIZE] = size } }
-    override suspend fun saveLyricsLineSpacing(spacing: Int) { dataStore.edit { prefs -> prefs[PreferencesKeys.LYRICS_LINE_SPACING] = spacing } }
-    override suspend fun saveLyricsDisplayMode(mode: DisplayMode) { dataStore.edit { prefs -> prefs[PreferencesKeys.LYRICS_DISPLAY_MODE] = mode.name } }
+    override suspend fun saveSurroundSoundEnabled(enabled: Boolean) {
+        dataStore.edit { prefs -> prefs[PreferencesKeys.IS_SURROUND_SOUND_ENABLED] = enabled }
+    }
+    override suspend fun saveReverbPreset(preset: Int) {
+        dataStore.edit { prefs -> prefs[PreferencesKeys.REVERB_PRESET] = preset }
+    }
+    override suspend fun saveCustomEqualizerLevels(levels: FloatArray) {
+        dataStore.edit { prefs -> prefs[PreferencesKeys.CUSTOM_EQUALIZER_LEVELS] = levels.joinToString(",") }
+    }
+    override suspend fun saveLyricsOriginalTextSize(size: Int) {
+        dataStore.edit { prefs -> prefs[PreferencesKeys.LYRICS_ORIGINAL_TEXT_SIZE] = size }
+    }
+    override suspend fun saveLyricsTranslatedTextSize(size: Int) {
+        dataStore.edit { prefs -> prefs[PreferencesKeys.LYRICS_TRANSLATED_TEXT_SIZE] = size }
+    }
+    override suspend fun saveLyricsCurrentTimeTextSize(size: Int) {
+        dataStore.edit { prefs -> prefs[PreferencesKeys.LYRICS_CURRENT_TIME_TEXT_SIZE] = size }
+    }
+    override suspend fun saveLyricsLineSpacing(spacing: Int) {
+        dataStore.edit { prefs -> prefs[PreferencesKeys.LYRICS_LINE_SPACING] = spacing }
+    }
+    override suspend fun saveLyricsDisplayMode(mode: DisplayMode) {
+        dataStore.edit { prefs -> prefs[PreferencesKeys.LYRICS_DISPLAY_MODE] = mode.name }
+    }
     override suspend fun getLyricsDisplayMode(): DisplayMode {
         val modeStr = dataStore.data.first()[PreferencesKeys.LYRICS_DISPLAY_MODE] ?: "DUAL"
-        return try { DisplayMode.valueOf(modeStr) } catch (e: IllegalArgumentException) { DisplayMode.DUAL }
+        return try {
+            DisplayMode.valueOf(modeStr)
+        } catch (e: IllegalArgumentException) {
+            DisplayMode.DUAL
+        }
     }
-    override suspend fun saveLyricsAlignment(alignment: LyricsAlignment) { dataStore.edit { prefs -> prefs[PreferencesKeys.LYRICS_ALIGNMENT] = alignment.name } }
+    override suspend fun saveLyricsAlignment(alignment: LyricsAlignment) {
+        dataStore.edit { prefs -> prefs[PreferencesKeys.LYRICS_ALIGNMENT] = alignment.name }
+    }
     override suspend fun getLyricsAlignment(): LyricsAlignment {
         val alignmentStr = dataStore.data.first()[PreferencesKeys.LYRICS_ALIGNMENT] ?: "CENTER"
-        return try { LyricsAlignment.valueOf(alignmentStr) } catch (e: IllegalArgumentException) { LyricsAlignment.CENTER }
+        return try {
+            LyricsAlignment.valueOf(alignmentStr)
+        } catch (e: IllegalArgumentException) {
+            LyricsAlignment.CENTER
+        }
     }
-    override suspend fun saveLyricsKaraokeEnabled(enabled: Boolean) { dataStore.edit { prefs -> prefs[PreferencesKeys.LYRICS_KARAOKE_ENABLED] = enabled } }
-    override suspend fun getLyricsKaraokeEnabled(): Boolean =
-        dataStore.data.first()[PreferencesKeys.LYRICS_KARAOKE_ENABLED] ?: true
+    override suspend fun saveLyricsKaraokeEnabled(enabled: Boolean) {
+        dataStore.edit { prefs -> prefs[PreferencesKeys.LYRICS_KARAOKE_ENABLED] = enabled }
+    }
+    override suspend fun getLyricsKaraokeEnabled(): Boolean = dataStore.data.first()[PreferencesKeys.LYRICS_KARAOKE_ENABLED] ?: true
 
-    override suspend fun saveLyricsPlayerConfig(json: String) { dataStore.edit { prefs -> prefs[PreferencesKeys.LYRICS_PLAYER_CONFIG] = json } }
+    override suspend fun saveLyricsPlayerConfig(json: String) {
+        dataStore.edit { prefs -> prefs[PreferencesKeys.LYRICS_PLAYER_CONFIG] = json }
+    }
     override suspend fun getLyricsPlayerConfig(): String = dataStore.data.first()[PreferencesKeys.LYRICS_PLAYER_CONFIG] ?: json.encodeToString(LyricsComponentConfig.DEFAULT)
 
-    override suspend fun saveLyricsFullscreenConfig(json: String) { dataStore.edit { prefs -> prefs[PreferencesKeys.LYRICS_FULLSCREEN_CONFIG] = json } }
+    override suspend fun saveLyricsFullscreenConfig(json: String) {
+        dataStore.edit { prefs -> prefs[PreferencesKeys.LYRICS_FULLSCREEN_CONFIG] = json }
+    }
     override suspend fun getLyricsFullscreenConfig(): String = dataStore.data.first()[PreferencesKeys.LYRICS_FULLSCREEN_CONFIG] ?: json.encodeToString(LyricsComponentConfig.DEFAULT)
 
-    override suspend fun saveLyricsFloatingConfig(json: String) { dataStore.edit { prefs -> prefs[PreferencesKeys.LYRICS_FLOATING_CONFIG] = json } }
+    override suspend fun saveLyricsFloatingConfig(json: String) {
+        dataStore.edit { prefs -> prefs[PreferencesKeys.LYRICS_FLOATING_CONFIG] = json }
+    }
     override suspend fun getLyricsFloatingConfig(): String = dataStore.data.first()[PreferencesKeys.LYRICS_FLOATING_CONFIG] ?: json.encodeToString(LyricsComponentConfig.DEFAULT)
 
-    override suspend fun saveFloatingLyricsEnabled(enabled: Boolean) { dataStore.edit { prefs -> prefs[PreferencesKeys.FLOATING_LYRICS_ENABLED] = enabled } }
+    override suspend fun saveFloatingLyricsEnabled(enabled: Boolean) {
+        dataStore.edit { prefs -> prefs[PreferencesKeys.FLOATING_LYRICS_ENABLED] = enabled }
+    }
     override suspend fun getLyricsOriginalTextSize(): Int = dataStore.data.first()[PreferencesKeys.LYRICS_ORIGINAL_TEXT_SIZE] ?: 14
     override suspend fun getLyricsTranslatedTextSize(): Int = dataStore.data.first()[PreferencesKeys.LYRICS_TRANSLATED_TEXT_SIZE] ?: 14
     override suspend fun getLyricsCurrentTimeTextSize(): Int = dataStore.data.first()[PreferencesKeys.LYRICS_CURRENT_TIME_TEXT_SIZE] ?: 16
     override suspend fun getLyricsLineSpacing(): Int = dataStore.data.first()[PreferencesKeys.LYRICS_LINE_SPACING] ?: 6
-    override suspend fun cleanOldBackups(keepCount: Int): Result<Unit> = withContext(Dispatchers.IO) {
-        try {
-            val dir = getBackupDir()
-            if (!dir.exists()) return@withContext Result.success(Unit)
-            val files = dir.listFiles()
-                ?.filter { it.name.startsWith("settings_backup_") && it.name.endsWith(".json") }
-                ?.sortedByDescending { it.lastModified() }
-                ?: return@withContext Result.success(Unit)
-
-            if (files.size > keepCount) {
-                files.drop(keepCount).forEach { it.delete() }
-            }
-            Result.success(Unit)
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
-    }
-
-    private fun getBackupDir(): File {
-        val dir = File(System.getProperty("user.home"), ".hmp/backups")
-        if (!dir.exists()) dir.mkdirs()
-        return dir
-    }
-    override suspend fun saveDefaultAlgorithmType(type: String) { dataStore.edit { prefs -> prefs[PreferencesKeys.DEFAULT_ALGORITHM_TYPE] = type } }
-    override suspend fun getDefaultAlgorithmType(): String = dataStore.data.first()[PreferencesKeys.DEFAULT_ALGORITHM_TYPE] ?: "OPTIMIZED_SIMILARITY"
-    override suspend fun saveDefaultWeightTemplate(template: String) { dataStore.edit { prefs -> prefs[PreferencesKeys.DEFAULT_WEIGHT_TEMPLATE] = template } }
-    override suspend fun getDefaultWeightTemplate(): String = dataStore.data.first()[PreferencesKeys.DEFAULT_WEIGHT_TEMPLATE] ?: "BALANCED"
-    override suspend fun saveDefaultExtensionConfig(configJson: String) { dataStore.edit { prefs -> prefs[PreferencesKeys.DEFAULT_EXTENSION_CONFIG] = configJson } }
-    override suspend fun getDefaultExtensionConfig(): String = dataStore.data.first()[PreferencesKeys.DEFAULT_EXTENSION_CONFIG] ?: "{}"
 
     override suspend fun exportAppSettingsSnapshot(): AppSettingsSnapshot {
         val prefs = dataStore.data.first()
-        val aiAccessMode = try { AiAccessMode.valueOf(prefs[PreferencesKeys.AI_ACCESS_MODE] ?: "FREE") } catch (e: Exception) { AiAccessMode.FREE }
+        val aiAccessMode = try {
+            AiAccessMode.valueOf(prefs[PreferencesKeys.AI_ACCESS_MODE] ?: "FREE")
+        } catch (e: Exception) {
+            AiAccessMode.FREE
+        }
         return AppSettingsSnapshot(
             userName = prefs[PreferencesKeys.USER_NAME],
             avatarUri = prefs[PreferencesKeys.AVATAR_URI],
@@ -457,10 +458,9 @@ class SettingsRepositoryImpl(
             hazeNoiseFactor = (prefs[PreferencesKeys.HAZE_NOISE_FACTOR] ?: DEFAULT_HAZE_NOISE_FACTOR).coerceIn(0f, 1f),
             hazeTintAlpha = (prefs[PreferencesKeys.HAZE_TINT_ALPHA] ?: DEFAULT_HAZE_TINT_ALPHA).coerceIn(0f, 1f),
             hazeIntensity = prefs[PreferencesKeys.HAZE_INTENSITY] ?: 0.6f,
-            autoBatchProcess = prefs[PreferencesKeys.AUTO_BATCH_PROCESS] ?: true,
             aiAccessMode = aiAccessMode.name,
             customAiEndpoint = prefs[PreferencesKeys.CUSTOM_AI_ENDPOINT] ?: "",
-            customAiModel = prefs[PreferencesKeys.CUSTOM_AI_MODEL] ?: ""
+            customAiModel = prefs[PreferencesKeys.CUSTOM_AI_MODEL] ?: "",
         )
     }
 
@@ -476,7 +476,6 @@ class SettingsRepositoryImpl(
             prefs[PreferencesKeys.HAZE_NOISE_FACTOR] = snapshot.hazeNoiseFactor.coerceIn(0f, 1f)
             prefs[PreferencesKeys.HAZE_TINT_ALPHA] = snapshot.hazeTintAlpha.coerceIn(0f, 1f)
             prefs[PreferencesKeys.HAZE_INTENSITY] = snapshot.hazeIntensity.coerceIn(0f, 1f)
-            prefs[PreferencesKeys.AUTO_BATCH_PROCESS] = snapshot.autoBatchProcess
             prefs[PreferencesKeys.AI_ACCESS_MODE] = snapshot.aiAccessMode
             prefs[PreferencesKeys.CUSTOM_AI_ENDPOINT] = snapshot.customAiEndpoint
             prefs[PreferencesKeys.CUSTOM_AI_MODEL] = snapshot.customAiModel

@@ -4,7 +4,7 @@
 
 ## 🎯 项目介绍
 
-Hearable Music Player是我个人开发的一款专注于本地音乐播放的跨平台应用，致力于提供简洁优雅的用户界面和流畅的播放体验。应用采用最新的技术栈开发，支持音乐文件扫描、播放控制、播放列表管理以及AI驱动的音乐推荐功能。
+Hearable Music Player是我个人开发的一款专注于本地音乐播放的跨平台应用，致力于提供简洁优雅的用户界面和流畅的播放体验。应用采用最新的技术栈开发，支持音乐文件扫描、播放控制、播放列表管理以及 AI 驱动的音乐推荐与 Agent 能力。
 
 作为个人项目，我希望通过这个应用探索跨平台开发的最佳实践，学习 Jetpack Compose、Compose Multiplatform、Media3 和 Kotlin Multiplatform 等新技术，同时为用户提供一个实用的音乐播放工具。
 
@@ -12,10 +12,11 @@ Hearable Music Player是我个人开发的一款专注于本地音乐播放的�
 
 - 已完成模块化架构设计
 - 已实现核心音乐播放功能
-- 已集成 DeepSeek API 实现 AI 推荐
+- 已接入 OpenAI 兼容 LLM API（内置 DeepSeek / OpenAI 预设，可自填端点与模型）驱动 AI 推荐与 Agent
 - 已实现 UI 与交互，**三端共用一套 Compose UI**（`shared-ui`，v7.1 起 iOS 亦切换至共享层）
 - 已支持 Android、Desktop 和 iOS 三平台
 - 已完成：AI 功能 Agent 化（方向 B；**F1–F14 的代码随 v7.2.0 合入，首个可下载的安装包是 v7.2.1**，F10 语音会话挂起；设计资料见 [docs/archive/7_x/7_2/](docs/archive/7_x/7_2/)）
+- 已完成：AI Agent 运行时状态治理与稳定性加固（P2 / 7.6.0 收口，已随 v7.7.0 发行；三轮复审与提示注入防护见 [复审合集](docs/7_6/review-agent-2026-11-14.md)）
 
 ## ✨ 核心功能
 
@@ -23,15 +24,16 @@ Hearable Music Player是我个人开发的一款专注于本地音乐播放的�
 
 - **本地音乐扫描**：自动扫描设备中的音乐文件，读取ID3标签信息
 - **播放控制**：提供播放、暂停、上一首、下一首、快进、快退等基本控制
-- **播放列表管理**：创建、重命名、删除自定义播放列表，列表内拖拽排序与从列表移除单曲，支持智能播放列表生成
-- **AI驱动推荐**：支持多个 AI 服务商（DeepSeek、OpenAI、Claude、通义千问、文心一言），提供每日音乐推荐功能
+- **播放列表管理**：创建、重命名、删除自定义播放列表，列表内置顶排序与从列表移除单曲，支持智能播放列表生成
+- **AI 驱动推荐**：由 AI 标签与听歌偏好生成每日推荐；模型接入统一走 OpenAI 兼容 API，内置 DeepSeek / OpenAI 预设，也可自填端点与模型
 - **AI 音乐 Agent**：自然语言对话与曲库问答、歌单生成与播放控制、AI 电台（播完基于上下文自动续队列）、听歌报告与用户认识画像，破坏性操作经 UI 确认与权限分级护栏
-- **推荐刷新策略**：支持按时间、按启动次数或智能刷新，用户可自定义
+- **每日推荐刷新**：启动时检查，跨天与时段变化自动补跑（由 Hello Agent 驱动）
 - **歌词显示**：支持滚动歌词显示，独立歌词页面及参数配置
 - **标签展示**：显示音乐文件的详细标签信息
+- **音乐标签编辑**：Android / Desktop 支持编辑 ID3 标签（标题、艺术家、专辑、年份、流派、音轨、歌词、封面）；iOS 未申报写入能力，入口隐藏
 - **用户界面**：个性化用户主页，听歌统计与热力图，歌曲详情页，动态背景风格
 - **暗色/亮色主题**：支持系统主题自动切换
-- **音频效果**：支持均衡器、低音增强、环绕音等调节
+- **音频效果**：Android 支持均衡器、低音增强、环绕音等调节（Desktop / iOS 暂未提供，入口已隐藏）
 - **睡眠定时**：支持定时关闭音乐播放
 - **国际化**：UI 字符串支持多语言
 - **专辑浏览**：支持按专辑分类浏览音乐
@@ -41,7 +43,6 @@ Hearable Music Player是我个人开发的一款专注于本地音乐播放的�
 ### 计划实现功能
 
 - **桌面小组件**：支持桌面音乐控制小组件
-- **音乐标签编辑**：支持编辑音乐文件的ID3标签
 - **手势操作**：支持滑动切换歌曲、调节音量等手势操作
 
 ## 🛠️ 技术栈
@@ -63,11 +64,11 @@ Hearable Music Player是我个人开发的一款专注于本地音乐播放的�
   - iOS: AVFoundation
 - **网络请求**：Ktor Client (跨平台，Android 使用 OkHttp 引擎，iOS 使用 Darwin 引擎)
 - **JSON解析**：Kotlinx Serialization (跨平台)
-- **音乐标签解析**：Jaudiotagger (Android) / AVAsset (iOS)
-- **AI集成**：多服务商支持（DeepSeek、OpenAI、Claude、通义千问、文心一言）
-- **安全存储**：API 密钥加密存储
+- **音乐标签解析**：Jaudiotagger (Android / Desktop) / AVAsset (iOS)
+- **AI 集成**：统一 OpenAI 兼容 API（内置 DeepSeek / OpenAI 预设，可自填端点与模型）
+- **安全存储**：API 密钥加密存储（Android / Desktop；iOS 当前为本地混淆存储，Keychain 迁移见 TODO R10）
 - **导航系统**：Navigation 3 (类型安全导航) — 三端共用（shared-ui）
-- **构建工具**：Gradle 9.0, CocoaPods (iOS)
+- **构建工具**：Gradle 9.x, CocoaPods (iOS)
 
 ### 模块化架构
 
@@ -80,7 +81,7 @@ Hearable Music Player是我个人开发的一款专注于本地音乐播放的�
 - **android/core-player**：Android 播放核心模块，包含 Media3 服务和播放控制逻辑
 - **desktop/app**：Desktop 应用入口模块，包含窗口管理和应用生命周期
 - **desktop/core-player**：Desktop 播放核心模块，包含 FFmpeg 音频引擎
-- **ios**：iOS 应用模块，SwiftUI 壳（原生层 17 个文件）+ 共享 Compose UI（v7.1 起）
+- **ios**：iOS 应用模块，Swift 原生壳（22 个 Swift 文件）+ 共享 Compose UI（v7.1 起）
 - **storybook**：组件展示与文档模块 (Kotlin/Wasm)，当前已移出构建（源码保留）
 
 ## 📱 系统要求
@@ -105,14 +106,14 @@ Hearable Music Player是我个人开发的一款专注于本地音乐播放的�
 ### 环境要求
 
 #### Android
-- Android Studio Ladybug | 2024.2.1 或更高版本
+- Android Studio（需支持 AGP 9.1.1；Ladybug 2024.2.1 是早期记录）
 - Kotlin 2.3.21 或更高版本（必须走 2.3 线：navigation3 全系 iOS klib 是 2.3 ABI，降回 2.2 会断 iOS）
 - Gradle 9.0 或更高版本
-- Android SDK 36
+- Android SDK 37
 
 #### iOS
-- Xcode 17.0 或更高版本
-- Swift 5.0 或更高版本
+- Xcode 26.0 或更高版本
+- Swift 6.0 或更高版本
 - CocoaPods 1.16.0 或更高版本
 - macOS 14.0 或更高版本
 
@@ -194,12 +195,13 @@ Hearable Music Player是我个人开发的一款专注于本地音乐播放的�
 - **控制播放**：在播放界面或通知栏中使用播放、暂停、上一首、下一首按钮
 - **创建播放列表**：在列表界面点击"新建播放列表"按钮，输入名称后添加歌曲
 - **查看歌词**：在播放界面点击歌词区域即可显示滚动歌词
+- **单实例运行**（桌面端）：同一时间只允许一个实例。重复启动时第二个进程会静默退出，不会开新窗口，也不会把已开窗口带到前台——这是预期行为，不是启动失败
 
 ### 高级功能
 
-- **AI推荐**：基于AI生成的标签进行推荐，支持多个 AI 服务商
-- **服务商管理**：在 AI 配置页面中选择和配置不同的 AI 服务商
-- **刷新策略**：在设置页面配置每日推荐的刷新规则（按时间/按启动次数/智能）
+- **AI 推荐**：基于 AI 生成的标签与听歌偏好进行推荐；模型统一走 OpenAI 兼容 API
+- **AI 配置**：在 AI 配置页选择 DeepSeek / OpenAI 预设，或自填兼容端点、模型与 API Key
+- **每日推荐**：由 AI 伙伴按天生成并缓存，跨天自动补跑
 - **主题切换**：在设置界面中选择暗色或亮色主题
 - **听歌统计**：在个人中心查看您的听歌时长和偏好统计
 
@@ -217,7 +219,7 @@ Hearable Music Player是我个人开发的一款专注于本地音乐播放的�
 
 ## 📝 开发日志
 
-完整版本历史与变更日志见 **[ROADMAP](ROADMAP.md)**。最新发布版本：**v7.2.2**（2026-09-28 发布，GitHub Release 标 Latest）—— **应用功能与界面在本版本没有变化**，这是工程与发版链路的一版：版本号声明从 9 处手工抄写收敛为根目录 `release.toml` 一处 + 脚本同步，产物收集与齐全断言由同一份配置驱动，缺任一平台直接拒绝发布。上一版 **v7.2.1**（2026-09-25 发布）桌面端产物覆盖 macOS arm64（DMG）/ Windows x86_64（MSI）/ Linux x86_64（DEB），另有 Android APK + AAB 与 `SHA256SUMS.txt`；FFmpeg 二进制托管于本仓库 `ffmpeg-binaries` Release，打包时按 SHA256 与真实 CPU 架构校验后注入。**v7.2.0 的代码已在 master，但未产出安装包**（发版通道当时的桌面打包故障），其功能随 v7.2.1 分发。**下一版 v7.3.0** 范围是 [TODO](TODO.md) §一（review 遗留 R1–R17、R23–R26）与 §六（架构实现审查 R39–R56）；**后续待做：方向 C 播放增强（C1–C9 未排期）、F10 语音会话（挂起）；后续按需扩展 macOS x86_64 / Linux arm64 产物**。
+完整版本历史与变更日志见 **[ROADMAP](ROADMAP.md)**。最新发布版本：**v7.7.0**（2026-12-01 发布，GitHub Release 标 Latest）—— 界面视觉与比例布局全面校准、顶栏滚动离焦、歌词聚焦，AI 伙伴运行更稳定；产物为 Android APK+AAB / macOS arm64 DMG / Windows x86_64 MSI / Linux x86_64 DEB + `SHA256SUMS.txt`（iOS 需源码自构建）。此前 **v7.2.3**（2026-10-07）是 Android 播放修复版；**v7.2.0 的代码已在 master 但未产出安装包**（当时的桌面打包故障），功能随 v7.2.1 分发。**v7.3–v7.6 为开发阶段收口、不单独发行**：7.3 架构加固（v10 迁移、四域数据收口、设计体系）、7.4 ktlint 门禁（[记录](docs/7_4/plan.md)）、7.5 P1 全页面 UDF（[规划](docs/7_5/plan.md)）、7.6 P2 Agent 运行时加固（[规划](docs/7_6/plan.md)、[复审合集](docs/7_6/review-agent-2026-11-14.md)），其变化已随 v7.7.0 分发。**后续待做：方向 C 播放增强（C1–C9 未排期）、F10 语音会话（挂起）；后续按需扩展 macOS x86_64 / Linux arm64 产物**。
 
 ## 🤝 贡献指南
 

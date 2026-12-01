@@ -13,8 +13,12 @@ plugins {
     id("org.jetbrains.compose") version libs.versions.composeMultiplatform.get() apply false
 }
 
-val versionName: String = findProperty("hmp.versionName")?.toString() ?: "unknown"
-val versionCode: String = findProperty("hmp.versionCode")?.toString() ?: "0"
+// X-03：版本真源是 release.toml → syncVersion → gradle.properties。
+// 读不到就硬失败：此前 `?: "unknown"` 会让包"构建成功"但版本号是错的。
+val versionName: String = findProperty("hmp.versionName")?.toString()?.takeIf { it.isNotBlank() }
+    ?: throw GradleException("缺少 hmp.versionName：请先跑 ./gradlew syncVersion（真源 release.toml）")
+val versionCode: String = findProperty("hmp.versionCode")?.toString()?.takeIf { it.isNotBlank() }
+    ?: throw GradleException("缺少 hmp.versionCode：请先跑 ./gradlew syncVersion（真源 release.toml）")
 val projectDirFile: File = projectDir
 val isMacOS: Boolean = org.gradle.internal.os.OperatingSystem.current().isMacOsX
 val buildTargetLabel: String = System.getenv("HMP_BUILD_TARGET") ?: "all"
@@ -36,6 +40,21 @@ fun Task.maybeDepends(path: String) {
     if (rootProject.findProject(projectPath) != null) dependsOn(path)
 }
 
+/**
+ * X-10：显式指定平台的聚合任务，目标不含该平台时必须**报错**而不是静默零工作。
+ *
+ * 不能把这个判断塞进 [maybeDepends] —— `testAll` / `compileAll` 依赖它
+ * 「按当前目标跳过不存在的模块」，改全局会让单目标下的全量任务自炸。
+ */
+fun Task.requireTarget(modulePath: String) {
+    if (rootProject.findProject(modulePath) == null) {
+        throw GradleException(
+            "任务 $name 需要模块 $modulePath，但当前 HMP_BUILD_TARGET=$buildTargetLabel 未包含它。" +
+                "请用对应目标重跑（android / desktop / all）。"
+        )
+    }
+}
+
 // ── Helper: copy file to releases/ ──────────────────────────────────────
 
 fun copyToReleases(src: File, destName: String, category: String) {
@@ -45,7 +64,11 @@ fun copyToReleases(src: File, destName: String, category: String) {
         Files.copy(src.toPath(), outDir.resolve(destName).toPath(), StandardCopyOption.REPLACE_EXISTING)
         println("OK -> releases/$category/$destName")
     } else {
-        println("!! Not found: $src")
+        // X-03：缺件必须红。此前只 println("!! Not found")，release 会"成功"但产物不齐。
+        throw GradleException(
+            "缺少发布产物：$src —— 期望复制为 releases/$category/$destName。" +
+                "若刚用 -x 跳过了构建任务，请完整重跑。"
+        )
     }
 }
 
@@ -89,8 +112,15 @@ tasks.register("testAll") {
     notCompatibleWithConfigurationCache("test fan-out task")
 
     // KMP 侧（shared / shared-ui 恒在构建中）
-    // 注：shared-ui 的 desktopTest 为空，真正的用例在 androidHostTest
-    dependsOn(":shared:desktopTest", ":shared-ui:desktopTest", ":shared-ui:testAndroidHostTest")
+    // :shared-ui:desktopTest 2026-10-08 起有真内容（src/desktopTest 目录补齐，放桌面装配图的 DI 校验），
+    // 所以重新挂回来。此前它因目录不存在被摘掉（X-09）—— 那时挂着是 NO-SOURCE 静默绿，现在是实际用例。
+    // :shared:testAndroidHostTest 2026-11-05 起有真内容（X-06：androidMain 平台实现此前零覆盖）
+    dependsOn(
+        ":shared:desktopTest",
+        ":shared:testAndroidHostTest",
+        ":shared-ui:desktopTest",
+        ":shared-ui:testAndroidHostTest",
+    )
 
     // 平台侧（按目标存在性过滤，见文件顶部 maybeDepends 说明）
     maybeDepends(":android:app:testDebugUnitTest")
@@ -118,11 +148,8 @@ tasks.register("testQuick") {
 tasks.register("testUi") {
     group = "verification"
     description = "只测 :shared-ui（Compose UI 与平台桥接）"
-    // 注意：shared-ui 的 desktopTest 源集**目前为空**（只有 androidHostTest 有测试，
-    // 8 个文件），因此单挂 desktopTest 会 NO-SOURCE 空过。这里把 androidHostTest
-    // 一并挂上，否则 shared-ui 的测试实际上没人跑。
-    // androidHostTest 不需要真机/模拟器（它是 JVM 上的 Robolectric 风格宿主测试），
-    // 但仍需 Android SDK —— Android SDK 缺失的环境可改用 testUiDesktop。
+    // 两个源集都要挂：androidHostTest 是历史主力（需 Android SDK），
+    // desktopTest 2026-10-08 起补齐目录并有真用例（桌面装配图的 DI 校验），无 Android SDK 也能跑。
     dependsOn(":shared-ui:desktopTest")
     dependsOn(":shared-ui:testAndroidHostTest")
 }
@@ -130,21 +157,26 @@ tasks.register("testUi") {
 tasks.register("testUiDesktop") {
     group = "verification"
     description = "只测 :shared-ui 的 desktop 源集（不依赖 Android SDK）"
+    // 2026-10-08：`shared-ui/src/desktopTest` 目录补齐（桌面装配图的 DI 校验），本任务从此有真用例。
+    // 此前它挂在空源集上、必然 NO-SOURCE 绿 —— 那个"删除本任务"的建议因此作废：
+    // 它现在是缺 Android SDK 环境下唯一能跑 shared-ui 测试的入口。
     dependsOn(":shared-ui:desktopTest")
 }
 
 tasks.register("testDesktop") {
     group = "verification"
     description = "只测 Desktop 侧（需构建目标含 desktop）"
-    maybeDepends(":desktop:app:desktopTest")
-    maybeDepends(":desktop:core-player:desktopTest")
+    // X-10：目标不含 desktop 时报错，不再"零依赖 → 必绿"
+    requireTarget(":desktop:app")
+    dependsOn(":desktop:app:desktopTest", ":desktop:core-player:desktopTest")
 }
 
 tasks.register("testAndroid") {
     group = "verification"
     description = "只测 Android 侧（需构建目标含 android）"
-    maybeDepends(":android:app:testDebugUnitTest")
-    maybeDepends(":android:core-player:testDebugUnitTest")
+    // X-10：同上 —— HMP_BUILD_TARGET=desktop 下跑 testAndroid 必须红
+    requireTarget(":android:app")
+    dependsOn(":android:app:testDebugUnitTest", ":android:core-player:testDebugUnitTest")
 }
 
 // ── 验证：编译（不含打包）──────────────────────────────────────────────
@@ -278,9 +310,12 @@ tasks.register("releaseDesktop") {
         val distDir = projectDirFile.resolve("desktop/app/build/compose/binaries/main")
         // 只有真正是单文件分发格式的才 copy；AppImage 不是文件产物（见 desktop/app 注释）
         val extensions = setOf("msi", "dmg", "deb")
-        distDir.walk().filter { it.isFile && it.extension in extensions }.forEach { f ->
-            copyToReleases(f, f.name, "desktop")
+        val artifacts = distDir.walk().filter { it.isFile && it.extension in extensions }.toList()
+        // X-03：一个都没找到时此前是"成功但什么都没复制" → 现在硬失败
+        if (artifacts.isEmpty()) {
+            throw GradleException("未找到桌面分发产物（msi/dmg/deb）：$distDir（打包任务是否被跳过？）")
         }
+        artifacts.forEach { f -> copyToReleases(f, f.name, "desktop") }
     }
 }
 
@@ -293,9 +328,9 @@ tasks.register("copyDesktopJar") {
 
     doLast {
         val jarDir = projectDirFile.resolve("desktop/app/build/compose/jars")
-        jarDir.listFiles()?.firstOrNull { it.extension == "jar" }?.let {
-            copyToReleases(it, "HMP-v${versionName}-desktop.jar", "desktop")
-        }
+        val jar = jarDir.listFiles()?.firstOrNull { it.extension == "jar" }
+            ?: throw GradleException("未找到 Uber JAR：$jarDir（packageUberJarForCurrentOS 是否被跳过？）")
+        copyToReleases(jar, "HMP-v${versionName}-desktop.jar", "desktop")
     }
 }
 
@@ -451,12 +486,32 @@ tasks.register("checkReleaseConsistency") {
     }
 }
 
+/**
+ * 三-4 / D8-03：设计 token 守门（2026-11-04 阶段 3 升级为全量禁止）。
+ *
+ * - 业务代码任何非 0 的裸 .dp/.sp 即失败：尺寸走 LocalHmpMetrics 12 档 /
+ *   HMPMetricTokens.Compact 静态基准 / LayoutConstraints 具名常量；
+ * - 排版 API（MaterialTheme.typography / m3ComponentTypography）全量禁止；
+ * - 色值同为全量禁止（`ColorTokens` / `AgentStatusColors` / `HelloCardPalette` 之外不得出现 hex）；
+ * - 例外行写 `// design-token-exception: <理由>`。
+ * 扫描范围：shared-ui 全源集 + desktop/app/src；token 定义文件白名单豁免。
+ */
+tasks.register<Exec>("checkDesignTokens") {
+    group = "verification"
+    description = "设计 token 全量守门：禁止业务裸 .dp/.sp、硬编码色、M3 typography 与动效裸值"
+    workingDir = projectDir
+    commandLine(
+        if (org.gradle.internal.os.OperatingSystem.current().isWindows) "python" else "python3",
+        "scripts/check-design-tokens.py",
+    )
+}
+
 tasks.register("preflight") {
     group = "release"
     description = "发布前预检：版本号校验 + 全量单元测试 + 当前平台可产出产物告知"
     notCompatibleWithConfigurationCache("release preflight")
 
-    dependsOn("checkVersion", "checkReleaseConsistency", "testAll")
+    dependsOn("checkVersion", "checkReleaseConsistency", "checkDesignTokens", "testAll")
 
     doLast {
         println("")

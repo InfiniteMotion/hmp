@@ -16,20 +16,30 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.unit.dp
+import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
+import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
+import com.hearablemusic.player.ui.common.design.typography.medium
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
+import com.hearablemusic.player.ui.generated.resources.*
+import com.hearablemusic.player.ui.generated.resources.Res
 import com.hmp.domain.music.MusicExtra
 import com.hmp.domain.music.MusicLabel
-import com.hearablemusic.player.ui.generated.resources.Res
-import com.hearablemusic.player.ui.generated.resources.*
+import org.jetbrains.compose.resources.stringResource
 
 @Composable
 fun Capsule(
     text: String,
-    style: TextStyle = MaterialTheme.typography.bodyMedium,
+    style: TextStyle = LocalHmpTypo.current.body,
     color: Color = MaterialTheme.colorScheme.primary,
-){
+) {
+    val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
     Text(
         text = text,
         style = style,
@@ -37,9 +47,9 @@ fun Capsule(
         modifier = Modifier
             .background(
                 color = color,
-                shape = RoundedCornerShape(16.dp)
+                shape = RoundedCornerShape(pCozy),
             )
-            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .padding(horizontal = pBase, vertical = pMicro),
     )
 }
 
@@ -47,45 +57,50 @@ fun Capsule(
 @Composable
 fun LabelsCapsule(
     extra: MusicExtra?,
-    labels: List<MusicLabel?>
-){
+    labels: List<MusicLabel?>,
+) {
+    val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val typo = LocalHmpTypo.current
     Column(
         modifier = Modifier.fillMaxSize()
-            .padding(vertical = 16.dp, horizontal = 16.dp),
-        verticalArrangement = Arrangement.Center
+            .padding(vertical = pCozy, horizontal = pCozy),
+        verticalArrangement = Arrangement.Center,
     ) {
         val color = MaterialTheme.colorScheme.tertiary
-        var style = MaterialTheme.typography.labelMedium
+        var style = typo.footnote.medium()
 
         Column(
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(pCompact),
         ) {
             extra?.let { it1 ->
                 listOf(
-                    Triple(stringResource(Res.string.bitrate) , it1.bitRate.toString(),"kbps"),
-                    Triple(stringResource(Res.string.sample_rate) , it1.sampleRate.toString(),"Hz"),
-                    Triple(stringResource(Res.string.file_size) , it1.fileSize.toString(),"Byte"),
-                    Triple(stringResource(Res.string.format) , it1.format.toString(),"")
+                    Triple(stringResource(Res.string.bitrate), it1.bitRate.toString(), "kbps"),
+                    Triple(stringResource(Res.string.sample_rate), it1.sampleRate.toString(), "Hz"),
+                    Triple(stringResource(Res.string.file_size), it1.fileSize.toString(), "Byte"),
+                    Triple(stringResource(Res.string.format), it1.format.toString(), ""),
                 ).forEach {
-                    Capsule(text = "${it.first}: ${it.second} ${it.third}",color=color,style=style)
+                    Capsule(text = "${it.first}: ${it.second} ${it.third}", color = color, style = style)
                 }
             }
         }
-        Spacer(modifier = Modifier.height(16.dp))
-        style = MaterialTheme.typography.labelSmall
+        Spacer(modifier = Modifier.height(pCozy))
+        style = typo.caption
         FlowRow(
             maxItemsInEachRow = 4,
             modifier = Modifier
                 .fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ){
+            verticalArrangement = Arrangement.spacedBy(pCompact),
+            horizontalArrangement = Arrangement.spacedBy(pCompact),
+        ) {
             labels.forEach {
                 it?.let {
-                    Capsule(text = it.label.toString(),style=style)
+                    Capsule(text = it.label.toString(), style = style)
                 }
             }
         }
     }
-
 }

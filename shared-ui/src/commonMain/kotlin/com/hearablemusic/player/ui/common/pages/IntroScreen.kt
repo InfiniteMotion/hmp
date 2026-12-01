@@ -1,7 +1,6 @@
 package com.hearablemusic.player.ui.common.pages
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -14,8 +13,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -36,21 +35,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import org.jetbrains.compose.resources.painterResource
-import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
+import com.hearablemusic.player.ui.common.design.animation.HmpMotion
+import com.hearablemusic.player.ui.common.design.metrics.LayoutConstraints
+import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
+import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
+import com.hearablemusic.player.ui.common.design.typography.medium
 import com.hearablemusic.player.ui.common.dialogs.MusicScanDialog
-import com.hearablemusic.player.ui.common.design.animation.AnimationTokens
-import com.hearablemusic.player.ui.common.layout.LocalTitleBarInset
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.LocalShellInsets
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.layout.rememberAppWindowSizeInfo
 import com.hearablemusic.player.ui.common.util.DEFAULT_HAZE_BLUR_RADIUS
 import com.hearablemusic.player.ui.common.util.DEFAULT_HAZE_INTENSITY
@@ -60,6 +59,7 @@ import com.hearablemusic.player.ui.common.util.DEFAULT_HAZE_NOISE_FACTOR
 import com.hearablemusic.player.ui.common.util.DEFAULT_HAZE_TINT_ALPHA
 import com.hearablemusic.player.ui.common.util.HazeRenderSettings
 import com.hearablemusic.player.ui.common.util.ProvideHazeRenderSettings
+import com.hearablemusic.player.ui.generated.resources.Res
 import com.hearablemusic.player.ui.generated.resources.grant_permission
 import com.hearablemusic.player.ui.generated.resources.ic_launcher_foreground
 import com.hearablemusic.player.ui.generated.resources.intro_skip_permission
@@ -74,24 +74,20 @@ import com.hearablemusic.player.ui.generated.resources.scan
 import com.hearablemusic.player.ui.generated.resources.scan_finished
 import com.hearablemusic.player.ui.generated.resources.start_experience
 import com.hearablemusic.player.ui.generated.resources.welcome_to
-import com.hearablemusic.player.ui.generated.resources.Res
-import com.hearablemusic.player.ui.library.viewmodel.LibraryViewModel
-import com.hearablemusic.player.ui.settings.viewmodel.RecommendationViewModel
 import com.hearablemusic.player.ui.platform.PlatformServices
 import com.hearablemusic.player.ui.settings.viewmodel.SettingsViewModel
-import com.hmp.domain.setting.model.AiAccessMode
-import com.hmp.domain.setting.usecase.UserSettingsUseCase
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
+import org.koin.compose.viewmodel.koinViewModel
 
 @Composable
 fun IntroScreen(
     settingsViewModel: SettingsViewModel,
-    libraryViewModel: LibraryViewModel,
-    recommendationViewModel: RecommendationViewModel,
-    onFinished: ()-> Unit,
+    onFinished: () -> Unit,
     /**
      * 是否跳过首个「权限」步（桌面：无运行时权限体系，该步无意义）。
      *
@@ -99,21 +95,29 @@ fun IntroScreen(
      * `// Desktop: skip permission step, start at scan` 且 `isPermissionGiven = true`。
      * 默认 false —— Android / iOS 行为不变。
      */
-    skipPermissionStep: Boolean = false
+    skipPermissionStep: Boolean = false,
+    viewModel: IntroViewModel = koinViewModel(),
 ) {
-    val currentStep = remember { mutableIntStateOf(if (skipPermissionStep) 1 else 0) }
-    val isPermissionGiven = remember { mutableStateOf(skipPermissionStep) }
-    val showScanDialog = remember { mutableStateOf(false) }
-    val isScanCompleted = remember { mutableStateOf(false) }
-    val userSettingsUseCase: UserSettingsUseCase = koinInject()
-    val aiAccessMode by userSettingsUseCase.aiAccessMode.collectAsState(AiAccessMode.FREE)
+    val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBlock = proportional?.em(ProportionalSteps.BLOCK) ?: metrics.block
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pHair = proportional?.em(ProportionalSteps.HAIR) ?: metrics.hair
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
+    // 7.5 P1：引导阶段态收进 IntroViewModel 的单一 uiState
+    val introState by viewModel.uiState.collectAsState()
+    LaunchedEffect(Unit) { viewModel.onStart(skipPermissionStep) }
+    // 扫描进度与总量在统一 uiState 里；扫描动作与 AI 补全都在 VM 内发起，组合点只渲染。
+    val isScanning = introState.isScanning
+    val musicCount = introState.musicCount
     val hazeMode by settingsViewModel.hazeMode.collectAsState(DEFAULT_HAZE_MODE)
     val hazeMaterialPreset by settingsViewModel.hazeMaterialPreset.collectAsState(DEFAULT_HAZE_MATERIAL_PRESET)
     val hazeBlurRadius by settingsViewModel.hazeBlurRadius.collectAsState(DEFAULT_HAZE_BLUR_RADIUS)
     val hazeNoiseFactor by settingsViewModel.hazeNoiseFactor.collectAsState(DEFAULT_HAZE_NOISE_FACTOR)
     val hazeTintAlpha by settingsViewModel.hazeTintAlpha.collectAsState(DEFAULT_HAZE_TINT_ALPHA)
     val hazeIntensity by settingsViewModel.hazeIntensity.collectAsState(DEFAULT_HAZE_INTENSITY)
-    
+
     val hazeState = rememberHazeState()
 
     // ── F14 横屏 / 宽窗适配 ──
@@ -133,28 +137,21 @@ fun IntroScreen(
     val window = rememberAppWindowSizeInfo()
     val isLandscape = window.isLandscape
     val maxCardWidth = when {
-        window.isExpanded -> 720.dp
-        window.isMedium || isLandscape -> 640.dp
+        window.isExpanded -> LayoutConstraints.ContentMaxWidthWide
+        window.isMedium || isLandscape -> LayoutConstraints.ContentMaxWidthMedium
         else -> Dp.Unspecified
     }
     val useLandscapeLayout = window.isPhoneLandscape
-    val rootVPadding = if (isLandscape) 16.dp else 32.dp
-    val cardHPadding = if (isLandscape) 24.dp else 32.dp
-    val cardVPadding = if (isLandscape) 24.dp else 40.dp
-    
-    // 权限授予后自动进入下一步
-    LaunchedEffect(isPermissionGiven.value) {
-        if (isPermissionGiven.value && currentStep.intValue == 0) {
-            currentStep.intValue = 1
-        }
-    }
+    val rootVPadding = if (isLandscape) pCozy else pBlock
+    val cardHPadding = if (isLandscape) pSection else pBlock
+    val cardVPadding = if (isLandscape) pSection else pBlock
 
     // 权限请求走平台桥：Android 拉系统多权限（音频/通知）；iOS 媒体库权限已在
     // AppDelegate 引导（IosPermissionService.requestIntroPermissions 恒授权）
     val platformServices: PlatformServices = koinInject()
     val requestIntroPermissions: () -> Unit = {
         platformServices.permission.requestIntroPermissions { allGranted ->
-            isPermissionGiven.value = allGranted
+            viewModel.onPermissionResult(allGranted)
         }
     }
 
@@ -162,66 +159,45 @@ fun IntroScreen(
     val stepArea: @Composable (Modifier) -> Unit = { areaModifier ->
         Box(
             modifier = areaModifier,
-            contentAlignment = Alignment.Center
+            contentAlignment = Alignment.Center,
         ) {
             AnimatedContent(
-                targetState = currentStep.intValue,
+                targetState = introState.step,
                 transitionSpec = {
                     slideInHorizontally(
                         initialOffsetX = { it },
-                        animationSpec = tween(
-                            durationMillis = 300,
-                            easing = AnimationTokens.EASE_OUT
-                        )
+                        animationSpec = HmpMotion.enter(),
                     ) + fadeIn(
-                        animationSpec = tween(
-                            durationMillis = 300,
-                            easing = AnimationTokens.EASE_OUT
-                        )
+                        animationSpec = HmpMotion.enter(),
                     ) togetherWith
-                    slideOutHorizontally(
-                        targetOffsetX = { -it },
-                        animationSpec = tween(
-                            durationMillis = 300,
-                            easing = AnimationTokens.EASE_IN
+                        slideOutHorizontally(
+                            targetOffsetX = { -it },
+                            animationSpec = HmpMotion.exit(),
+                        ) + fadeOut(
+                            animationSpec = HmpMotion.exit(),
                         )
-                    ) + fadeOut(
-                        animationSpec = tween(
-                            durationMillis = 300,
-                            easing = AnimationTokens.EASE_IN
-                        )
-                    )
                 },
-                label = "step_transition"
+                label = "step_transition",
             ) { step ->
                 when (step) {
                     0 -> PermissionStep(
-                        isPermissionGiven = isPermissionGiven.value,
+                        isPermissionGiven = introState.permissionGiven,
                         onRequestPermission = requestIntroPermissions,
-                        onSkip = { currentStep.intValue = 1 }
+                        onSkip = viewModel::onSkipPermission,
                     )
+
                     1 -> ScanMusicStep(
-                        isScanCompleted = isScanCompleted.value,
-                        onStartScan = {
-                            libraryViewModel.refreshMusicList()
-                            showScanDialog.value = true
-                        },
-                        onScanComplete = {
-                            showScanDialog.value = false
-                            isScanCompleted.value = true
-                            currentStep.intValue = 2
-                            // 首次扫描完成后，若为免费体验模式则自动触发 AI 批量补全
-                            // isLoadMusic 已在 LibraryViewModel 扫描成功后持久化
-                            if (aiAccessMode == AiAccessMode.FREE) {
-                                recommendationViewModel.startAutoProcessWithCurrentProvider()
-                            }
-                        },
-                        showScanDialog = showScanDialog.value,
-                        libraryViewModel = libraryViewModel,
-                        hazeState = hazeState
+                        isScanCompleted = introState.scanCompleted,
+                        onStartScan = viewModel::onScanRequested,
+                        onScanComplete = viewModel::onScanCompleted,
+                        showScanDialog = introState.showScanDialog,
+                        isScanning = isScanning,
+                        musicCount = musicCount,
+                        hazeState = hazeState,
                     )
+
                     2 -> AiExperienceStep(
-                        onFinished = onFinished
+                        onFinished = onFinished,
                     )
                 }
             }
@@ -235,8 +211,8 @@ fun IntroScreen(
             intensity = hazeIntensity,
             blurRadius = hazeBlurRadius,
             noiseFactor = hazeNoiseFactor,
-            tintAlpha = hazeTintAlpha
-        )
+            tintAlpha = hazeTintAlpha,
+        ),
     ) {
         Column(
             modifier = Modifier
@@ -244,26 +220,30 @@ fun IntroScreen(
                 .hazeSource(state = hazeState)
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                // 桌面：CustomTitleBar 悬浮叠加在内容之上，需为其让位。
-                // 其余端 LocalTitleBarInset 默认为 0.dp，等价于无变化。
-                .padding(top = LocalTitleBarInset.current)
+                // 桌面：CustomTitleBar 悬浮叠加在内容之上，读统一间距契约让位。
+                // 其余端 ShellInsets.topInset 由 AppRoot 合成（仅状态栏），这里不重复叠加
+                // —— IntroScreen 在 AppRoot 之外，读到的是平台壳提供的原始 topInset。
+                .padding(top = LocalShellInsets.current.topInset)
                 .padding(vertical = rootVPadding),
             verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             // ── 统一容器：所有内容并入单一卡片 ──
             Surface(
                 modifier = Modifier
                     // 宽窗限宽居中（F14 惯例）。手机竖屏 maxCardWidth = Dp.Unspecified → 不加约束。
                     .then(
-                        if (maxCardWidth != Dp.Unspecified) Modifier.widthIn(max = maxCardWidth)
-                        else Modifier
+                        if (maxCardWidth != Dp.Unspecified) {
+                            Modifier.widthIn(max = maxCardWidth)
+                        } else {
+                            Modifier
+                        },
                     )
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
-                shape = RoundedCornerShape(28.dp),
+                    .padding(horizontal = pCozy),
+                shape = RoundedCornerShape(pSection),
                 color = MaterialTheme.colorScheme.surface,
-                shadowElevation = 3.dp
+                shadowElevation = pHair,
             ) {
                 if (useLandscapeLayout) {
                     // ── 手机横屏：左右分栏 ──
@@ -271,32 +251,32 @@ fun IntroScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = cardHPadding, vertical = cardVPadding),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        horizontalArrangement = Arrangement.spacedBy(pCozy),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         // ── 左栏：Logo + 品牌区 + 步骤指示器 ──
                         BrandBlock(
-                            currentStep = currentStep.intValue,
+                            currentStep = introState.step,
                             totalSteps = 3,
                             modifier = Modifier.weight(1f),
-                            compact = true
+                            compact = true,
                         )
 
                         // ── 竖直细分隔线 ──
                         Box(
                             modifier = Modifier
-                                .width(1.dp)
-                                .height(160.dp)
+                                .width(metrics.stroke.thin)
+                                .height(LayoutConstraints.CoverHeightSmall)
                                 .background(
-                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                                )
+                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                                ),
                         )
 
                         // ── 右栏：步骤内容 ──
                         stepArea(
                             Modifier
                                 .weight(1f)
-                                .height(220.dp)
+                                .height(LayoutConstraints.PanelHeightLarge),
                         )
                     }
                 } else {
@@ -305,31 +285,31 @@ fun IntroScreen(
                             .fillMaxWidth()
                             .padding(horizontal = cardHPadding)
                             .padding(top = cardVPadding, bottom = cardVPadding),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                        horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         // ── 卡片顶部：Logo + 品牌区 ──
                         BrandBlock(
-                            currentStep = currentStep.intValue,
+                            currentStep = introState.step,
                             totalSteps = 3,
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth(),
                         )
 
-                        Spacer(modifier = Modifier.height(28.dp))
+                        Spacer(modifier = Modifier.height(pSection))
 
                         // ── 细分隔线 ──
                         HorizontalDivider(
-                            modifier = Modifier.widthIn(max = 240.dp),
-                            thickness = 1.dp,
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                            modifier = Modifier.widthIn(max = LayoutConstraints.DialogMaxWidth),
+                            thickness = metrics.stroke.thin,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
                         )
 
-                        Spacer(modifier = Modifier.height(32.dp))
+                        Spacer(modifier = Modifier.height(pBlock))
 
                         // ── 步骤内容区（固定高度，保证三个步骤大小一致）──
                         stepArea(
                             Modifier
                                 .fillMaxWidth()
-                                .height(240.dp)
+                                .height(LayoutConstraints.DialogMaxWidth),
                         )
                     }
                 }
@@ -348,12 +328,18 @@ fun IntroScreen(
 private fun StepIndicator(
     currentStep: Int,
     totalSteps: Int,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
+    val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pHair = proportional?.em(ProportionalSteps.HAIR) ?: metrics.hair
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     Row(
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically
+        horizontalArrangement = Arrangement.spacedBy(pMicro, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         repeat(totalSteps) { index ->
             val isCurrent = index == currentStep
@@ -365,12 +351,12 @@ private fun StepIndicator(
             }
             Box(
                 modifier = Modifier
-                    .height(6.dp)
+                    .height(pMicro)
                     .then(
-                        if (isCurrent) Modifier.width(28.dp) else Modifier.size(6.dp)
+                        if (isCurrent) Modifier.width(pSection) else Modifier.size(pMicro),
                     )
-                    .clip(RoundedCornerShape(3.dp))
-                    .background(color)
+                    .clip(RoundedCornerShape(pHair))
+                    .background(color),
             )
         }
     }
@@ -380,31 +366,37 @@ private fun StepIndicator(
 fun PermissionStep(
     isPermissionGiven: Boolean,
     onRequestPermission: () -> Unit,
-    onSkip: () -> Unit
+    onSkip: () -> Unit,
 ) {
+    val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCard = proportional?.em(ProportionalSteps.CARD) ?: metrics.card
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val typo = LocalHmpTypo.current
     Column(
         modifier = Modifier.fillMaxHeight().fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically)
+        verticalArrangement = Arrangement.spacedBy(pCozy, Alignment.CenterVertically),
     ) {
         Text(
             text = stringResource(Res.string.intro_step_1),
-            style = MaterialTheme.typography.titleLarge,
+            style = typo.headline,
             color = MaterialTheme.colorScheme.onSurface,
-            fontWeight = FontWeight.Bold
+            fontWeight = FontWeight.Bold,
         )
         Text(
             text = stringResource(Res.string.intro_step_1_desc),
-            style = MaterialTheme.typography.bodyMedium,
+            style = typo.body,
             modifier = Modifier.fillMaxWidth(),
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
-            textAlign = TextAlign.Center
+            textAlign = TextAlign.Center,
         )
 
         if (!isPermissionGiven) {
             Button(
                 onClick = onRequestPermission,
-                modifier = Modifier.width(200.dp)
+                modifier = Modifier.width(pCard),
             ) {
                 Text(stringResource(Res.string.grant_permission))
             }
@@ -414,8 +406,8 @@ fun PermissionStep(
             TextButton(onClick = onSkip) {
                 Text(
                     text = stringResource(Res.string.intro_skip_permission),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = typo.body.medium(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         } else {
@@ -427,7 +419,7 @@ fun PermissionStep(
                     disabledContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                     disabledContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                 ),
-                modifier = Modifier.width(200.dp)
+                modifier = Modifier.width(pCard),
             ) {
                 Text(stringResource(Res.string.permission_granted))
             }
@@ -441,26 +433,33 @@ fun ScanMusicStep(
     showScanDialog: Boolean,
     onStartScan: () -> Unit,
     onScanComplete: () -> Unit,
-    libraryViewModel: LibraryViewModel?,
-    hazeState: HazeState
+    isScanning: Boolean,
+    musicCount: Int,
+    hazeState: HazeState,
 ) {
+    val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCard = proportional?.em(ProportionalSteps.CARD) ?: metrics.card
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val typo = LocalHmpTypo.current
     Column(
         modifier = Modifier.fillMaxHeight().fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically)
+        verticalArrangement = Arrangement.spacedBy(pCozy, Alignment.CenterVertically),
     ) {
         Text(
             text = stringResource(Res.string.intro_step_2),
-            style = MaterialTheme.typography.titleLarge,
+            style = typo.headline,
             color = MaterialTheme.colorScheme.onSurface,
-            fontWeight = FontWeight.Bold
+            fontWeight = FontWeight.Bold,
         )
         Text(
             text = stringResource(Res.string.intro_step_2_desc),
-            style = MaterialTheme.typography.bodyMedium,
+            style = typo.body,
             modifier = Modifier.fillMaxWidth(),
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
-            textAlign = TextAlign.Center
+            textAlign = TextAlign.Center,
         )
 
         if (isScanCompleted) {
@@ -472,54 +471,61 @@ fun ScanMusicStep(
                     disabledContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                     disabledContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                 ),
-                modifier = Modifier.width(200.dp)
+                modifier = Modifier.width(pCard),
             ) {
                 Text(stringResource(Res.string.scan_finished))
             }
         } else {
             Button(
                 onClick = onStartScan,
-                modifier = Modifier.width(200.dp)
+                modifier = Modifier.width(pCard),
             ) {
                 Text(stringResource(Res.string.scan))
             }
         }
     }
 
-    if (showScanDialog && libraryViewModel != null) {
+    if (showScanDialog) {
         MusicScanDialog(
-            libraryViewModel = libraryViewModel,
+            isLoading = isScanning,
+            musicCount = musicCount,
             onDismiss = onScanComplete,
-            hazeState = hazeState
+            hazeState = hazeState,
         )
     }
 }
 
 @Composable
 fun AiExperienceStep(
-    onFinished: () -> Unit
+    onFinished: () -> Unit,
 ) {
+    val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCard = proportional?.em(ProportionalSteps.CARD) ?: metrics.card
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val typo = LocalHmpTypo.current
     Column(
         modifier = Modifier.fillMaxHeight().fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically)
+        verticalArrangement = Arrangement.spacedBy(pCozy, Alignment.CenterVertically),
     ) {
         Text(
             text = stringResource(Res.string.intro_step_3),
-            style = MaterialTheme.typography.titleLarge,
+            style = typo.headline,
             color = MaterialTheme.colorScheme.onSurface,
-            fontWeight = FontWeight.Bold
+            fontWeight = FontWeight.Bold,
         )
         Text(
             text = stringResource(Res.string.intro_step_3_desc),
-            style = MaterialTheme.typography.bodyMedium,
+            style = typo.body,
             modifier = Modifier.fillMaxWidth(),
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
-            textAlign = TextAlign.Center
+            textAlign = TextAlign.Center,
         )
         Button(
             onClick = onFinished,
-            modifier = Modifier.width(200.dp)
+            modifier = Modifier.width(pCard),
         ) {
             Text(stringResource(Res.string.start_experience))
         }
@@ -540,46 +546,52 @@ private fun BrandBlock(
     modifier: Modifier = Modifier,
     compact: Boolean = false,
 ) {
+    val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
+    val pRow = proportional?.em(ProportionalSteps.ROW) ?: metrics.row
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
+    val typo = LocalHmpTypo.current
     Column(
         modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Image(
             painter = painterResource(Res.drawable.ic_launcher_foreground),
             contentDescription = "Logo",
-            modifier = Modifier.size(if (compact) 64.dp else 88.dp),
+            modifier = Modifier.size(pRow),
         )
-        Spacer(modifier = Modifier.height(if (compact) 12.dp else 16.dp))
+        Spacer(modifier = Modifier.height(if (compact) pBase else pCozy))
         Text(
             text = stringResource(Res.string.welcome_to),
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+            style = typo.body.medium(),
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
         )
-        Spacer(modifier = Modifier.height(4.dp))
-        val nameStyle =
-            if (compact) MaterialTheme.typography.titleLarge
-            else MaterialTheme.typography.headlineMedium
+        Spacer(modifier = Modifier.height(pMicro))
         Row(verticalAlignment = Alignment.Bottom) {
             Text(
                 text = "Hearable",
-                style = nameStyle,
+                style = typo.headline,
                 color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
             )
             Text(
                 text = " Music Player",
-                style = nameStyle,
+                style = typo.headline,
                 color = MaterialTheme.colorScheme.onSurface,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
             )
         }
 
-        Spacer(modifier = Modifier.height(if (compact) 20.dp else 28.dp))
+        Spacer(modifier = Modifier.height(if (compact) pCozy else pSection))
 
         // ── 胶囊式步骤指示器 ──
         StepIndicator(
             currentStep = currentStep,
-            totalSteps = totalSteps
+            totalSteps = totalSteps,
         )
     }
 }

@@ -2,6 +2,8 @@ package com.hmp.domain.music.usecase
 
 import com.hmp.domain.music.MusicInfo
 import com.hmp.domain.music.MusicRepository
+import com.hmp.domain.music.MusicSortKey
+import com.hmp.domain.music.SortDirection
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlin.coroutines.cancellation.CancellationException
@@ -11,7 +13,7 @@ import kotlin.coroutines.cancellation.CancellationException
  * Use Case: 封装获取音乐列表的逻辑,支持排序
  */
 class GetAllMusicUseCase(
-    private val musicRepository: MusicRepository
+    private val musicRepository: MusicRepository,
 ) {
     /**
      * 获取所有音乐列表
@@ -20,9 +22,18 @@ class GetAllMusicUseCase(
      * @return 音乐列表
      */
     @Throws(CancellationException::class)
-    suspend operator fun invoke(orderBy: String = "title", orderType: String = "ASC"): List<MusicInfo> {
-        return musicRepository.getAllMusicInfoAsList(orderBy, orderType)
-    }
+    suspend operator fun invoke(
+        orderBy: MusicSortKey = MusicSortKey.TITLE,
+        orderType: SortDirection = SortDirection.ASC,
+    ): List<MusicInfo> = musicRepository.getAllMusicInfoAsList(orderBy, orderType)
+
+    /**
+     * 全库列表的可观察版本（7.5 屏级 VM）：排序口径与 [invoke] 同一份实现，由 Room 驱动回流。
+     */
+    fun observeAllMusic(
+        orderBy: MusicSortKey = MusicSortKey.TITLE,
+        orderType: SortDirection = SortDirection.ASC,
+    ): Flow<List<MusicInfo>> = musicRepository.observeAllMusicInfoAsList(orderBy, orderType)
 
     /**
      * 获取音乐总数
@@ -44,25 +55,19 @@ class GetAllMusicUseCase(
      * @param artistName 歌手名称
      * @return 该歌手的所有音乐列表
      */
-    suspend fun getMusicListByArtist(artistName: String): List<MusicInfo> {
-        return musicRepository.getMusicListByArtist(artistName)
-    }
+    suspend fun getMusicListByArtist(artistName: String): List<MusicInfo> = musicRepository.getMusicListByArtist(artistName)
 
     /**
      * 根据专辑名获取音乐列表
      * @param albumName 专辑名称
      * @return 该专辑的所有音乐列表
      */
-    suspend fun getMusicListByAlbum(albumName: String): List<MusicInfo> {
-        return musicRepository.getMusicListByAlbum(albumName)
-    }
+    suspend fun getMusicListByAlbum(albumName: String): List<MusicInfo> = musicRepository.getMusicListByAlbum(albumName)
 
     /**
      * 根据ID获取音乐
      * @param musicId 音乐ID
      * @return 音乐信息，如果不存在则返回null
      */
-    suspend fun getMusicById(musicId: Long): MusicInfo? {
-        return musicRepository.getMusicInfoById(musicId).first()
-    }
+    suspend fun getMusicById(musicId: Long): MusicInfo? = musicRepository.getMusicInfoById(musicId).first()
 }

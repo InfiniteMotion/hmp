@@ -5,9 +5,12 @@ import com.hmp.domain.setting.model.AiAccessMode
 import com.hmp.domain.setting.model.AiEndpointConfig
 import com.hmp.domain.setting.model.ScanDirectoryConfig
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 class UserSettingsUseCase(
-    private val settingsRepository: SettingsRepository
+    private val settingsRepository: SettingsRepository,
 ) {
     val isFirstLaunch: Flow<Boolean> = settingsRepository.isFirstLaunch
 
@@ -60,12 +63,22 @@ class UserSettingsUseCase(
         settingsRepository.saveHazeIntensity(intensity)
     }
 
-    suspend fun getAvatarUri(): String? {
-        return settingsRepository.getAvatarUri()
+    /**
+     * 头像 URI 的共享镜像（7.5 P1 闭环）。
+     * repository 只提供一次性读取接口，但个人资料页写入后 `UserScreen` 必须立刻看到新值。
+     * 本 UseCase 是 Koin `single`，读写都经过这里，镜像因此是唯一可订阅来源。
+     * 备份恢复等绕过本类的写入，由 `getAvatarUri()` 重新读取时回填。
+     */
+    private val _avatarUri = MutableStateFlow("")
+    val avatarUri: StateFlow<String> = _avatarUri.asStateFlow()
+
+    suspend fun getAvatarUri(): String? = settingsRepository.getAvatarUri().also {
+        _avatarUri.value = it.orEmpty()
     }
 
     suspend fun saveAvatarUri(uri: String) {
         settingsRepository.saveAvatarUri(uri)
+        _avatarUri.value = uri
     }
 
     val isLoadMusic: Flow<Boolean> = settingsRepository.isLoadMusic
@@ -77,41 +90,25 @@ class UserSettingsUseCase(
     // AI Access Mode
     val aiAccessMode: Flow<AiAccessMode> = settingsRepository.aiAccessMode
 
-    suspend fun getAiAccessMode(): AiAccessMode {
-        return settingsRepository.getAiAccessMode()
-    }
+    suspend fun getAiAccessMode(): AiAccessMode = settingsRepository.getAiAccessMode()
 
     suspend fun saveAiAccessMode(mode: AiAccessMode) {
         settingsRepository.saveAiAccessMode(mode)
     }
 
-    suspend fun getCustomAiConfig(): AiEndpointConfig {
-        return settingsRepository.getCustomAiConfig()
-    }
+    suspend fun getCustomAiConfig(): AiEndpointConfig = settingsRepository.getCustomAiConfig()
 
     suspend fun saveCustomAiConfig(config: AiEndpointConfig) {
         settingsRepository.saveCustomAiConfig(config)
     }
 
-    suspend fun getActiveAiConfig(): AiEndpointConfig {
-        return settingsRepository.getActiveAiConfig()
-    }
+    suspend fun getActiveAiConfig(): AiEndpointConfig = settingsRepository.getActiveAiConfig()
 
-    val aiFreeTrialRemainingCount: Flow<Int> = settingsRepository.aiFreeTrialRemainingCount
+    suspend fun isBuiltInAiConfigured(): Boolean = settingsRepository.isBuiltInAiConfigured()
 
-    suspend fun getAiFreeTrialRemainingCount(): Int {
-        return settingsRepository.getAiFreeTrialRemainingCount()
-    }
+    suspend fun getGlobalAgentConfig(): com.hmp.domain.agent.runtime.GlobalAgentConfig = settingsRepository.getGlobalAgentConfig()
 
-    suspend fun decrementAiFreeTrialCount() {
-        settingsRepository.decrementAiFreeTrialCount()
-    }
-
-    val autoBatchProcess: Flow<Boolean> = settingsRepository.autoBatchProcess
-
-    suspend fun saveAutoBatchProcess(enabled: Boolean) {
-        settingsRepository.saveAutoBatchProcess(enabled)
-    }
+    suspend fun saveGlobalAgentConfig(config: com.hmp.domain.agent.runtime.GlobalAgentConfig) = settingsRepository.saveGlobalAgentConfig(config)
 
     /**
      * 目录管理配置（扫描目录 / 屏蔽目录）。
@@ -125,5 +122,4 @@ class UserSettingsUseCase(
     suspend fun saveScanDirectoryConfig(config: ScanDirectoryConfig) {
         settingsRepository.saveScanDirectoryConfig(config)
     }
-
 }

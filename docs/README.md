@@ -10,15 +10,15 @@
 |---|---|
 | 项目是什么、怎么装、怎么用 | 根目录 [README.md](../README.md) |
 | **版本历史与功能状态（单一事实来源）** | 根目录 [ROADMAP.md](../ROADMAP.md) |
-| 现在要做什么、优先级 | 根目录 [TODO.md](../TODO.md) |
+| 现在要做什么、优先级 | 根目录 [TODO.md](../TODO.md)（v7.3 施工分解已归档，见 [archive/7_x/7_3/domain-baseline.md](archive/7_x/7_3/domain-baseline.md)；[7.4 期规划](7_4/plan.md)已收口；**[7.5 期 UDF 规划](7_5/plan.md) P1 已收口（2026-11-11）**；P2 见 [7.6 期规划](7_6/plan.md)（已收口 2026-11-13，台账 [7_6/progress.md](7_6/progress.md)）） |
 | 技术架构、模块划分、开发流程 | 根目录 [DEVELOP.md](../DEVELOP.md) |
 | 给 AI 协作者的项目速查（**唯一真源**） | 根目录 [AGENTS.md](../AGENTS.md) |
 | 版本号规范 / 发版流程 / 分支策略 / CI 与产物现状 | [spec/hmp-release.md](spec/hmp-release.md) |
-| **架构实现审查（v7.3.0 待办 R39–R56 的出处）** | [review-7.3-architecture.md](7_3/review-7.3-architecture.md) |
-| 代码风格门禁（ktlint）落地方案 | [ktlint-integration.md](ktlint-integration.md) |
-| 历史版本的开发方案（已完成，备查） | 本目录 `archive/5_x/`、`archive/6_x/`（两层：<家族>/<版本>） |
-| **当前版本线（v7.3.0）的审查证据** | [`7_3/`](7_3/review-7.3-architecture.md) |
-| 已收口版本线的设计资料与推进计划 | [`archive/7_x/`](archive/7_x/)（`7_1` 共享 UI 提取线 / `7_2` Agent 体系） |
+| **7.4 期规划与施工记录（只做 ktlint，已收口）** | [7_4/plan.md](7_4/plan.md) |
+| **7.5 期正式规划（P1 页面体系 UDF，已收口 2026-11-11）** | [7_5/plan.md](7_5/plan.md)（含 P1 / P2 两部分边界；**P2 Agent 运行时 = 7.6.0**，独立规划见 [7_6/plan.md](7_6/plan.md)，已收口 2026-11-13、11-14 复审收口） |
+| **7.6 期正式规划（P2 Agent 运行时状态所有权）** | [7_6/plan.md](7_6/plan.md)（actor 形态、实测基线、四条台账债、验收判据；不共用 P1 批次与判据）；施工台账 [7_6/progress.md](7_6/progress.md) |
+| 代码风格门禁（ktlint）落地方案（**7.4 已落地**） | [ktlint-integration.md](ktlint-integration.md) |
+| 历史版本的开发方案（已完成，备查） | 本目录 `archive/`（两层：<家族>/<版本>；`7_1` 共享 UI 提取线 / `7_2` Agent 体系 / `7_3` 架构加固期） |
 | 日志门面与 Tag 规范 | [spec/hmp-log.md](spec/hmp-log.md) |
 
 ***
@@ -36,9 +36,14 @@
 | **AGENTS** | [../AGENTS.md](../AGENTS.md) | **AI 协作者须知的唯一真源**：硬约束 / 常用命令 / 模块拓扑 / 跨平台机制 / 三端引擎差异 / Agent 子系统 / 已知地雷 / 版本与分支策略。跨工具（Claude Code、Codex、Cursor、Qoder）都读它 |
 | **CLAUDE** | [../CLAUDE.md](../CLAUDE.md) | Claude Code 入口指针：`@AGENTS.md` 导入 + Claude 专属差异（Skill 清单、`.claude/settings.local.json`）。**不承载正文**，改动一律落到 `AGENTS.md` |
 | **spec/hmp-release** | [spec/hmp-release.md](spec/hmp-release.md) | 版本号格式（MAJOR.MINOR.PATCH）、何时升级哪一位、真源分层与发版检查清单、CI/CD 流水线现状与已知问题（原独立的 `ci-pipeline-diagnosis.md` 已并入本文件） |
-| **架构实现审查（2026-09-28）** | [review-7.3-architecture.md](7_3/review-7.3-architecture.md) | 全仓 5 路分片审查 + 主审逐条复跑：S1/S2 分级发现、闸门缺口清单、14 条文档失真、误报否决记录与「刻意不做」。v7.3.0 待办（TODO §六 R39–R56）的证据出处 |
-| **ktlint 融入开发流程** | [ktlint-integration.md](ktlint-integration.md) | 代码风格门禁方案（**暂缓，等 agent 分支线合并后启动**）：`.editorconfig` 成品、包装脚本、三道闸门、存量收敛顺序；含全仓实测数据 |
-| **spec/hmp-design** | [spec/hmp-design.md](spec/hmp-design.md) | 设计系统：色彩 / 字体 / 间距 / 组件规范（2026-09-28 已按统一格式重写并改正 8 处与代码不符的现状描述；token 强制与白名单仍按 TODO **R49** 做） |
+| **7.4 期规划与施工记录** | [7_4/plan.md](7_4/plan.md) | **范围：只做 ktlint，已收口**。含两处改判（T2 全量格式化纳入、T7 改本机三验）、对落地方案的逐条改判、提交级施工顺序与验收 |
+| **7.5 页面状态盘点** | [7_5/state-audit.md](7_5/state-audit.md) | 把「UDF 做到哪个限度」定量化：全 UI 层 174 处 `remember` 状态逐条分类为进 VM 45 / 留 UI 91 / 灰区 38，含白名单词条与隐式状态机清单 |
+| **7.5 期 UDF 正式规划（P1）** | [7_5/plan.md](7_5/plan.md) | **范围：应用所有页面**（用户 2026-11-05 决议；覆盖台账「agent 区 VM 化」的收窄口径）。**工作分两部分**：P1 页面体系 = **7.5.0**（完整 UDF，已收口）、P2 Agent 运行时状态所有权 = **7.6.0**（actor 形态，[独立规划](7_6/plan.md) 已收口 2026-11-13、11-14 复审收口），先后推进；因体量由 7.4.1 升为独立 minor 期。含两部分边界、现状基线、UiState 共通模板、简化后的三步施工方式（模板 → 逐页改 → 最后收口）与验收缺口 |
+| **7.6 期施工台账（P2）** | [7_6/progress.md](7_6/progress.md) | 逐债判定与施工记录：R3 / R4 / R5 / R6 + D6-08 + C 类 `CapabilitySnapshot` 全部结案，R7 / R9 于 11-14 结案；含三轮复审、验证状态、边界与提交拆分的历史思路 |
+| **7.6 期 Agent 复审合集** | [7_6/review-agent-2026-11-14.md](7_6/review-agent-2026-11-14.md) | 三轮复审（运行时并发 / 服务可用性 / 上下文-配额-配置-持久化）与 LLM 不可用决策表的合并版；24 条问题已全部修复，含验证记录、残留与未覆盖项 |
+| **ktlint 融入开发流程** | [ktlint-integration.md](ktlint-integration.md) | 代码风格门禁落地方案（**7.4 已落地**；7.4 范围内的改判以 plan.md 为准）：`.editorconfig` 成品、包装脚本、三道闸门、存量收敛顺序；含全仓实测数据 |
+| **spec/hmp-design** | [spec/hmp-design.md](spec/hmp-design.md) | 设计系统：色彩 / 字体 / 间距 / 组件规范（2026-09-28 已按统一格式重写并改正 8 处与代码不符的现状描述；token 强制与白名单仍按 TODO **R49** 做）。**7.7 起为存量体系**：已接入 `ProportionalBox` 的页面改读下一行 |
+| **spec/hmp-proportional-layout** | [spec/hmp-proportional-layout.md](spec/hmp-proportional-layout.md) | **7.7 当前生效，样板屏 + 规范已收口（2026-11-15）**：比例布局规范（场景拓扑 / 容器比例 / 字号比例链 / 15 条硬性规则 / 样板屏参数 / 与 hmp-design 的口径切换 / 未做项 / 实机硬门槛）。首页样板屏已通过编译、Desktop(mac) 与 Android 手机/平板横竖屏 4 态实机验证；**体系已全量铺开**（23 页面 / 30 组件 / 9 弹窗，直接引用 364 → 11） |
 | **room-kmp-setup** | [room-kmp-setup.md](room-kmp-setup.md) | Room KMP 跨平台数据库配置经验总结 |
 | **spec/hmp-log** | [spec/hmp-log.md](spec/hmp-log.md) | 日志门面（`LogTag` / `HmpLog`）、Tag 层级与 `MemLogWriter` 使用规范 |
 | **灵感 / 候选项日志** | [ideas.md](ideas.md) | 不排期、不承诺的灵感与候选项（💡灵感 / 🔶待评估 / ✅已立项），非事实源 |
@@ -64,19 +69,32 @@
 
 ***
 
-## 📂 版本线资料：活跃区 `7_3/` 与归档区 `archive/`
+## 📂 版本线资料：`archive/` 与收口工作目录（7_7 为活跃线）
 
 `docs/` 顶层只放两类东西：**长期规范**（`spec/`）与**当前版本线的工作目录**（顶层那个 `7_<minor>/`）。版本线一收口，整个目录搬进 `archive/7_x/7_<minor>/`。
+**当前状态**：**v7.7.0 已于 2026-12-01 正式发行** —— 7.7 期比例布局全页面迁移、顶栏离焦与播放/用户页视觉收敛随该版分发。7.3 期（架构加固）已于 2026-11-05 收口且不发行，目录已归档；**`7_5/` 已收口**（[7.5 期正式规划](7_5/plan.md) 的 P1 页面体系 UDF 于 2026-11-11 闭环，同日补一笔只标注 `bump: 7.5.0`、不发行）；**`7_6/` 已收口** —— [7.6 期正式规划](7_6/plan.md) 对应 **P2 Agent 运行时状态所有权 = 7.6.0**，2026-11-13 结案、2026-11-14 完成三轮复审 + R7 提示注入并做一笔只标注 `bump: 7.6.0`（不发行），逐项记录见 [7_6/progress.md](7_6/progress.md) 与 [复审合集](7_6/review-agent-2026-11-14.md)；**`7_7/` 为当前活跃版本线**（2026-11-15 立项，主线＝比例布局体系重构；规范真源 [spec/hmp-proportional-layout.md](spec/hmp-proportional-layout.md)，已全页面迁移并随 v7.7.0 发行；`docs/7_7/` 顶层含作废草案与视觉优化记录）；`7_4/` 为已收口线，保留 7.4 施工记录与跨阶段的 [7.3 残余台账](7_4/residuals-7.3.md)。
 
 ```
 docs/
 ├── spec/                          长期规范（跨版本，随开发修订）
 │   ├── hmp-release.md              版本号格式 / 发版流程 / 分支策略 / CI 与产物现状
 │   ├── hmp-log.md                  日志门面与 Tag 层级
-│   └── hmp-design.md               设计系统（色彩 / 字体 / 间距 / 组件）
-├── 7_3/                           当前版本线 —— 架构实现审查（v7.3.0 待办的证据出处）
-│   └── review-7.3-architecture.md
-├── ktlint-integration.md          （暂缓的工程规范，见下方命名约定）
+│   ├── hmp-design.md               设计系统（存量 7.3 期 token 体系；含 7.7 口径切换声明）
+│   └── hmp-proportional-layout.md  7.7 比例布局规范（当前生效）
+├── ktlint-integration.md          ktlint 落地方案（7.4 已落地，见上表）
+├── 7_4/                           7.4 线（已收口；保留施工记录与跨阶段台账）
+│   ├── plan.md                    7.4 期规划与施工记录（只做 ktlint，已收口）
+│   └── residuals-7.3.md           7.3 残余任务台账（实机池 / CI 发版链 / 各域未结项 + 主线归口映射）
+├── 7_5/                           7.5 期（已收口；P1 页面体系 UDF）
+│   ├── plan.md                    7.5 期正式规划（全应用页面；含 P1/P2 边界）
+│   ├── progress.md                逐屏判定台账（§十四 收口落定与版本口径订正）
+│   └── state-audit.md             页面状态盘点（174 处 remember 逐条分类，定 UDF 限度）
+├── 7_6/                           7.6 期（已收口；P2 Agent 运行时状态所有权）
+│   ├── plan.md                    7.6 期正式规划（actor 形态；2026-11-13 收口）
+│   ├── progress.md                施工台账（逐债结案、11-14 复审与验证状态）
+│   └── review-agent-2026-11-14.md 三轮复审合集 + LLM 不可用决策表（24 条已修复 + R7）
+├── 7_7/                           7.7 期（当前唯一活跃线；比例布局体系重构）
+│   └── draft-2026-11-15/          早期草案（全部作废，仅历史参考）
 ├── room-kmp-setup.md / google-play-publish-guide.md / ideas.md
 ├── README.md                      本索引
 └── archive/                       已收口的版本线，两层：<家族>/<版本>
@@ -84,14 +102,18 @@ docs/
     ├── 6_x/6_1, 6_x/6_12
     └── 7_x/
         ├── 7_1/                   共享 UI 提取线（v7.0 → v7.1）
-        │   ├── 方案.md             方案定稿（v4，三轮 review 修订）
-        │   ├── 接口冻结-调用点映射表.md / 资源A1-映射表.md
-        │   ├── 字符串资源取用规范.md / UI层统一-能力搬迁点检.md
-        │   └── README.md           阶段一切换前基线（原 `baseline/`，已扁平）
-        └── 7_2/                   AI Agent 体系（方向 B，F1–F14）
-            ├── review-7.2.md       合入前审查报告 + 处置记录
-            ├── design/             设计资料 —— 要建成什么样（`agent.md` 为单一事实来源）
-            └── taskbook/           推进计划 —— 做到哪了（f1–f14 一章 + t2 待译清单）
+        ├── 7_2/                   AI Agent 体系（方向 B，F1–F14）
+        │   ├── review-7.2.md       合入前审查报告 + 处置记录
+        │   ├── design/             设计资料（`agent.md` 为单一事实来源）
+        │   └── taskbook/           推进计划（f1–f14 一章 + t2 待译清单）
+        └── 7_3/                   架构加固期（2026-09-30 → 2026-11-05，收口不发行）
+            ├── domain-baseline.md  工作分解入口（九域定义 / 109 条发现）
+            ├── domain/             D1..D9.md + X.md（域分片，含施工结果）
+            ├── plan.md             施工计划（收口改判注记见 §二 / §六 / §十一）
+            ├── v10-migration.md    v10 迁移设计（已施工）
+            ├── taskbook/           施工条目（为空）
+            ├── review-7.3-architecture.md / review-7.3-code.md   历史证据
+            └── design-token-audit.md / smart-playlist-design.md  专项设计稿
 ```
 
 **`7_2/` 内部 design 与 taskbook 的分工**：
@@ -105,9 +127,9 @@ docs/
 
 ### 目录与命名约定
 
-> **版本线目录**：活跃线放 `docs/7_<minor>/`（当前是 `7_3/`），收口后整体搬进 `docs/archive/7_x/7_<minor>/`。**活跃区顶层永远只有一条版本线目录**，避免"一半在 `7_x/` 里、一半在外面"。5 与 6 已全部收口，所以只在 `archive/` 下出现。
+> **版本线目录**：活跃线放 `docs/7_<minor>/`，收口后整体搬进 `docs/archive/7_x/7_<minor>/`。**活跃区顶层永远只有一条版本线目录**，避免"一半在 `7_x/` 里、一半在外面"。**`7_7/` 是当前唯一活跃版本线**（7.3 已归档，7.4 / 7.5 / 7.6 均已收口）。5 与 6 已全部收口，所以只在 `archive/` 下出现。
 > **版本目录命名**：`<major>_<minor>`（`7_1`、`7_2`、`7_3`），家族目录 `<major>_x`（`5_x`、`6_x`、`7_x`）。历史上用过 `<字母> <名称>/`（`A shared-ui`、`B agent-build`），**已废弃** —— 项目线代号只留在文字叙述里，不进目录名：代号会随版本线合并而失效，版本号不会。
-> **规范文件命名**：`spec/` 下统一 `hmp-<主题>.md`（`hmp-release` / `hmp-log` / `hmp-design`），刻意避开与 `release.toml`、站点 changelog、`docs/` 顶层"变更记录"类文件撞名；`docs/` 顶层的单文件用 kebab-case（`room-kmp-setup.md`、`ktlint-integration.md`）。
+> **规范文件命名**：`spec/` 下统一 `hmp-<主题>.md`（`hmp-release` / `hmp-log` / `hmp-design` / `hmp-proportional-layout`），刻意避开与 `release.toml`、站点 changelog、`docs/` 顶层"变更记录"类文件撞名；`docs/` 顶层的单文件用 kebab-case（`room-kmp-setup.md`、`ktlint-integration.md`）。
 > **`archive/` 只进不改**：归档正文是历史记录，**除路径引用外不重写内容**。旧结论事后证明错了，另开新文档说明，不在归档里追改（`ROADMAP.md` 的【未发布】标记是唯一例外，它按发版规则维护）。
 > **不留待整理的散稿**：一次性方案稿与实施计划在落地后整合进所属版本线的 `design/` 或 `taskbook/`，原稿删除。
 
@@ -129,11 +151,11 @@ docs/
 - **查架构与实现细节**：DEVELOP
 - **AI 协作者 / 新成员速查**：AGENTS（`CLAUDE.md` 只是它的入口指针）
 - **了解 Agent 体系设计**：`archive/7_x/7_2/design/README.md`
-- **动 v7.3.0 的架构待办（R39–R56）**：`7_3/review-7.3-architecture.md` → 根目录 `TODO.md` §一 与 §六
+- **查 7.3 期（架构加固）做了什么**：`archive/7_x/7_3/plan.md`（施工顺序 §三–§五、收口改判注记 §二/§六/§十一）→ 域章节 `archive/7_x/7_3/domain/D{n}.md` / `X.md`（各条目带「施工结果」）。该线已收口归档，**不再更新**；**未结项的活跃清单**见 [7_4/residuals-7.3.md](7_4/residuals-7.3.md)，[7.4 期规划](7_4/plan.md)已收口（范围仅 ktlint）；**[7.5 期 UDF 正式规划](7_5/plan.md) P1 已收口**（2026-11-11，范围为应用所有页面），P2 见 [7_6/plan.md](7_6/plan.md)（已收口 2026-11-13，台账 [7_6/progress.md](7_6/progress.md)），设计校准延后
 
 ***
 
-*文档索引最后更新：2026-09-28（目录重排：`archive/` 分层、`spec/hmp-*.md` 命名、版本线目录改版本号）*
+*文档索引最后更新：2026-12-01（`7_4/` / `7_5/` / `7_6/` 均为已收口线；**`7_7/` 为当前活跃版本线** —— 比例布局体系重构，规范见 [spec/hmp-proportional-layout.md](spec/hmp-proportional-layout.md)，已全页面迁移；v7.7.0 于 2026-12-01 正式发行，承载 P1=7.5.0 / P2=7.6.0 与 7.7 期的变化）*
 
 ***
 

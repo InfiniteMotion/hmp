@@ -3,11 +3,12 @@ package com.hmp.data.repository
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
-import com.hmp.data.network.BuiltInApiKeyProvider
 import com.hmp.domain.config.DisplayMode
 import com.hmp.domain.config.LyricsAlignment
 import com.hmp.domain.setting.model.AiAccessMode
 import com.hmp.domain.setting.model.AiEndpointConfig
+import com.hmp.domain.setting.model.ScanDirectoryConfig
+import com.hmp.test.fakes.FakeSecureSecrets
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -25,13 +26,18 @@ class SettingsRepositoryImplTest {
     private lateinit var dataStore: DataStore<Preferences>
     private lateinit var repo: SettingsRepositoryImpl
     private lateinit var tempFile: File
-    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+    }
 
     @Before
     fun setup() {
         tempFile = File.createTempFile("test_settings", ".preferences_pb")
         dataStore = PreferenceDataStoreFactory.create { tempFile }
-        repo = SettingsRepositoryImpl(dataStore, json)
+        // 注入密钥替身：Desktop 的 SecureStorageHelper 读写的是开发者机器上真实的
+        // ~/.hmp/keystore.p12，不打桩就等于单测在碰真密钥（D7-01）
+        repo = SettingsRepositoryImpl(dataStore, json, secrets = com.hmp.test.fakes.FakeSecureSecrets())
     }
 
     @After
@@ -259,19 +265,6 @@ class SettingsRepositoryImplTest {
         assertEquals("gpt-4", saved.selectedModel)
     }
 
-    @Test
-    fun aiFreeTrialRemainingCount_default() = runTest {
-        val count = repo.getAiFreeTrialRemainingCount()
-        assertTrue(count > 0)
-    }
-
-    @Test
-    fun decrementAiFreeTrialCount() = runTest {
-        val initial = repo.getAiFreeTrialRemainingCount()
-        repo.decrementAiFreeTrialCount()
-        assertEquals(initial - 1, repo.getAiFreeTrialRemainingCount())
-    }
-
     // ===== Gallery Sort =====
 
     @Test
@@ -285,36 +278,29 @@ class SettingsRepositoryImplTest {
         assertEquals("artist", repo.galleryOrderBy.first())
     }
 
-    // ===== Playlist Algorithm =====
-
-    @Test
-    fun defaultAlgorithmType_defaultOptimized() = runTest {
-        assertEquals("OPTIMIZED_SIMILARITY", repo.getDefaultAlgorithmType())
-    }
-
-    @Test
-    fun saveDefaultAlgorithmType() = runTest {
-        repo.saveDefaultAlgorithmType("CHAIN_SIMILARITY")
-        assertEquals("CHAIN_SIMILARITY", repo.getDefaultAlgorithmType())
-    }
-
-    @Test
-    fun defaultWeightTemplate_defaultBalanced() = runTest {
-        assertEquals("BALANCED", repo.getDefaultWeightTemplate())
-    }
-
-    @Test
-    fun saveDefaultWeightTemplate() = runTest {
-        repo.saveDefaultWeightTemplate("HEAVY_BASS")
-        assertEquals("HEAVY_BASS", repo.getDefaultWeightTemplate())
-    }
-
     // ===== Scan Config =====
 
     @Test
-    fun scanDirectoryConfig_defaultNotNull() = runTest {
+    fun scanDirectoryConfig_defaultIsEmpty() = runTest {
         val config = repo.scanDirectoryConfig.first()
-        assertNotNull(config)
+        assertTrue(config.scanDirectories.isEmpty())
+        assertTrue(config.blockedDirectories.isEmpty())
+    }
+
+    /**
+     * D7-06：原来这条只断言 `assertNotNull` —— 等于没测。iOS 那份实现是空壳（存完即丢），
+     * 但 desktop 这份要是也退化成"写得进、读不回"，只有逐字段往返才看得出来。
+     */
+    @Test
+    fun scanDirectoryConfig_roundTrip() = runTest {
+        val config = ScanDirectoryConfig(
+            scanDirectories = listOf("/music", "D:\\Music Library"),
+            blockedDirectories = listOf("/music/audiobooks"),
+        )
+
+        repo.saveScanDirectoryConfig(config)
+
+        assertEquals(config, repo.scanDirectoryConfig.first())
     }
 
     // ===== Haze =====
@@ -360,26 +346,26 @@ class SettingsRepositoryImplTest {
     }
 
     @Test
-      fun saveFloatingLyricsEnabled() = runTest {
-          repo.saveFloatingLyricsEnabled(true)
-          assertTrue(repo.floatingLyricsEnabled.first())
-      }
+    fun saveFloatingLyricsEnabled() = runTest {
+        repo.saveFloatingLyricsEnabled(true)
+        assertTrue(repo.floatingLyricsEnabled.first())
+    }
 
-      // ===== Karaoke Lyrics =====
+    // ===== Karaoke Lyrics =====
 
-      @Test
-      fun lyricsKaraokeEnabled_defaultTrue() = runTest {
-          assertTrue(repo.lyricsKaraokeEnabled.first())
-      }
+    @Test
+    fun lyricsKaraokeEnabled_defaultTrue() = runTest {
+        assertTrue(repo.lyricsKaraokeEnabled.first())
+    }
 
-      @Test
-      fun saveLyricsKaraokeEnabled() = runTest {
-          repo.saveLyricsKaraokeEnabled(false)
-          assertFalse(repo.lyricsKaraokeEnabled.first())
-          assertFalse(repo.getLyricsKaraokeEnabled())
-      }
+    @Test
+    fun saveLyricsKaraokeEnabled() = runTest {
+        repo.saveLyricsKaraokeEnabled(false)
+        assertFalse(repo.lyricsKaraokeEnabled.first())
+        assertFalse(repo.getLyricsKaraokeEnabled())
+    }
 
-      // ===== Export/Import Snapshot =====
+    // ===== Export/Import Snapshot =====
 
     @Test
     fun exportAppSettingsSnapshot_containsDefaults() = runTest {
@@ -399,10 +385,9 @@ class SettingsRepositoryImplTest {
             hazeNoiseFactor = 0.2f,
             hazeTintAlpha = 0.3f,
             hazeIntensity = 0.5f,
-            autoBatchProcess = true,
             aiAccessMode = "FREE",
             customAiEndpoint = "",
-            customAiModel = ""
+            customAiModel = "",
         )
         repo.restoreFromSnapshot(snapshot)
         assertEquals("dark", repo.themeMode.first())

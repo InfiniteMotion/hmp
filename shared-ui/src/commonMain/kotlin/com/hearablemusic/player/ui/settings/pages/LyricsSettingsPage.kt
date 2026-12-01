@@ -1,7 +1,6 @@
 package com.hearablemusic.player.ui.settings.pages
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,9 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
@@ -25,22 +22,19 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hearablemusic.player.ui.common.components.base.TitleWidget
-import com.hearablemusic.player.ui.common.design.dimens.LocalHMPDimens
-import com.hearablemusic.player.ui.common.pages.base.SubScreen
+import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
+import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
+import com.hearablemusic.player.ui.common.pages.base.ScrollableSubScreen
 import com.hearablemusic.player.ui.generated.resources.Res
 import com.hearablemusic.player.ui.generated.resources.align_center
 import com.hearablemusic.player.ui.generated.resources.align_left
@@ -66,139 +60,102 @@ import com.hearablemusic.player.ui.generated.resources.shared_settings
 import com.hearablemusic.player.ui.generated.resources.text_settings
 import com.hearablemusic.player.ui.generated.resources.translated_text
 import com.hearablemusic.player.ui.generated.resources.translated_text_size
-import com.hearablemusic.player.ui.platform.PlatformServices
-import com.hearablemusic.player.ui.player.components.MiniPlayerSafeSpacer
+import com.hearablemusic.player.ui.settings.viewmodel.LyricsSettingsPageViewModel
 import com.hmp.domain.config.DisplayMode
 import com.hmp.domain.config.LyricsAlignment
 import com.hmp.domain.lyrics.LyricsComponent
-import com.hmp.domain.lyrics.LyricsComponentConfig
-import com.hmp.domain.setting.usecase.LyricsSettingsUseCase
-import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
-import org.koin.compose.koinInject
+import org.koin.compose.viewmodel.koinViewModel
+
+/**
+ * 设置页可见的歌词组件。
+ *
+ * Desktop/iOS 的悬浮歌词是空壳（`FloatingLyricsController.isSupported=false`），
+ * 直接隐藏这个 tab，避免"看起来能开、实际无效"（D4-04）。
+ */
+internal fun supportedLyricsComponents(floatingSupported: Boolean): List<LyricsComponent> = LyricsComponent.entries.filter { it != LyricsComponent.FLOATING || floatingSupported }
 
 @Composable
 fun LyricsSettingsPage(
-    lyricsSettingsUseCase: LyricsSettingsUseCase,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    viewModel: LyricsSettingsPageViewModel = koinViewModel(),
 ) {
-    val scope = rememberCoroutineScope()
-    val dimens = LocalHMPDimens.current
-    val platformServices: PlatformServices = koinInject()
+    val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pHair = proportional?.em(ProportionalSteps.HAIR) ?: metrics.hair
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
+    val typo = LocalHmpTypo.current
 
-    var selectedTab by remember { mutableStateOf(LyricsComponent.PLAYER) }
-    var playerConfig by remember { mutableStateOf(LyricsComponentConfig.DEFAULT) }
-    var fullscreenConfig by remember { mutableStateOf(LyricsComponentConfig.DEFAULT) }
-    var floatingConfig by remember { mutableStateOf(LyricsComponentConfig.DEFAULT) }
-
-    LaunchedEffect(Unit) {
-        val configs = lyricsSettingsUseCase.getAllComponentConfigs()
-        playerConfig = configs[LyricsComponent.PLAYER] ?: LyricsComponentConfig.DEFAULT
-        fullscreenConfig = configs[LyricsComponent.FULLSCREEN] ?: LyricsComponentConfig.DEFAULT
-        floatingConfig = configs[LyricsComponent.FLOATING] ?: LyricsComponentConfig.DEFAULT
-    }
-
-    val floatingEnabled by lyricsSettingsUseCase.floatingLyricsEnabled.collectAsState(false)
-
-    fun startFloatingLyrics() {
-        if (platformServices.permission.hasOverlayPermission()) {
-            scope.launch { lyricsSettingsUseCase.saveFloatingLyricsEnabled(true) }
-            platformServices.floatingLyrics.start()
-        } else {
-            platformServices.permission.requestOverlayPermission { granted ->
-                if (granted) {
-                    scope.launch { lyricsSettingsUseCase.saveFloatingLyricsEnabled(true) }
-                    platformServices.floatingLyrics.start()
-                } else {
-                    scope.launch { lyricsSettingsUseCase.saveFloatingLyricsEnabled(false) }
-                }
-            }
-        }
-    }
-
-    fun stopFloatingLyrics() {
-        scope.launch { lyricsSettingsUseCase.saveFloatingLyricsEnabled(false) }
-        platformServices.floatingLyrics.stop()
-    }
-
-    fun currentConfig() = when (selectedTab) {
-        LyricsComponent.PLAYER -> playerConfig
-        LyricsComponent.FULLSCREEN -> fullscreenConfig
-        LyricsComponent.FLOATING -> floatingConfig
-    }
-
-    fun updateCurrent(config: LyricsComponentConfig) {
-        when (selectedTab) {
-            LyricsComponent.PLAYER -> playerConfig = config
-            LyricsComponent.FULLSCREEN -> fullscreenConfig = config
-            LyricsComponent.FLOATING -> floatingConfig = config
-        }
-        scope.launch { lyricsSettingsUseCase.saveComponentConfig(selectedTab, config) }
-    }
+    // 唯一状态出口：选中的组件、三份配置、悬浮开关与平台能力位
+    val uiState by viewModel.uiState.collectAsState()
+    val config = uiState.currentConfig
 
     val tabLabels = mapOf(
         LyricsComponent.PLAYER to stringResource(Res.string.player_page),
         LyricsComponent.FULLSCREEN to stringResource(Res.string.fullscreen),
-        LyricsComponent.FLOATING to stringResource(Res.string.floating_lyrics)
+        LyricsComponent.FLOATING to stringResource(Res.string.floating_lyrics),
     )
+    val components = supportedLyricsComponents(uiState.floatingSupported)
 
-    SubScreen(
+    ScrollableSubScreen(
         onBackClick = onBack,
-        title = stringResource(Res.string.lyrics_settings)
+        title = stringResource(Res.string.lyrics_settings),
     ) {
         Column(
             modifier = Modifier
-                .verticalScroll(rememberScrollState())
                 .fillMaxWidth()
-                .padding(dimens.spacing.lg),
-            verticalArrangement = Arrangement.spacedBy(dimens.spacing.lg)
+                .padding(pSection),
+            verticalArrangement = Arrangement.spacedBy(pSection),
         ) {
             // 组件切换
             TitleWidget(title = stringResource(Res.string.lyrics_component)) {
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    LyricsComponent.entries.forEachIndexed { idx, comp ->
+                    components.forEachIndexed { idx, comp ->
                         SegmentedButton(
-                            selected = selectedTab == comp,
-                            onClick = { selectedTab = comp },
-                            shape = SegmentedButtonDefaults.itemShape(idx, LyricsComponent.entries.size)
+                            selected = uiState.selectedTab == comp,
+                            onClick = { viewModel.onSelectTab(comp) },
+                            shape = SegmentedButtonDefaults.itemShape(idx, components.size),
                         ) { Text(tabLabels[comp] ?: comp.key) }
                     }
                 }
             }
 
             // 悬浮歌词开关 — 仅 floating tab 时显示
-            if (selectedTab == LyricsComponent.FLOATING) {
+            if (uiState.selectedTab == LyricsComponent.FLOATING) {
                 TitleWidget(title = stringResource(Res.string.floating_lyrics)) {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(pBase),
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.1f))
+                        border = BorderStroke(metrics.stroke.thin, MaterialTheme.colorScheme.outline.copy(alpha = 0.1f)),
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = pCozy, vertical = pBase),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Text(
                                 stringResource(Res.string.enable_floating_lyrics),
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurface
+                                style = typo.body,
+                                color = MaterialTheme.colorScheme.onSurface,
                             )
                             Switch(
-                                checked = floatingEnabled,
-                                onCheckedChange = { if (it) startFloatingLyrics() else stopFloatingLyrics() },
+                                checked = uiState.floatingEnabled,
+                                onCheckedChange = { viewModel.onFloatingLyricsToggle(it) },
                                 colors = SwitchDefaults.colors(
                                     checkedThumbColor = MaterialTheme.colorScheme.primary,
-                                    checkedTrackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)
-                                )
+                                    checkedTrackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.3f),
+                                ),
                             )
                         }
                     }
                 }
             }
-
-            val config = currentConfig()
 
             // 显示模式
             TitleWidget(title = stringResource(Res.string.display_mode)) {
@@ -206,9 +163,9 @@ fun LyricsSettingsPage(
                     listOf("DUAL" to stringResource(Res.string.bilingual), "LANG1" to stringResource(Res.string.original_text), "LANG2" to stringResource(Res.string.translated_text)).forEachIndexed { idx, (key, label) ->
                         SegmentedButton(
                             selected = config.displayMode.name == key,
-                            onClick = { updateCurrent(config.copy(displayMode = DisplayMode.valueOf(key))) },
-                            shape = SegmentedButtonDefaults.itemShape(idx, 3)
-                        ) { Text(label, fontSize = 13.sp) }
+                            onClick = { viewModel.onDisplayModeChange(DisplayMode.valueOf(key)) },
+                            shape = SegmentedButtonDefaults.itemShape(idx, 3),
+                        ) { Text(label, style = typo.footnote) }
                     }
                 }
             }
@@ -219,9 +176,9 @@ fun LyricsSettingsPage(
                     listOf("LEFT" to stringResource(Res.string.align_left), "CENTER" to stringResource(Res.string.align_center), "RIGHT" to stringResource(Res.string.align_right)).forEachIndexed { idx, (key, label) ->
                         SegmentedButton(
                             selected = config.alignment.name == key,
-                            onClick = { updateCurrent(config.copy(alignment = LyricsAlignment.valueOf(key))) },
-                            shape = SegmentedButtonDefaults.itemShape(idx, 3)
-                        ) { Text(label, fontSize = 13.sp) }
+                            onClick = { viewModel.onAlignmentChange(LyricsAlignment.valueOf(key)) },
+                            shape = SegmentedButtonDefaults.itemShape(idx, 3),
+                        ) { Text(label, style = typo.footnote) }
                     }
                 }
             }
@@ -229,44 +186,44 @@ fun LyricsSettingsPage(
             // 文本设置
             TitleWidget(title = stringResource(Res.string.text_settings)) {
                 Column(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = dimens.spacing.md),
-                    verticalArrangement = Arrangement.spacedBy(dimens.spacing.sm)
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = pCozy),
+                    verticalArrangement = Arrangement.spacedBy(pCompact),
                 ) {
                     NumericRow(stringResource(Res.string.original_text_size), config.originalTextSize, 10..28) {
-                        updateCurrent(config.copy(originalTextSize = it))
+                        viewModel.onOriginalTextSizeChange(it)
                     }
                     NumericRow(stringResource(Res.string.translated_text_size), config.translatedTextSize, 10..28) {
-                        updateCurrent(config.copy(translatedTextSize = it))
+                        viewModel.onTranslatedTextSizeChange(it)
                     }
                     NumericRow(stringResource(Res.string.current_line_size), config.currentTimeTextSize, 10..28) {
-                        updateCurrent(config.copy(currentTimeTextSize = it))
+                        viewModel.onCurrentTimeTextSizeChange(it)
                     }
                     NumericRow(stringResource(Res.string.line_spacing), config.lineSpacing, 0..20) {
-                        updateCurrent(config.copy(lineSpacing = it))
+                        viewModel.onLineSpacingChange(it)
                     }
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(pBase),
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.1f))
+                        border = BorderStroke(metrics.stroke.thin, MaterialTheme.colorScheme.outline.copy(alpha = 0.1f)),
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = pCozy, vertical = pBase),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Text(
                                 stringResource(Res.string.karaoke_lyrics),
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurface
+                                style = typo.body,
+                                color = MaterialTheme.colorScheme.onSurface,
                             )
                             Switch(
                                 checked = config.karaokeEnabled,
-                                onCheckedChange = { updateCurrent(config.copy(karaokeEnabled = it)) },
+                                onCheckedChange = { viewModel.onKaraokeChange(it) },
                                 colors = SwitchDefaults.colors(
                                     checkedThumbColor = MaterialTheme.colorScheme.primary,
-                                    checkedTrackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)
-                                )
+                                    checkedTrackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.3f),
+                                ),
                             )
                         }
                     }
@@ -276,37 +233,38 @@ fun LyricsSettingsPage(
             // 共享设置
             TitleWidget(title = stringResource(Res.string.shared_settings)) {
                 val linkOptions = listOf(null to stringResource(Res.string.independent_config)) +
-                    LyricsComponent.entries.filter { it != selectedTab }.map { it.key to stringResource(Res.string.follow_component, tabLabels[it]!!) }
+                    LyricsComponent.entries.filter { it != uiState.selectedTab }.map { it.key to stringResource(Res.string.follow_component, tabLabels[it]!!) }
                 Column(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = dimens.spacing.sm),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = pCompact),
+                    verticalArrangement = Arrangement.spacedBy(pHair),
                 ) {
                     linkOptions.forEach { (key, label) ->
                         Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { updateCurrent(config.copy(linkedTo = key)) },
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (config.linkedTo == key)
+                            onClick = { viewModel.onLinkedToChange(key) },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(pBase),
+                            color = if (config.linkedTo == key) {
                                 MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
-                            else Color.Transparent
+                            } else {
+                                Color.Transparent
+                            },
                         ) {
                             Row(
-                                modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                                modifier = Modifier.padding(vertical = pCompact, horizontal = pMicro),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 RadioButton(
                                     selected = config.linkedTo == key,
-                                    onClick = { updateCurrent(config.copy(linkedTo = key)) },
+                                    onClick = { viewModel.onLinkedToChange(key) },
                                     colors = RadioButtonDefaults.colors(
-                                        selectedColor = MaterialTheme.colorScheme.primary
-                                    )
+                                        selectedColor = MaterialTheme.colorScheme.primary,
+                                    ),
                                 )
-                                Spacer(Modifier.width(8.dp))
+                                Spacer(Modifier.width(pCompact))
                                 Text(
                                     label,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    style = typo.body,
+                                    color = MaterialTheme.colorScheme.onSurface,
                                 )
                             }
                         }
@@ -316,25 +274,14 @@ fun LyricsSettingsPage(
 
             // 重置
             TextButton(
-                onClick = {
-                    scope.launch {
-                        lyricsSettingsUseCase.resetComponentToDefault(selectedTab)
-                        when (selectedTab) {
-                            LyricsComponent.PLAYER -> playerConfig = LyricsComponentConfig.DEFAULT
-                            LyricsComponent.FULLSCREEN -> fullscreenConfig = LyricsComponentConfig.DEFAULT
-                            LyricsComponent.FLOATING -> floatingConfig = LyricsComponentConfig.DEFAULT
-                        }
-                    }
-                },
-                modifier = Modifier.align(Alignment.CenterHorizontally)
+                onClick = { viewModel.onResetCurrentComponent() },
+                modifier = Modifier.align(Alignment.CenterHorizontally),
             ) {
                 Text(
-                    stringResource(Res.string.reset_component_to_default, tabLabels[selectedTab] ?: ""),
-                    color = MaterialTheme.colorScheme.error
+                    stringResource(Res.string.reset_component_to_default, tabLabels[uiState.selectedTab] ?: ""),
+                    color = MaterialTheme.colorScheme.error,
                 )
             }
-
-            MiniPlayerSafeSpacer(height = 56.dp)
         }
     }
 }
@@ -344,42 +291,51 @@ private fun NumericRow(
     label: String,
     value: Int,
     range: IntRange,
-    onChange: (Int) -> Unit
+    onChange: (Int) -> Unit,
 ) {
+    val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pBlock = proportional?.em(ProportionalSteps.BLOCK) ?: metrics.block
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
+    val typo = LocalHmpTypo.current
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(pBase),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.1f))
+        border = BorderStroke(metrics.stroke.thin, MaterialTheme.colorScheme.outline.copy(alpha = 0.1f)),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp, horizontal = 16.dp),
+            modifier = Modifier.fillMaxWidth().padding(vertical = pMicro, horizontal = pCozy),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
                 label,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface
+                style = typo.body,
+                color = MaterialTheme.colorScheme.onSurface,
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(
                     onClick = { if (value > range.first) onChange(value - 1) },
-                    modifier = Modifier.size(36.dp)
+                    modifier = Modifier.size(pBlock),
                 ) {
-                    Text("−", fontSize = 20.sp, color = MaterialTheme.colorScheme.onSurface)
+                    Text("−", fontSize = 20.sp, color = MaterialTheme.colorScheme.onSurface) // design-token-exception: 加减号字形尺寸，属图形符号非文字排版
                 }
                 Text(
                     "$value",
-                    style = MaterialTheme.typography.titleMedium,
+                    style = typo.subtitle,
                     fontWeight = FontWeight.Medium,
-                    modifier = Modifier.padding(horizontal = 8.dp)
+                    modifier = Modifier.padding(horizontal = pCompact),
                 )
                 TextButton(
                     onClick = { if (value < range.last) onChange(value + 1) },
-                    modifier = Modifier.size(36.dp)
+                    modifier = Modifier.size(pBlock),
                 ) {
-                    Text("+", fontSize = 20.sp, color = MaterialTheme.colorScheme.onSurface)
+                    Text("+", fontSize = 20.sp, color = MaterialTheme.colorScheme.onSurface) // design-token-exception: 加减号字形尺寸，属图形符号非文字排版
                 }
             }
         }

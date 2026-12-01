@@ -5,17 +5,16 @@ import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -30,6 +29,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -61,15 +61,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.hearablemusic.player.ui.common.design.animation.HmpMotion
+import com.hearablemusic.player.ui.common.design.metrics.HMPMetricTokens
+import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
+import com.hearablemusic.player.ui.common.design.typography.medium
+import com.hearablemusic.player.ui.common.layout.LocalWindowSizeInfo
+import com.hearablemusic.player.ui.common.layout.WindowWidthSizeClass
 import com.hearablemusic.player.ui.common.text.UiText
 import com.hearablemusic.player.ui.common.text.asString
 import com.hearablemusic.player.ui.common.text.asUiText
+import com.hearablemusic.player.ui.common.util.hazeContainerColor
 import com.hearablemusic.player.ui.common.util.hazeStyleForIntensity
-import com.hearablemusic.player.ui.common.util.hazeTintAlpha
 import com.hearablemusic.player.ui.common.util.rememberPlatformHaptics
 import com.hearablemusic.player.ui.generated.resources.Res
-import com.hearablemusic.player.ui.generated.resources.house
-import com.hearablemusic.player.ui.generated.resources.house_fill
 import com.hearablemusic.player.ui.generated.resources.library_settings
 import com.hearablemusic.player.ui.generated.resources.list_bullet
 import com.hearablemusic.player.ui.generated.resources.music_fill
@@ -82,7 +86,6 @@ import com.hearablemusic.player.ui.generated.resources.play_fill
 import com.hearablemusic.player.ui.generated.resources.square_fill_grid_2x2
 import com.hearablemusic.player.ui.generated.resources.square_grid_2x2
 import com.hearablemusic.player.ui.generated.resources.tab_gallery
-import com.hearablemusic.player.ui.generated.resources.tab_home
 import com.hearablemusic.player.ui.generated.resources.tab_list
 import com.hearablemusic.player.ui.generated.resources.tab_user
 import com.hearablemusic.player.ui.library.pages.components.AlbumCover
@@ -101,14 +104,18 @@ import kotlin.math.pow
 enum class FusionBarState {
     /** 默认：左侧导航展开（4 Tab），右侧播放折叠（仅圆形封面） */
     NavigationExpanded,
+
     /** 左侧导航折叠（单图标），右侧播放展开（封面 + 信息 + 控制） */
-    PlaybackExpanded
+    PlaybackExpanded,
+
+    /** 宽屏（平板横屏 / 桌面）：导航与播放**同时完整展开**，不随播放态或定时器切换 */
+    BothExpanded,
 }
 
 private data class BottomTabItem(
     val label: UiText,
     val selectedIcon: DrawableResource,
-    val unselectedIcon: DrawableResource
+    val unselectedIcon: DrawableResource,
 )
 
 /**
@@ -118,7 +125,7 @@ private data class BottomTabItem(
 private val bottomTabs = listOf(
     BottomTabItem(Res.string.tab_gallery.asUiText(), Res.drawable.square_fill_grid_2x2, Res.drawable.square_grid_2x2),
     BottomTabItem(Res.string.tab_list.asUiText(), Res.drawable.list_bullet, Res.drawable.list_bullet),
-    BottomTabItem(Res.string.tab_user.asUiText(), Res.drawable.person_filled_viewfinder, Res.drawable.person)
+    BottomTabItem(Res.string.tab_user.asUiText(), Res.drawable.person_filled_viewfinder, Res.drawable.person),
 )
 
 /** 页索引 → Tab 索引：页 0（门面）无对应 Tab（-1 = 三 Tab 均不高亮）。internal 供单测（M1-T1）。 */
@@ -128,7 +135,6 @@ internal fun tabIndexForPage(page: Int): Int = page - 1
 fun BottomFusionBar(
     musicInfo: MusicInfo?,
     isPlaying: Boolean,
-    progress: Float,
     selectedTabIndex: Int,
     onTabSelected: (Int) -> Unit,
     onPlayPause: () -> Unit,
@@ -151,14 +157,27 @@ fun BottomFusionBar(
     onOpenRadioConsole: () -> Unit = {},
 ) {
     val haptic = rememberPlatformHaptics()
+    // 非手机场景（平板横竖屏 / 桌面）两胶囊都完整展开，不参与折叠切换（用户 2026-11-15 定）。
+    // 平板竖屏同样展开，只是导航标签文字不显示（showNavText 由壳层按 isLandscape 给）。
+    val windowSize = LocalWindowSizeInfo.current
+    val wideBothExpanded = !windowSize.isPhoneLandscape &&
+        windowSize.widthSizeClass != WindowWidthSizeClass.Compact
     // 初始态取首次组合值，后续由 LaunchedEffect 校正（review 2026-08-28：var→val，该值不参与赋值）
-    val initialFusionState = if (showNavCapsule) FusionBarState.NavigationExpanded else FusionBarState.PlaybackExpanded
+    val initialFusionState = when {
+        wideBothExpanded -> FusionBarState.BothExpanded
+        showNavCapsule -> FusionBarState.NavigationExpanded
+        else -> FusionBarState.PlaybackExpanded
+    }
     var fusionState by remember { mutableStateOf(initialFusionState) }
     var timerKey by remember { mutableIntStateOf(0) }
     val hasMusic = musicInfo != null
 
     // 胶囊数量或播放状态变化时立即切换
-    LaunchedEffect(showNavCapsule, hasMusic, isPlaying) {
+    LaunchedEffect(showNavCapsule, hasMusic, isPlaying, wideBothExpanded) {
+        if (wideBothExpanded) {
+            fusionState = FusionBarState.BothExpanded
+            return@LaunchedEffect
+        }
         fusionState = if (!showNavCapsule || (hasMusic && isPlaying)) {
             FusionBarState.PlaybackExpanded
         } else {
@@ -169,6 +188,7 @@ fun BottomFusionBar(
 
     // 切换 Tab 页面时展开导航胶囊（仅双胶囊模式）
     LaunchedEffect(selectedTabIndex) {
+        if (wideBothExpanded) return@LaunchedEffect
         if (showNavCapsule) {
             fusionState = FusionBarState.NavigationExpanded
         }
@@ -176,6 +196,7 @@ fun BottomFusionBar(
 
     // 用户手动交互后 5 秒无操作回到默认态（仅双胶囊模式）
     LaunchedEffect(fusionState, timerKey) {
+        if (wideBothExpanded) return@LaunchedEffect
         if (!showNavCapsule) return@LaunchedEffect
         delay(5_000)
         fusionState = if (hasMusic && isPlaying) {
@@ -189,11 +210,11 @@ fun BottomFusionBar(
 
     val transitionSpec: AnimatedContentTransitionScope<FusionBarState>.() -> ContentTransform = {
         (
-            fadeIn(animationSpec = tween(200)) +
-            scaleIn(initialScale = 0.92f, animationSpec = spring(dampingRatio = 0.7f, stiffness = 400f))
-        ).togetherWith(
-            fadeOut(animationSpec = tween(150)) +
-            scaleOut(targetScale = 0.92f, animationSpec = tween(150))
+            fadeIn(animationSpec = HmpMotion.micro()) +
+                scaleIn(initialScale = 0.92f, animationSpec = HmpMotion.snappySpring())
+            ).togetherWith(
+            fadeOut(animationSpec = HmpMotion.micro()) +
+                scaleOut(targetScale = 0.92f, animationSpec = HmpMotion.micro()),
         ).using(SizeTransform(clip = false))
     }
 
@@ -201,10 +222,12 @@ fun BottomFusionBar(
         modifier = modifier
             .fillMaxWidth()
             .then(if (maxWidth != null) Modifier.widthIn(max = maxWidth) else Modifier)
-            .padding(horizontal = 12.dp) // 宽度压缩（设计总纲 2.2.1：外边距 16→12dp）
-            .padding(bottom = 20.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), // 压缩：间距 12→8dp
-        verticalAlignment = Alignment.CenterVertically
+            .padding(horizontal = HMPMetricTokens.Compact.base) // 宽度压缩（设计总纲 2.2.1：外边距 16→12dp）
+            .padding(bottom = HMPMetricTokens.Compact.cozy)
+            // 避让系统导航栏 / 手势区：此前缺失，Android 平板竖屏下底栏会贴屏底
+            .navigationBarsPadding(),
+        horizontalArrangement = Arrangement.spacedBy(HMPMetricTokens.Compact.compact, Alignment.CenterHorizontally), // 压缩：间距 12→8dp
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         // ── 伙伴胶囊（常驻锚点：点按=门面；长按=电台开启时唤起控制台，否则直接进对话页）──
         CompanionCapsule(
@@ -228,19 +251,19 @@ fun BottomFusionBar(
         )
 
         // ── 左侧胶囊：导航 ──
-        val capsuleShape = RoundedCornerShape(36.dp)
+        val capsuleShape = RoundedCornerShape(HMPMetricTokens.Compact.block)
         Card(
             shape = capsuleShape,
             colors = CardDefaults.cardColors(
                 containerColor = if (hazeState != null) {
-                    MaterialTheme.colorScheme.surface.copy(alpha = hazeTintAlpha())
+                    hazeContainerColor()
                 } else {
                     MaterialTheme.colorScheme.surface
-                }
+                },
             ),
             border = BorderStroke(
-                width = 0.5.dp,
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.14f)
+                width = HMPMetricTokens.Compact.stroke.hairline,
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.14f),
             ),
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
             modifier = Modifier
@@ -250,40 +273,48 @@ fun BottomFusionBar(
                     if (fusionState == FusionBarState.PlaybackExpanded) {
                         Modifier.clickable(
                             interactionSource = remember { MutableInteractionSource() },
-                            indication = null
+                            indication = null,
                         ) {
                             haptic.perform(HapticEffect.TICK)
                             fusionState = FusionBarState.NavigationExpanded
                             resetTimer()
                         }
-                    } else Modifier
+                    } else {
+                        Modifier
+                    },
                 )
                 .then(
-                    if (hazeState != null) Modifier.hazeEffect(
-                        state = hazeState,
-                        style = hazeStyleForIntensity()
-                    ) else Modifier
-                )
+                    if (hazeState != null) {
+                        Modifier.hazeEffect(
+                            state = hazeState,
+                            style = hazeStyleForIntensity(),
+                        )
+                    } else {
+                        Modifier
+                    },
+                ),
         ) {
             AnimatedVisibility(
                 visible = showNavCapsule,
-                enter = expandHorizontally(animationSpec = tween(300)) + fadeIn(animationSpec = tween(300)),
-                exit = shrinkHorizontally(animationSpec = tween(300)) + fadeOut(animationSpec = tween(300)),
+                enter = expandHorizontally(animationSpec = HmpMotion.standard()) + fadeIn(animationSpec = HmpMotion.standard()),
+                exit = shrinkHorizontally(animationSpec = HmpMotion.standard()) + fadeOut(animationSpec = HmpMotion.standard()),
             ) {
-            AnimatedContent(
-                targetState = fusionState,
-                transitionSpec = transitionSpec,
-                label = "NavCapsule"
-            ) { state ->
-                when (state) {
-                    FusionBarState.NavigationExpanded ->
-                        NavigationExpandedContent(tabIndexForPage(selectedTabIndex), onTabSelected, haptic, showNavText)
-                    FusionBarState.PlaybackExpanded ->
-                        NavigationCollapsedContent(
-                            tabIndex = tabIndexForPage(selectedTabIndex)
-                        )
+                AnimatedContent(
+                    targetState = fusionState,
+                    transitionSpec = transitionSpec,
+                    label = "NavCapsule",
+                ) { state ->
+                    when (state) {
+                        FusionBarState.NavigationExpanded,
+                        FusionBarState.BothExpanded,
+                        -> NavigationExpandedContent(tabIndexForPage(selectedTabIndex), onTabSelected, haptic, showNavText)
+
+                        FusionBarState.PlaybackExpanded ->
+                            NavigationCollapsedContent(
+                                tabIndex = tabIndexForPage(selectedTabIndex),
+                            )
+                    }
                 }
-            }
             }
         }
 
@@ -293,14 +324,14 @@ fun BottomFusionBar(
                 shape = capsuleShape,
                 colors = CardDefaults.cardColors(
                     containerColor = if (hazeState != null) {
-                        MaterialTheme.colorScheme.surface.copy(alpha = hazeTintAlpha())
+                        hazeContainerColor()
                     } else {
                         MaterialTheme.colorScheme.surface
-                    }
+                    },
                 ),
                 border = BorderStroke(
-                    width = 0.5.dp,
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.14f)
+                    width = HMPMetricTokens.Compact.stroke.hairline,
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.14f),
                 ),
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                 modifier = Modifier
@@ -310,55 +341,63 @@ fun BottomFusionBar(
                         if (fusionState == FusionBarState.NavigationExpanded) {
                             Modifier.clickable(
                                 interactionSource = remember { MutableInteractionSource() },
-                                indication = null
+                                indication = null,
                             ) {
                                 haptic.perform(HapticEffect.TICK)
                                 fusionState = FusionBarState.PlaybackExpanded
                                 resetTimer()
                             }
-                        } else Modifier
+                        } else {
+                            Modifier
+                        },
                     )
                     .then(
-                        if (hazeState != null) Modifier.hazeEffect(
-                            state = hazeState,
-                            style = hazeStyleForIntensity()
-                        ) else Modifier
-                    )
+                        if (hazeState != null) {
+                            Modifier.hazeEffect(
+                                state = hazeState,
+                                style = hazeStyleForIntensity(),
+                            )
+                        } else {
+                            Modifier
+                        },
+                    ),
             ) {
                 AnimatedContent(
                     targetState = fusionState,
                     transitionSpec = transitionSpec,
-                    label = "PlaybackCapsule"
+                    label = "PlaybackCapsule",
                 ) { state ->
                     when (state) {
                         FusionBarState.NavigationExpanded ->
                             PlaybackCollapsedContent(
                                 musicInfo = musicInfo,
-                                isPlaying = isPlaying
-                            )
-                        FusionBarState.PlaybackExpanded ->
-                            PlaybackExpandedContent(
-                                musicInfo = musicInfo,
                                 isPlaying = isPlaying,
-                                onPlayPause = {
-                                    resetTimer()
-                                    onPlayPause()
-                                },
-                                onPrev = {
-                                    resetTimer()
-                                    onPrev()
-                                },
-                                onNext = {
-                                    resetTimer()
-                                    onNext()
-                                },
-                                onOpenPlayer = {
-                                    resetTimer()
-                                    onOpenPlayer()
-                                },
-                                onResetTimer = { resetTimer() },
-                                haptic = haptic
                             )
+
+                        FusionBarState.PlaybackExpanded,
+                        FusionBarState.BothExpanded,
+                        -> PlaybackExpandedContent(
+                            musicInfo = musicInfo,
+                            isPlaying = isPlaying,
+                            onPlayPause = {
+                                resetTimer()
+                                onPlayPause()
+                            },
+                            onPrev = {
+                                resetTimer()
+                                onPrev()
+                            },
+                            onNext = {
+                                resetTimer()
+                                onNext()
+                            },
+                            onOpenPlayer = {
+                                resetTimer()
+                                onOpenPlayer()
+                            },
+                            onResetTimer = { resetTimer() },
+                            haptic = haptic,
+                        )
                     }
                 }
             }
@@ -373,14 +412,15 @@ private fun NavigationExpandedContent(
     selectedIndex: Int,
     onTabSelected: (Int) -> Unit,
     haptic: HapticService,
-    showNavText: Boolean = true
+    showNavText: Boolean = true,
 ) {
+    val typo = LocalHmpTypo.current
     Row(
         modifier = Modifier
-            .padding(8.dp) // 与其他胶囊一致的围绕 padding：总高 8+48+8=64dp，与其他胶囊严格等高
-            .height(48.dp), // 内容区恒定 48dp，图标 24dp 垂直居中（上下各 12dp 空隙）
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(HMPMetricTokens.Compact.compact) // 与其他胶囊一致的围绕 padding：总高 8+48+8=64dp，与其他胶囊严格等高
+            .height(HMPMetricTokens.Compact.bar), // 内容区恒定 48dp，图标 24dp 垂直居中（上下各 12dp 空隙）
+        horizontalArrangement = Arrangement.spacedBy(HMPMetricTokens.Compact.compact),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         bottomTabs.forEachIndexed { index, tab ->
             val isSelected = index == selectedIndex
@@ -394,28 +434,27 @@ private fun NavigationExpandedContent(
                 modifier = Modifier
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
-                        indication = null
+                        indication = null,
                     ) {
                         haptic.perform(HapticEffect.TICK)
                         onTabSelected(index)
                     }
                     .fillMaxHeight() // 点击区占满 48dp 行高（原 vertical padding 由行高接管）
-                    .padding(horizontal = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(horizontal = HMPMetricTokens.Compact.compact),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
                     painter = painterResource(if (isSelected) tab.selectedIcon else tab.unselectedIcon),
                     contentDescription = tab.label.asString(),
                     tint = contentColor,
-                    modifier = Modifier.size(24.dp) // 宽度压缩：图标 28→24dp
+                    modifier = Modifier.size(HMPMetricTokens.Compact.section), // 宽度压缩：图标 28→24dp
                 )
                 if (showNavText) {
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(HMPMetricTokens.Compact.micro))
                     Text(
                         text = tab.label.asString(),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                        color = contentColor
+                        style = typo.caption.medium(),
+                        color = contentColor,
                     )
                 }
             }
@@ -447,15 +486,15 @@ private fun NavigationCollapsedContent(tabIndex: Int) {
     }
     Box(
         modifier = Modifier
-            .padding(8.dp)
-            .size(48.dp), // 全局 48dp 体系：折叠图标区恒定
-        contentAlignment = Alignment.Center
+            .padding(HMPMetricTokens.Compact.compact)
+            .size(HMPMetricTokens.Compact.bar), // 全局 48dp 体系：折叠图标区恒定
+        contentAlignment = Alignment.Center,
     ) {
         Icon(
             painter = painterResource(iconRes),
             contentDescription = iconDesc.asString(),
             tint = tint,
-            modifier = Modifier.size(24.dp)
+            modifier = Modifier.size(HMPMetricTokens.Compact.section),
         )
     }
 }
@@ -465,7 +504,7 @@ private fun NavigationCollapsedContent(tabIndex: Int) {
 @Composable
 private fun PlaybackCollapsedContent(
     musicInfo: MusicInfo,
-    isPlaying: Boolean
+    isPlaying: Boolean,
 ) {
     val coverRotation = remember { Animatable(0f) }
 
@@ -477,7 +516,7 @@ private fun PlaybackCollapsedContent(
             val durationMillis = ((remaining / 360f) * 8000f).toInt().coerceAtLeast(1)
             coverRotation.animateTo(
                 targetValue = 360f,
-                animationSpec = tween(durationMillis = durationMillis, easing = LinearEasing)
+                animationSpec = tween(durationMillis = durationMillis, easing = LinearEasing),
             )
             coverRotation.snapTo(0f)
         }
@@ -485,18 +524,18 @@ private fun PlaybackCollapsedContent(
 
     Box(
         modifier = Modifier
-            .padding(8.dp)
+            .padding(HMPMetricTokens.Compact.compact)
             .clip(CircleShape),
-        contentAlignment = Alignment.Center
+        contentAlignment = Alignment.Center,
     ) {
         AlbumCover(
             uri = musicInfo.music.albumArtUri,
-            size = 48.dp, // 全局恒定 48dp 体系：播放折叠封面与其余胶囊一致
-            corner = 24.dp,
-            shadow = 3.dp,
+            size = HMPMetricTokens.Compact.bar, // 全局恒定 48dp 体系：播放折叠封面与其余胶囊一致
+            corner = HMPMetricTokens.Compact.section,
+            shadow = HMPMetricTokens.Compact.hair,
             modifier = Modifier.graphicsLayer {
                 rotationZ = coverRotation.value
-            }
+            },
         )
     }
 }
@@ -512,12 +551,13 @@ private fun PlaybackExpandedContent(
     onNext: () -> Unit,
     onOpenPlayer: () -> Unit,
     onResetTimer: () -> Unit,
-    haptic: HapticService
+    haptic: HapticService,
 ) {
+    val typo = LocalHmpTypo.current
     val coverRotation = remember { Animatable(0f) }
     var dragOffset by remember { mutableFloatStateOf(0f) }
     var capsuleWidth by remember { mutableIntStateOf(0) }
-    val animatedOffset by animateFloatAsState(dragOffset, animationSpec = spring(dampingRatio = 0.6f, stiffness = 600f))
+    val animatedOffset by animateFloatAsState(dragOffset, animationSpec = HmpMotion.crispSpring())
     val thresholdPx = (capsuleWidth * 0.25f).coerceAtLeast(1f)
     val thresholdReached = kotlin.math.abs(animatedOffset) >= thresholdPx
     val primaryColor = MaterialTheme.colorScheme.primary
@@ -530,7 +570,7 @@ private fun PlaybackExpandedContent(
             val durationMillis = ((remaining / 360f) * 8000f).toInt().coerceAtLeast(1)
             coverRotation.animateTo(
                 targetValue = 360f,
-                animationSpec = tween(durationMillis = durationMillis, easing = LinearEasing)
+                animationSpec = tween(durationMillis = durationMillis, easing = LinearEasing),
             )
             coverRotation.snapTo(0f)
         }
@@ -539,7 +579,7 @@ private fun PlaybackExpandedContent(
     Box(
         modifier = Modifier
             .onSizeChanged { capsuleWidth = it.width }
-            .clip(RoundedCornerShape(36.dp))
+            .clip(RoundedCornerShape(HMPMetricTokens.Compact.block))
             .pointerInput(thresholdPx) {
                 var wasPastThreshold = false
                 detectHorizontalDragGestures(
@@ -565,9 +605,9 @@ private fun PlaybackExpandedContent(
                             haptic.perform(HapticEffect.TICK)
                         }
                         wasPastThreshold = pastThreshold
-                    }
+                    },
                 )
-            }
+            },
     ) {
         // 左滑指示渐变（右边缘露出）
         if (animatedOffset < -10f) {
@@ -582,9 +622,9 @@ private fun PlaybackExpandedContent(
                         .background(
                             Brush.horizontalGradient(
                                 0f to Color.Transparent,
-                                1f to primaryColor.copy(alpha = linearIntensity * 0.4f)
-                            )
-                        )
+                                1f to primaryColor.copy(alpha = linearIntensity * 0.4f),
+                            ),
+                        ),
                 )
             }
         }
@@ -602,9 +642,9 @@ private fun PlaybackExpandedContent(
                         .background(
                             Brush.horizontalGradient(
                                 0f to primaryColor.copy(alpha = linearIntensity * 0.4f),
-                                1f to Color.Transparent
-                            )
-                        )
+                                1f to Color.Transparent,
+                            ),
+                        ),
                 )
             }
         }
@@ -612,8 +652,8 @@ private fun PlaybackExpandedContent(
         // 主内容层
         Row(
             modifier = Modifier
-                .padding(8.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(HMPMetricTokens.Compact.compact),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             // 封面 + 播放暂停叠加
             Box(
@@ -621,62 +661,62 @@ private fun PlaybackExpandedContent(
                     .clip(CircleShape)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
-                        indication = null
+                        indication = null,
                     ) {
                         haptic.perform(HapticEffect.TICK)
                         onPlayPause()
                     },
-                contentAlignment = Alignment.Center
+                contentAlignment = Alignment.Center,
             ) {
                 AlbumCover(
                     uri = musicInfo.music.albumArtUri,
-                    size = 48.dp, // 播放展开（三胶囊共存）紧凑体系：封面统一 48dp，与伙伴/导航协调
-                    corner = 24.dp,
-                    shadow = 4.dp,
+                    size = HMPMetricTokens.Compact.bar, // 播放展开（三胶囊共存）紧凑体系：封面统一 48dp，与伙伴/导航协调
+                    corner = HMPMetricTokens.Compact.section,
+                    shadow = HMPMetricTokens.Compact.micro,
                     modifier = Modifier.graphicsLayer {
                         rotationZ = coverRotation.value
-                    }
+                    },
                 )
                 Icon(
                     painter = painterResource(
-                        if (isPlaying) Res.drawable.pause else Res.drawable.play_fill
+                        if (isPlaying) Res.drawable.pause else Res.drawable.play_fill,
                     ),
                     contentDescription = if (isPlaying) stringResource(Res.string.pause_desc) else stringResource(Res.string.play_desc),
                     tint = Color.White,
-                    modifier = Modifier.size(24.dp) // 宽度压缩：控制图标 28→24dp
+                    modifier = Modifier.size(HMPMetricTokens.Compact.section), // 宽度压缩：控制图标 28→24dp
                 )
             }
 
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(HMPMetricTokens.Compact.base))
 
             // 歌名 + 歌手（点击进入播放器）
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
-                    .padding(horizontal = 12.dp) // 宽度压缩：歌名列左右留白 16→12dp
+                    .padding(horizontal = HMPMetricTokens.Compact.base) // 宽度压缩：歌名列左右留白 16→12dp
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
-                        indication = null
+                        indication = null,
                     ) {
                         haptic.perform(HapticEffect.TICK)
                         onOpenPlayer()
-                    }
+                    },
             ) {
                 Text(
                     text = musicInfo.music.title,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = typo.body,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(modifier = Modifier.height(2.dp))
+                Spacer(modifier = Modifier.height(HMPMetricTokens.Compact.hair))
                 Text(
                     text = musicInfo.music.artist,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = typo.footnote,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }

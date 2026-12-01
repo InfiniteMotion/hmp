@@ -3,7 +3,6 @@ package com.hmp.domain.agent.policy
 import com.hmp.domain.agent.config.EngineDefaults
 import com.hmp.domain.agent.config.ResolvedAgentConfig
 import com.hmp.domain.agent.config.RuntimeParams
-import com.hmp.domain.agent.port.AuditLogPort
 import com.hmp.domain.agent.port.ConfirmGate
 import com.hmp.domain.agent.port.ToolPermissionLevel
 
@@ -19,10 +18,10 @@ enum class AgentRole { MASTER, RADIO, ENRICH, HELLO }
 
 /** Agent 身份门硬编码：role → 允许访问的最高 ToolPermissionLevel ordinal */
 private val AGENT_MAX_LEVEL: Map<AgentRole, Int> = mapOf(
-    AgentRole.MASTER to ToolPermissionLevel.entries.last().ordinal,  // STRONG_CONFIRM = 3
-    AgentRole.RADIO  to ToolPermissionLevel.NOTIFY.ordinal,           // 1
-    AgentRole.ENRICH to ToolPermissionLevel.NOTIFY.ordinal,           // 1
-    AgentRole.HELLO  to ToolPermissionLevel.NOTIFY.ordinal,           // 1
+    AgentRole.MASTER to ToolPermissionLevel.entries.last().ordinal, // STRONG_CONFIRM = 3
+    AgentRole.RADIO to ToolPermissionLevel.NOTIFY.ordinal, // 1
+    AgentRole.ENRICH to ToolPermissionLevel.NOTIFY.ordinal, // 1
+    AgentRole.HELLO to ToolPermissionLevel.NOTIFY.ordinal, // 1
 )
 
 /**
@@ -48,7 +47,7 @@ data class AgentPolicyConfig(
     // ── ② 行为组（新增）──
     /** LLM 采样温度（null = 回落 EngineDefaults.defaultTemperatureFor(role)）。 */
     var temperature: Float? = null,
-    /** 每个 Agent 专属数值参数（targetCount / targetCoverage / stepBudget …）。
+    /** 每个 Agent 专属数值参数（targetCount / targetCoverage / recommendListSize …）。
      *  用 Map<String, String> 统一承载，DataStore 存 JSON 字符串。
      *  解析时由 RuntimeParams.resolve(role, this) 回落默认。 */
     val runtimeParams: MutableMap<String, String> = mutableMapOf(),
@@ -81,17 +80,15 @@ data class AgentPolicyConfig(
      * 注意：preferredLang="global" 不在此展开——留给 `runtime/i18n` 的 resolvePrompt()
      * 根据 GlobalAgentConfig 或系统语言统一解析，避免 resolvedFor 跨模块依赖。
      */
-    fun resolvedFor(role: String): ResolvedAgentConfig {
-        return ResolvedAgentConfig(
-            role = role,
-            trustLevel = trustLevel,
-            alwaysAllow = alwaysAllow.toSet(),
-            temperature = temperature ?: EngineDefaults.defaultTemperatureFor(role),
-            runtimeParams = RuntimeParams.resolve(role, runtimeParams),
-            promptOverrides = promptOverrides.toMap(),
-            preferredLang = preferredLang,  // 原样传递，"global" 留给 resolvePrompt 展开
-        )
-    }
+    fun resolvedFor(role: String): ResolvedAgentConfig = ResolvedAgentConfig(
+        role = role,
+        trustLevel = trustLevel,
+        alwaysAllow = alwaysAllow.toSet(),
+        temperature = temperature ?: EngineDefaults.defaultTemperatureFor(role),
+        runtimeParams = RuntimeParams.resolve(role, runtimeParams),
+        promptOverrides = promptOverrides.toMap(),
+        preferredLang = preferredLang, // 原样传递，"global" 留给 resolvePrompt 展开
+    )
 }
 
 /**
@@ -102,8 +99,17 @@ data class AgentPolicyConfig(
  */
 data class AgentPolicy(
     val role: AgentRole,
-    val config: AgentPolicyConfig,
-    val trustLedger: TrustLedger? = null,  // 驱动 config.trustLevel 自动升降档；run() 过程中动态回调
+    /**
+     * 当前生效配置。**可变**：用户勾「总是允许」时 [com.hmp.domain.agent.runtime.ReActLoop]
+     * 会用 `copy()` 整份替换（2026-11-14 起，不再就地改 `alwaysAllow` 集合），
+     * 上层再通过 `onAlwaysAllowChanged(newConfig)` 同步回自己的字段并落盘。
+     *
+     * 之所以要可变：`config` 与 `MasterAgent.masterPolicyConfig` 是同一引用，
+     * 若只替换 `MasterAgent` 那边的字段，本轮的 `batchDecideApprovals` 仍读旧对象，
+     * 会出现「勾了总是允许但本轮后续不生效」。
+     */
+    var config: AgentPolicyConfig,
+    val trustLedger: TrustLedger? = null, // 驱动 config.trustLevel 自动升降档；run() 过程中动态回调
     val confirmGate: ConfirmGate? = null,
 ) {
     /** 此 Agent 允许访问的最高 ToolPermissionLevel ordinal（Phase 1 Agent 身份门） */

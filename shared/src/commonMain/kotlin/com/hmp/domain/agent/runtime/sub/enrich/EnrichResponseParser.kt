@@ -1,11 +1,14 @@
 package com.hmp.domain.agent.runtime.sub.enrich
 
+import com.hmp.domain.agent.port.PromptSafety
 import com.hmp.domain.agent.runtime.JsonText
 import com.hmp.domain.music.MusicInfo
 import com.hmp.log.HmpLog
 import com.hmp.log.LogTag
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
 
 // ===== 模型返回的 wire 类型 =====
 //
@@ -41,9 +44,9 @@ internal data class FreeTextFactsResult(
 /** Round 3 总体反思 patch —— 只修单字段 */
 @Serializable
 internal data class ReflectionPatch(
-    val index: Int = 0,     // 歌曲在组内的序号（prompt 里从 1 开始；parse 后会规整为 0-based）
-    val field: String = "",  // 字段名
-    val fix: String = "",    // 修正值；"-暂无" 或 blank 表示置空
+    val index: Int = 0, // 歌曲在组内的序号（prompt 里从 1 开始；parse 后会规整为 0-based）
+    val field: String = "", // 字段名
+    val fix: String = "", // 修正值；"-暂无" 或 blank 表示置空
 )
 
 /**
@@ -69,6 +72,13 @@ internal object EnrichResponseParser {
         "tbd", "n/a", "unknown", "-", "--", "—",
     )
 
+    // R7：模型自由文本入库前的长度上限（防止一条被污染的长文本成为后续所有 Agent 的载荷）。
+    private const val MAX_DESCRIPTION_CHARS = 1_000
+    private const val MAX_SINGER_INTRO_CHARS = 1_500
+    private const val MAX_FACT_CHARS = 2_000
+    private const val MAX_LYRIC_CHARS = 4_000
+    private const val MAX_RELEVANT_CHARS = 600
+
     // ===== 各轮次解析 =====
 
     /** Round 1 枚举批量 */
@@ -82,7 +92,8 @@ internal object EnrichResponseParser {
             runCatching { json.decodeFromString<EnumOnlyResult>(elementText) }
                 .onSuccess { result[song.music.id] = it }
                 .onFailure { e ->
-                    HmpLog.w(LogTag.AgentEnrich) { "📚 [$agentId] song ${song.music.id} (${song.music.title}) Round 1 parse failed: ${e.message}" }
+                    // R9：WARN 不带曲名（release 可见）
+                    HmpLog.w(LogTag.AgentEnrich) { "📚 [$agentId] song ${song.music.id} Round 1 parse failed: ${e.message}" }
                 }
         }
         HmpLog.i(LogTag.AgentEnrich) { "📚 [$agentId] parseEnumBatch: ${result.size}/${songs.size} songs parsed OK" }
@@ -159,26 +170,24 @@ internal object EnrichResponseParser {
         return result
     }
 
-    /** 合并 enum + easy + facts → 完整 EnrichDraft */
+    /** 合并 enum + easy + facts → 完整 EnrichDraft（R7：AI 自由文本入库前截断）。 */
     fun mergeAll(
         enum: EnumOnlyResult?,
         easy: FreeTextEasyResult?,
         facts: FreeTextFactsResult?,
-    ): EnrichDraft {
-        return EnrichDraft(
-            genre = enum?.genre ?: emptyList(),
-            mood = enum?.mood ?: emptyList(),
-            scenario = enum?.scenario ?: emptyList(),
-            language = enum?.language?.ifBlank { "UNKNOWN" } ?: "UNKNOWN",
-            era = enum?.era?.ifBlank { "UNKNOWN" } ?: "UNKNOWN",
-            description = easy?.description ?: "",
-            singerIntroduce = easy?.singerIntroduce ?: "",
-            rewards = facts?.rewards?.normalizeFacts() ?: "",
-            lyric = facts?.lyric?.normalizeFacts() ?: "",
-            backgroundIntroduce = facts?.backgroundIntroduce?.normalizeFacts() ?: "",
-            relevantMusic = facts?.relevantMusic?.normalizeFacts() ?: "",
-        )
-    }
+    ): EnrichDraft = EnrichDraft(
+        genre = enum?.genre ?: emptyList(),
+        mood = enum?.mood ?: emptyList(),
+        scenario = enum?.scenario ?: emptyList(),
+        language = enum?.language?.ifBlank { "UNKNOWN" } ?: "UNKNOWN",
+        era = enum?.era?.ifBlank { "UNKNOWN" } ?: "UNKNOWN",
+        description = PromptSafety.clamp(easy?.description ?: "", MAX_DESCRIPTION_CHARS),
+        singerIntroduce = PromptSafety.clamp(easy?.singerIntroduce ?: "", MAX_SINGER_INTRO_CHARS),
+        rewards = PromptSafety.clamp(facts?.rewards?.normalizeFacts() ?: "", MAX_FACT_CHARS),
+        lyric = PromptSafety.clamp(facts?.lyric?.normalizeFacts() ?: "", MAX_LYRIC_CHARS),
+        backgroundIntroduce = PromptSafety.clamp(facts?.backgroundIntroduce?.normalizeFacts() ?: "", MAX_FACT_CHARS),
+        relevantMusic = PromptSafety.clamp(facts?.relevantMusic?.normalizeFacts() ?: "", MAX_RELEVANT_CHARS),
+    )
 
     /** Round 3 总体反思 patch 列表 */
     fun parseReflectionPatches(text: String, songs: List<MusicInfo>, agentId: String): List<ReflectionPatch> {
@@ -216,20 +225,31 @@ internal object EnrichResponseParser {
 
     /** 单字段 patch 应用（通过 copy + when 分支，类型安全） */
     fun applyPatch(current: EnrichDraft, patch: ReflectionPatch, agentId: String = ""): EnrichDraft {
-        val fix = patch.fix.trim()
+        val fix = PromptSafety.clamp(patch.fix.trim(), MAX_LYRIC_CHARS)
         val isEmptyMarker = fix.isBlank() || EMPTY_FACT_MARKERS.any { fix.equals(it, ignoreCase = true) }
         return when (patch.field.lowercase()) {
             "genre" -> current.copy(genre = if (isEmptyMarker) emptyList() else fix.split(',').map { it.trim() }.filter { it.isNotBlank() })
+
             "mood" -> current.copy(mood = if (isEmptyMarker) emptyList() else fix.split(',').map { it.trim() }.filter { it.isNotBlank() })
+
             "scenario" -> current.copy(scenario = if (isEmptyMarker) emptyList() else fix.split(',').map { it.trim() }.filter { it.isNotBlank() })
+
             "language" -> current.copy(language = if (isEmptyMarker) "UNKNOWN" else fix.trim())
+
             "era" -> current.copy(era = if (isEmptyMarker) "UNKNOWN" else fix.trim())
-            "description" -> current.copy(description = if (isEmptyMarker) "" else fix)
-            "singerintroduce" -> current.copy(singerIntroduce = if (isEmptyMarker) "" else fix)
-            "rewards" -> current.copy(rewards = if (isEmptyMarker) "" else fix)
-            "lyric" -> current.copy(lyric = if (isEmptyMarker) "" else fix)
-            "backgroundintroduce" -> current.copy(backgroundIntroduce = if (isEmptyMarker) "" else fix)
-            "relevantmusic" -> current.copy(relevantMusic = if (isEmptyMarker) "" else fix)
+
+            "description" -> current.copy(description = if (isEmptyMarker) "" else PromptSafety.clamp(fix, MAX_DESCRIPTION_CHARS))
+
+            "singerintroduce" -> current.copy(singerIntroduce = if (isEmptyMarker) "" else PromptSafety.clamp(fix, MAX_SINGER_INTRO_CHARS))
+
+            "rewards" -> current.copy(rewards = if (isEmptyMarker) "" else PromptSafety.clamp(fix, MAX_FACT_CHARS))
+
+            "lyric" -> current.copy(lyric = if (isEmptyMarker) "" else PromptSafety.clamp(fix, MAX_LYRIC_CHARS))
+
+            "backgroundintroduce" -> current.copy(backgroundIntroduce = if (isEmptyMarker) "" else PromptSafety.clamp(fix, MAX_FACT_CHARS))
+
+            "relevantmusic" -> current.copy(relevantMusic = if (isEmptyMarker) "" else PromptSafety.clamp(fix, MAX_RELEVANT_CHARS))
+
             else -> {
                 HmpLog.w(LogTag.AgentEnrich) { "📚 [$agentId] Round 3 unknown patch field: ${patch.field} — ignoring" }
                 current
@@ -277,10 +297,49 @@ internal object EnrichResponseParser {
         val fallback = when {
             cleaned.startsWith('{') ->
                 JsonText.splitJsonObjects(cleaned).ifEmpty { listOf(cleaned) }
+
             cleaned.contains('}') && cleaned.contains('{') -> JsonText.splitJsonObjects(cleaned)
+
             else -> emptyList()
         }
-        HmpLog.w(LogTag.AgentEnrich) { "📚 [$agentId] extractJsonArrayElements: NO array wrapper! cleaned(prefix)=${cleaned.take(200)}, fallback → ${fallback.size} objects" }
+        // R9：模型原文不进 WARN，只记长度；原文留 DEBUG
+        HmpLog.w(LogTag.AgentEnrich) { "📚 [$agentId] extractJsonArrayElements: NO array wrapper! len=${cleaned.length}, fallback → ${fallback.size} objects" }
+        HmpLog.d(LogTag.AgentEnrich) { "📚 [$agentId] cleaned(prefix)=${cleaned.take(200)}" }
         return fallback
+    }
+
+    // ===== T5：单首富化解析（一次调用出完整 draft）=====
+
+    private val singleSongJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+
+    /**
+     * 解析单首精简输出。任何字段缺失都按空处理（模型偶尔只给 genre），
+     * 整体不是合法 JSON 才返回 null —— 让调用方计一次失败。
+     */
+    fun parseSingleSong(text: String, agentId: String = ""): EnrichDraft? {
+        val jsonText = JsonText.extractJsonBlock(text)
+        return runCatching {
+            val obj = singleSongJson.parseToJsonElement(jsonText).jsonObject
+            fun arr(key: String): List<String> = obj[key]?.let { it as? kotlinx.serialization.json.JsonArray }
+                ?.mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull }
+                ?.filter { it.isNotBlank() }
+                ?: emptyList()
+
+            fun str(key: String): String = (obj[key] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+
+            EnrichDraft(
+                genre = arr("genre"),
+                mood = arr("mood"),
+                scenario = arr("scenario"),
+                language = str("language").ifBlank { "UNKNOWN" },
+                era = str("era").ifBlank { "UNKNOWN" },
+                description = PromptSafety.clamp(str("description"), MAX_DESCRIPTION_CHARS),
+                singerIntroduce = PromptSafety.clamp(str("singerIntroduce"), MAX_SINGER_INTRO_CHARS),
+            )
+        }.onFailure { e ->
+            // R9：模型原文不进 WARN
+            HmpLog.w(LogTag.AgentEnrich) { "📚 [$agentId] single-song JSON parse failed (len=${text.length}): ${e.message}" }
+            HmpLog.d(LogTag.AgentEnrich) { "📚 [$agentId] failed body: ${text.take(120)}" }
+        }.getOrNull()
     }
 }

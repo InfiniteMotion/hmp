@@ -1,17 +1,16 @@
 package com.hmp.domain.agent.tool
-import com.hmp.domain.agent.tool.spec.AgentTool
-import com.hmp.domain.agent.tool.spec.ToolResult
-import com.hmp.domain.agent.tool.spec.ToolParam
-import com.hmp.domain.agent.tool.spec.ToolNames
-import com.hmp.domain.agent.tool.spec.ToolArgs
-import com.hmp.domain.agent.tool.spec.LongParam
 
+import com.hmp.domain.agent.port.PlaybackCommand
 import com.hmp.domain.agent.port.ToolPermissionLevel
+import com.hmp.domain.agent.tool.spec.AgentTool
+import com.hmp.domain.agent.tool.spec.LongParam
+import com.hmp.domain.agent.tool.spec.ToolArgs
+import com.hmp.domain.agent.tool.spec.ToolNames
+import com.hmp.domain.agent.tool.spec.ToolParam
+import com.hmp.domain.agent.tool.spec.ToolResult
 
 // ---------------- playback_enqueue (write/confirm) ----------------
 // 追加曲目到当前播放队列尾部（不切换当前播放对象，区别于 playback_play_at）。
-
-import com.hmp.domain.agent.port.PlaybackCommand
 
 class PlaybackEnqueueTool(
     deps: ToolDependencies,
@@ -28,33 +27,51 @@ class PlaybackEnqueueTool(
     override suspend fun run(args: ToolArgs): ToolResult {
         val musicId = args.requireLong("music_id")
         val (ok, text) = port.execute(PlaybackCommand.ADD_TO_QUEUE(musicId))
-        return if (ok) ToolResult.success("已把曲目 $musicId 追加到播放队列尾部")
-        else ToolResult.failure("追加入队失败：$text")
+        return if (ok) {
+            ToolResult.success("已把曲目 $musicId 追加到播放队列尾部")
+        } else {
+            ToolResult.failure("追加入队失败：$text")
+        }
     }
 }
 
 // ---------------- agent_budget (read/silent) ----------------
-// 返回当前云端配额快照（今日已用 / 剩余 / 是否本地兜底）。
-// 注：需要 ToolDependencies 加 contextBudget 依赖——编译报错时补。
+// 返回当前云端配额快照（模式 / 总用量 / 四桶用量与上限）。
 
 class AgentBudgetTool(
     deps: ToolDependencies,
 ) : AgentTool {
-    // Stub：暂不扩 ToolDependencies 加 ContextBudget，返回占位快照
-    private val nowPlaying = deps.nowPlayingContextProvider
+    private val quotaSnapshot = deps.quotaSnapshotProvider
 
     override val name = ToolNames.AGENT_BUDGET
-    override val description = "返回 agent 会话配额快照（当前为占位实现）\n只读快照，极低成本"
+    override val description = "返回当前 Agent 配额快照（模式 / 总用量 / 四桶用量与上限）\n只读，极低成本\n用户询问剩余额度或为何不能继续时使用"
     override val permissionLevel = ToolPermissionLevel.SILENT
     override val params = emptyList<ToolParam>()
 
     override suspend fun run(args: ToolArgs): ToolResult {
-        val ctx = nowPlaying.getNowPlaying()
-        return ToolResult.success(
-            "Agent 配额（占位）：\n" +
-                "  当前播放：${ctx.currentMusicInfo?.music?.title ?: "无"}\n" +
-                "  播放状态：${if (ctx.isPlaying) "播放中" else "已暂停"}\n" +
-                "  注：agent_budget 完整实现需扩 ToolDependencies 注入 ContextBudget"
-        )
+        val snap = quotaSnapshot() ?: return ToolResult.failure("配额快照未接线，无法回答额度问题")
+        fun line(label: String, used: Long, cap: Long): String {
+            val capText = if (cap <= 0L) "不限" else cap.toString()
+            val leftText = if (cap <= 0L) "" else "，剩余 ${(cap - used).coerceAtLeast(0L)}"
+            return "  $label：已用 $used / 上限 $capText$leftText"
+        }
+        val buckets = snap.buckets().joinToString("\n") { bucket ->
+            line(
+                label = bucket.bucketId,
+                used = snap.bucketUsed[bucket] ?: 0L,
+                cap = snap.bucketCaps[bucket] ?: 0L,
+            )
+        }
+        val body = buildString {
+            append("Agent 配额（${snap.mode.name}）：\n")
+            append(line("总用量", snap.totalUsed, snap.totalCap))
+            if (buckets.isNotBlank()) append("\n").append("分桶：\n").append(buckets)
+            if (snap.mode == com.hmp.domain.setting.model.AiAccessMode.CUSTOM) {
+                append("\n说明：自定义模式下上限仅在你启用每日限额时生效。")
+            }
+        }
+        return ToolResult.success(body)
     }
+
+    private fun com.hmp.domain.agent.quota.QuotaSnapshot.buckets() = com.hmp.domain.agent.quota.QuotaBucket.entries.filter { it in bucketCaps || it in bucketUsed }
 }

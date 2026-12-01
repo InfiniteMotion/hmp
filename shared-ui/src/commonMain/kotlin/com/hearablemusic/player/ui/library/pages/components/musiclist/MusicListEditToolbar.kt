@@ -1,13 +1,12 @@
 package com.hearablemusic.player.ui.library.pages.components.musiclist
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -15,21 +14,23 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.hearablemusic.player.ui.common.design.metrics.HMPMetricTokens
+import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
+import com.hearablemusic.player.ui.generated.resources.*
+import com.hearablemusic.player.ui.generated.resources.Res
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
-import androidx.compose.ui.unit.dp
-import com.hearablemusic.player.ui.generated.resources.Res
-import com.hearablemusic.player.ui.generated.resources.*
 
 /** 与 MusicListHeader 一致，保证编辑栏与头部高度一致（总高度 48.dp） */
-private val EditToolbarHorizontalPadding = 12.dp
-private val EditToolbarTopPadding = 12.dp
-private val EditToolbarBottomPadding = 4.dp
-private val EditToolbarTotalHeight = 48.dp
-private val EditToolbarButtonSize = 32.dp
-private val EditToolbarIconSize = 24.dp
-/** 数字 label 固定宽度，与头部一致 */
-private val EditToolbarCountLabelWidth = 28.dp
+private val EditToolbarHorizontalPadding = HMPMetricTokens.Compact.base
+private val EditToolbarTopPadding = HMPMetricTokens.Compact.base
+private val EditToolbarBottomPadding = HMPMetricTokens.Compact.micro
+private val EditToolbarTotalHeight = HMPMetricTokens.Compact.bar
+private val EditToolbarButtonSize = HMPMetricTokens.Compact.block
+private val EditToolbarIconSize = HMPMetricTokens.Compact.section
+
+/** 数字 label 宽度：与 MusicListHeader.CountLabelWidth 保持一致（Compact.block）。 */
+private val EditToolbarCountLabelWidth = HMPMetricTokens.Compact.block
 
 /**
  * 编辑栏：左侧显示选中数量，右侧四个按钮（全选、添加、删除、确认）。高度与头部一致。
@@ -43,6 +44,7 @@ internal fun MusicListEditToolbar(
     onExitEditMode: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val typo = LocalHmpTypo.current
     val allSelected = state.selectedIds.size == allIds.size && allIds.isNotEmpty()
 
     Row(
@@ -54,13 +56,16 @@ internal fun MusicListEditToolbar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceEvenly,
     ) {
-        Box(modifier = Modifier.width(EditToolbarCountLabelWidth)) {
-            Text(
-                text = config.selectedCountFormat(state.selectedIds.size),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
-            )
-        }
+        // 与常态歌曲数量（MusicListHeader）样式一致：subtitle / 单行；
+        // 仅颜色用主题色强调「已选中数」。
+        Text(
+            text = config.selectedCountFormat(state.selectedIds.size),
+            style = typo.subtitle,
+            color = MaterialTheme.colorScheme.primary,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.widthIn(min = EditToolbarCountLabelWidth),
+        )
         IconButton(
             onClick = {
                 if (allSelected) {
@@ -74,8 +79,11 @@ internal fun MusicListEditToolbar(
         ) {
             Icon(
                 painter = painterResource(
-                    if (allSelected) Res.drawable.checkmark_square_on_square_fill
-                    else Res.drawable.checkmark_square_on_square
+                    if (allSelected) {
+                        Res.drawable.checkmark_square_on_square_fill
+                    } else {
+                        Res.drawable.checkmark_square_on_square
+                    },
                 ),
                 contentDescription = if (allSelected) "Deselect all" else "Select all",
                 modifier = Modifier.size(EditToolbarIconSize),

@@ -64,15 +64,18 @@ class AgentContextBudget internal constructor(
      */
     private var historySummary: String? = null
 
-    /** 最近一次**实测** prompt tokens（窗口占用的真相；0 = 尚未实测过）。 */
-    private var measuredPromptTokens: Int = 0
+    /**
+     * 本次批次内累计压缩次数（2026-11-14）。
+     *
+     * 此前 `historySummary` 每次压缩都**追加一行**，summary 会随压缩次数线性膨胀，
+     * 而它被塞进每一次请求的 system 段 —— 等于压缩动作本身在吃窗口。
+     * 现在只保留一份覆盖式摘要 + 这个计数。
+     */
+    private var compressCount: Int = 0
 
     // 说明：不同 Agent 之间的 LLM 调用是并发的（Enrich 跑的时候 Radio 也可以生成推荐），
     // 只防止**同一个 Agent 多实例并发**（由 MasterAgent 层的 lifecycleMutex + Job join 保证）。
     // rate limit 是 per-key per-minute 的，Agent 间并发不会打爆；多实例才会光速重试耗尽配额。
-
-    /** 最近一次实测的 prompt 占用（0 表示还没实测过，此时窗口占用未知）。 */
-    fun measuredWindowTokens(): Int = measuredPromptTokens
 
     /** 当前可用于 prompt 的 token 预算（前置守卫上限）。 */
     fun promptBudgetTokens(): Int = (maxContextTokens * windowSafetyFactor).toInt()
@@ -96,16 +99,29 @@ class AgentContextBudget internal constructor(
         tools: List<LlmToolSpec>? = null,
         temperature: Float = 0.3f,
     ): Flow<LlmEvent> {
+        // 配额准入（2026-11-14，第三轮审查 P2-1）：Enrich / Hello 只走这条路径，
+        // 此前只有循环边界的软停止，桶额度可按单次调用超支。四条 LLM 路径统一在发请求前判一次。
+        if (tokenMeter?.checkQuota(agentId) is com.hmp.domain.agent.quota.QuotaDecision.Denied) {
+            HmpLog.w(LogTag.AgentContext) { "📐 [$agentId] quota denied → 本次请求不发出" }
+            return flowOf(LlmEvent.Failed(QUOTA_EXHAUSTED_MESSAGE))
+        }
         appendMessages(newMessages)
-        var messages = buildMessages(systemPrompt)
+        var keep = recentMessagesToKeep
+        var messages = buildMessages(systemPrompt, keep)
 
         // ── 前置守卫：不发出必失败的请求 ──
+        // 2026-11-14：降级必须真正缩小「本次发送窗口」。旧实现压缩到同一个 keep，
+        // 而 buildMessages 本来就只发最近 keep 条 —— 压缩后 prompt 反而多一条摘要。
         val cap = promptBudgetTokens()
-        if (estimatePromptTokens(messages, tools) > cap) {
-            compressHistory()
-            messages = buildMessages(systemPrompt)
+        if (PromptWindowGuard.estimate(messages, tools) > cap) {
+            while (keep > 1) {
+                keep = (keep / 2).coerceAtLeast(1)
+                compressHistory(keep)
+                messages = buildMessages(systemPrompt, keep)
+                if (PromptWindowGuard.estimate(messages, tools) <= cap) break
+            }
         }
-        val estimated = estimatePromptTokens(messages, tools)
+        val estimated = PromptWindowGuard.estimate(messages, tools)
         if (estimated > cap) {
             val reason = overWindowMessage(estimated, cap)
             HmpLog.w(LogTag.AgentContext) { "📐 $reason" }
@@ -134,7 +150,7 @@ class AgentContextBudget internal constructor(
                 emit(event)
             }
             // 计量收口：真值优先，估算兜底并打标（measured=true/false）
-            val recorded = tokenMeter?.record(
+            tokenMeter?.record(
                 agentId = agentId,
                 config = config,
                 usage = usage,
@@ -142,7 +158,6 @@ class AgentContextBudget internal constructor(
                 outputText = out.toString(),
                 failed = failed,
             )
-            if (recorded?.measured == true) measuredPromptTokens = recorded.promptTokens
         }
     }
 
@@ -166,16 +181,24 @@ class AgentContextBudget internal constructor(
         flow.collect { event ->
             when (event) {
                 is LlmEvent.TextDelta -> textBuffer.append(event.text)
+
                 is LlmEvent.Failed -> failedMessage = event.message
-                is LlmEvent.Usage -> Unit // 计量已在 callLlm 收口
+
+                is LlmEvent.Usage -> Unit
+
+                // 计量已在 callLlm 收口
                 is LlmEvent.Completed -> Unit
+
                 is LlmEvent.ToolCall -> Unit // 非流式场景忽略 tool calls
             }
         }
         return if (failedMessage != null) {
             HmpLog.e(LogTag.AgentContext) {
-                if (isOverWindowFailure(failedMessage)) "📐 $failedMessage"
-                else "📐 [$agentId] callLlmText failed: $failedMessage"
+                if (isOverWindowFailure(failedMessage)) {
+                    "📐 $failedMessage"
+                } else {
+                    "📐 [$agentId] callLlmText failed: $failedMessage"
+                }
             }
             null
         } else {
@@ -219,12 +242,14 @@ class AgentContextBudget internal constructor(
     /**
      * 构建 LLM 调用的完整 messages 列表：`system` + （压缩摘要）+ 常驻裁剪后的历史。
      * 新消息已在 `callLlm` 里进了 history，这里直接从历史构建——避免重复。
+     *
+     * @param keep 本次发送的最近消息条数。守卫降级时会把它临时调小（见 [callLlm]）。
      */
-    fun buildMessages(systemPrompt: String): List<LlmMessage> {
+    fun buildMessages(systemPrompt: String, keep: Int = recentMessagesToKeep): List<LlmMessage> {
         val result = mutableListOf<LlmMessage>()
-        result.add(LlmMessage(role = "system", content = systemPrompt))
+        result.add(LlmMessage(role = "system", content = com.hmp.domain.agent.port.PromptSafety.ensurePolicy(systemPrompt)))
         historySummary?.let { result.add(LlmMessage(role = "system", content = it)) }
-        result.addAll(history.takeLast(recentMessagesToKeep))
+        result.addAll(history.takeLast(keep.coerceAtLeast(1)))
         return result
     }
 
@@ -238,70 +263,45 @@ class AgentContextBudget internal constructor(
     fun clearHistory() {
         history.clear()
         historySummary = null
-        measuredPromptTokens = 0
+        compressCount = 0
     }
 
     /**
      * 历史压缩（降级动作之一）：丢弃早期消息，并把**摘要回注**（[historySummary]）。
      *
-     * 改造前只丢弃、不回注 —— 那是"有损丢弃"而非压缩：模型连"曾经有过什么"都不知道。
+     * @param keep 压缩后保留的最近条数。守卫会把本次发送窗口逐级减半，
+     *   所以这里必须按传入值裁，而不是固定裁到 [recentMessagesToKeep]。
      */
-    private fun compressHistory(): String? {
-        val keepFrom = (history.size - recentMessagesToKeep).coerceAtLeast(0)
+    private fun compressHistory(keep: Int = recentMessagesToKeep): String? {
+        val keepFrom = (history.size - keep).coerceAtLeast(0)
         if (keepFrom <= 0) return null
         val discardedCount = keepFrom
-        repeat(discardedCount) { history.removeAt(0) }
+        // 一次裁掉前缀：subList().clear() 是 O(n)。
+        // 原实现是 `repeat(discardedCount) { history.removeAt(0) }` —— ArrayList 每次搬移剩余元素，
+        // 500 条裁到 6 条约 12 万次元素移动，纯属白费。
+        history.subList(0, keepFrom).clear()
 
-        val summary = "[历史压缩] 已丢弃 $discardedCount 条早期消息以腾出窗口" +
-            "（当前保留最近 ${history.size} 条）"
-        historySummary = if (historySummary.isNullOrBlank()) summary else "$historySummary\n$summary"
+        compressCount++
+        // 覆盖式摘要：只写当前状态，不叠加历史行（见 compressCount 的 KDoc）。
+        val summary = "[历史压缩] 本批次第 $compressCount 次，丢弃 $discardedCount 条早期消息，" +
+            "当前保留最近 ${history.size} 条"
+        historySummary = summary
         HmpLog.i(LogTag.AgentContext) {
-            "📐 [$agentId] $summary (窗口假设 ${maxContextTokens}，估算占用 ${estimatePromptTokens(buildMessages(""), null)})"
+            "📐 [$agentId] $summary (窗口假设 $maxContextTokens，估算占用 ${PromptWindowGuard.estimate(buildMessages(""), null)})"
         }
         return summary
     }
 
-    /**
-     * 估算"本次要发的 prompt"占多少 token —— 前置守卫的判据。
-     *
-     * **该估算是保守高估**，已知偏差：`length × 0.7` 对英文/混合文本高估约 2.8 倍
-     * （英语约 4 字符/token）。高估对**守卫方向是安全的**（宁可早拒），
-     * 但**记账方向**必须用真值 —— 所以它只用于预检，不用于入账。
-     *
-     * 与旧实现的两点差异：① **计入工具 schema**（27 个声明每次全量发出，
-     * 旧实现完全不计，是明显低估项）；② 计入回注摘要。
-     */
-    fun estimatePromptTokens(messages: List<LlmMessage>, tools: List<LlmToolSpec>?): Int {
-        var total = 0.0
-        messages.forEach { msg ->
-            total += MESSAGE_OVERHEAD_TOKENS
-            total += (msg.content?.length ?: 0) * 0.7
-            msg.toolCalls?.forEach { tc -> total += tc.argumentsJson.length * 0.7 }
-            if (msg.toolCallId != null) total += MESSAGE_OVERHEAD_TOKENS
-        }
-        tools?.forEach { spec ->
-            total += spec.name.length
-            total += spec.description?.length ?: 0
-            total += spec.parameters?.toString()?.length ?: 0
-        }
-        return (total * (if (tools.isNullOrEmpty()) 1.0 else 0.7)).toInt()
-    }
-
     /** 超窗失败的统一措辞 —— 让日志/错误能一眼区分"超窗"与"模型判定 none"。 */
-    private fun overWindowMessage(need: Int, cap: Int): String =
-        "$OVER_WINDOW_PREFIX agent=$agentId 需 $need > 有效上限 $cap" +
-            "（窗口假设 ${maxContextTokens} × 安全系数 $windowSafetyFactor）→ 已拒绝并降级；" +
-            "该模型窗口可能 <${maxContextTokens / 1000}K，本应用不支持"
+    private fun overWindowMessage(need: Int, cap: Int): String = "$OVER_WINDOW_PREFIX agent=$agentId 需 $need > 有效上限 $cap" +
+        "（窗口假设 $maxContextTokens × 安全系数 $windowSafetyFactor）→ 已拒绝并降级；" +
+        "该模型窗口可能 <${maxContextTokens / 1000}K，本应用不支持"
 
     companion object {
         /** 超窗失败消息前缀（调用方据此区分"超窗"与其它失败）。 */
         const val OVER_WINDOW_PREFIX: String = "[超窗]"
 
-        /** 每条消息的固定结构开销（role + 分隔符） */
-        private const val MESSAGE_OVERHEAD_TOKENS = 4
-
         /** 判断一次失败是否由"超窗前置拒绝"造成。 */
-        fun isOverWindowFailure(message: String?): Boolean =
-            message?.startsWith(OVER_WINDOW_PREFIX) == true
+        fun isOverWindowFailure(message: String?): Boolean = message?.startsWith(OVER_WINDOW_PREFIX) == true
     }
 }

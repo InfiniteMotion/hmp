@@ -16,10 +16,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -42,12 +42,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
-import com.hmp.domain.config.DisplayMode
-import com.hmp.domain.config.LyricsAlignment
 import com.hearablemusic.player.ui.common.components.SegmentedOption
 import com.hearablemusic.player.ui.common.components.VerticalSegmentedControl
+import com.hearablemusic.player.ui.common.design.animation.HmpMotion
+import com.hearablemusic.player.ui.common.design.metrics.LayoutConstraints
+import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
+import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
+import com.hearablemusic.player.ui.common.design.typography.medium
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.LocalShellInsets
 import com.hearablemusic.player.ui.common.layout.LocalWindowSizeInfo
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.util.activityViewModel
 import com.hearablemusic.player.ui.common.util.nowEpochMillis
 import com.hearablemusic.player.ui.common.util.rememberHapticFeedback
@@ -58,9 +63,9 @@ import com.hearablemusic.player.ui.generated.resources.align_left
 import com.hearablemusic.player.ui.generated.resources.align_right
 import com.hearablemusic.player.ui.generated.resources.back
 import com.hearablemusic.player.ui.generated.resources.bilingual
-import com.hearablemusic.player.ui.generated.resources.ic_gallery_search_things
 import com.hearablemusic.player.ui.generated.resources.decrease
 import com.hearablemusic.player.ui.generated.resources.highlight_line
+import com.hearablemusic.player.ui.generated.resources.ic_gallery_search_things
 import com.hearablemusic.player.ui.generated.resources.increase
 import com.hearablemusic.player.ui.generated.resources.karaoke_lyrics
 import com.hearablemusic.player.ui.generated.resources.line_spacing
@@ -75,13 +80,16 @@ import com.hearablemusic.player.ui.generated.resources.translate
 import com.hearablemusic.player.ui.generated.resources.translate_c2e
 import com.hearablemusic.player.ui.generated.resources.translate_e2c
 import com.hearablemusic.player.ui.generated.resources.translated_text
+import com.hearablemusic.player.ui.platform.PlaybackController
 import com.hearablemusic.player.ui.platform.rememberStatusBarsController
-import com.hearablemusic.player.ui.player.viewmodel.PlaybackViewModel
-import com.hearablemusic.player.ui.player.viewmodel.PlaylistQueueViewModel
+import com.hearablemusic.player.ui.player.viewmodel.PlayerScreenViewModel
 import com.hearablemusic.player.ui.settings.viewmodel.LyricsSettingsViewModel
+import com.hmp.domain.config.DisplayMode
+import com.hmp.domain.config.LyricsAlignment
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
+import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 
 /**
@@ -90,25 +98,40 @@ import org.koin.compose.viewmodel.koinViewModel
  */
 @Composable
 fun LyricsScreen(
-    playbackViewModel: PlaybackViewModel = activityViewModel(),
-    playlistQueueViewModel: PlaylistQueueViewModel = activityViewModel(),
+    // 7.5 P1：旧 VM 是 controller 的零逻辑包装，这里直接用平台门面（白名单允许）
+    playbackController: PlaybackController = koinInject(),
     lyricsSettingsViewModel: LyricsSettingsViewModel = koinViewModel(),
-    onNavigateToSettings: () -> Unit = {}
+    onNavigateToSettings: () -> Unit = {},
 ) {
-    val lyrics by playlistQueueViewModel.currentMusicLyrics.collectAsState()
-    val currentPosition by playbackViewModel.currentPosition.collectAsState()
-    val duration by playbackViewModel.duration.collectAsState()
-    val isPlaying by playbackViewModel.isPlaying.collectAsState()
+    val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBlock = proportional?.em(ProportionalSteps.BLOCK) ?: metrics.block
+    val pCard = proportional?.em(ProportionalSteps.CARD) ?: metrics.card
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pHero = proportional?.em(ProportionalSteps.HERO) ?: metrics.hero
+    val pPanel = proportional?.em(ProportionalSteps.PANEL) ?: metrics.panel
+    val pRow = proportional?.em(ProportionalSteps.ROW) ?: metrics.row
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
+    // 播放页常驻：歌词页与播放页共用同一个应用级 VM 的单一出口，不再各自 collect 四条播放流。
+    val playerViewModel: PlayerScreenViewModel = activityViewModel()
+    val playerUiState by playerViewModel.uiState.collectAsState()
+    val lyricsPresentation = playerUiState.player.lyrics
+    val currentPosition = playerUiState.player.currentPosition
+    val duration = playerUiState.player.duration
+    val isPlaying = playerUiState.player.isPlaying
 
-    // 歌词参数 - 从设置中获取
-    val originalTextSize by lyricsSettingsViewModel.lyricsOriginalTextSize.collectAsState()
-    val translatedTextSize by lyricsSettingsViewModel.lyricsTranslatedTextSize.collectAsState()
-    val currentTimeTextSize by lyricsSettingsViewModel.lyricsCurrentTimeTextSize.collectAsState()
-    val lineSpacing by lyricsSettingsViewModel.lyricsLineSpacing.collectAsState()
-    val displayMode by lyricsSettingsViewModel.lyricsDisplayMode.collectAsState()
-    val alignment by lyricsSettingsViewModel.lyricsAlignment.collectAsState()
-    val karaokeEnabled by lyricsSettingsViewModel.lyricsKaraokeEnabled.collectAsState()
-    val themeViewModel: ThemeViewModel = koinViewModel()
+    // 歌词参数（D4-01：读 FULLSCREEN 组件配置，与设置页同一份数据）
+    val lyricsConfig by lyricsSettingsViewModel.fullscreenLyricsConfig.collectAsState()
+    val originalTextSize = lyricsConfig.originalTextSize
+    val translatedTextSize = lyricsConfig.translatedTextSize
+    val currentTimeTextSize = lyricsConfig.currentTimeTextSize
+    val lineSpacing = lyricsConfig.lineSpacing
+    val displayMode = lyricsConfig.displayMode
+    val alignment = lyricsConfig.alignment
+    val karaokeEnabled = lyricsConfig.karaokeEnabled
+    // 应用级实例：与 AppRoot 共用，避免 entry 级 VM 重复订阅播放流、各自取色
+    val themeViewModel: ThemeViewModel = activityViewModel()
     val paletteColors by themeViewModel.paletteColors.collectAsState()
 
     var isSettingsPanelVisible by remember { mutableStateOf(false) }
@@ -122,12 +145,13 @@ fun LyricsScreen(
     val hoverInteractionSource = remember { MutableInteractionSource() }
     val isHovered by hoverInteractionSource.collectIsHoveredAsState()
 
-    // 开启播放进度跟踪
+    // 进度跟踪归播放器生命周期所有（playOrResume / playCurrentTrack / resume 内部已启动，
+    // pause / release 内部会停止）。UI 不再手动 start：否则 onDispose 无配对 stop，
+    // 且 Player 与 Lyrics 同时存活时 UI 侧 stop 会停掉另一方。
     DisposableEffect(Unit) {
-        playbackViewModel.startProgressTracking()
         onDispose {
             // 退出时恢复底部播放栏和状态栏
-            playbackViewModel.setMiniPlayerVisible(true)
+            playbackController.setMiniPlayerVisible(true)
             statusBars?.show()
         }
     }
@@ -150,7 +174,7 @@ fun LyricsScreen(
 
     // 同步控制 MiniPlayerBar 的显示隐藏
     LaunchedEffect(isControlsVisible) {
-        playbackViewModel.setMiniPlayerVisible(isControlsVisible)
+        playbackController.setMiniPlayerVisible(isControlsVisible)
     }
 
     val isLandscape = LocalWindowSizeInfo.current.isLandscape
@@ -169,31 +193,31 @@ fun LyricsScreen(
                         lastInteractionTime = nowEpochMillis()
                     }
                 }
-            }
+            },
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .padding(top = LocalShellInsets.current.topInset),
         ) {
             // 歌词展示区域
             AdvancedLyrics(
-                modifier = if(!isSettingsPanelVisible) Modifier.weight(1f) else Modifier.padding(bottom = if (isLandscape) 200.dp else 320.dp),
-                lyrics = lyrics,
+                modifier = if (!isSettingsPanelVisible) Modifier.weight(1f) else Modifier.padding(bottom = if (isLandscape) pCard else pHero),
+                lyricsPresentation = lyricsPresentation,
                 currentPosition = currentPosition,
                 onSeek = {
                     lastInteractionTime = nowEpochMillis()
-                    playbackViewModel.seekTo(it)
+                    playbackController.seekTo(it)
                 },
                 originalTextSize = originalTextSize,
                 translatedTextSize = translatedTextSize,
                 currentTimeTextSize = currentTimeTextSize,
                 lineSpacing = lineSpacing,
-                totalDurationMs = duration,
                 karaokeEnabled = karaokeEnabled,
                 paletteColors = paletteColors,
                 isPlaying = isPlaying,
                 displayMode = displayMode,
-                alignment = alignment
+                alignment = alignment,
             )
         }
         // 设置面板（固定在底部）
@@ -201,10 +225,10 @@ fun LyricsScreen(
             visible = isSettingsPanelVisible,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .then(if (isLandscape) Modifier.widthIn(max = 480.dp) else Modifier.fillMaxWidth())
-                .padding(bottom = if (isLandscape) 40.dp else 120.dp),
-            enter = fadeIn() + slideInVertically { it },
-            exit = fadeOut() + slideOutVertically { it }
+                .then(if (isLandscape) Modifier.widthIn(max = LayoutConstraints.HeightBreakpointMedium) else Modifier.fillMaxWidth())
+                .padding(bottom = if (isLandscape) pBlock else pPanel),
+            enter = fadeIn(HmpMotion.enter()) + slideInVertically(HmpMotion.enter()) { it },
+            exit = fadeOut(HmpMotion.exit()) + slideOutVertically(HmpMotion.exit()) { it },
         ) {
             LyricsSettingsPanel(
                 originalTextSize = originalTextSize,
@@ -214,13 +238,14 @@ fun LyricsScreen(
                 displayMode = displayMode,
                 alignment = alignment,
                 karaokeEnabled = karaokeEnabled,
-                onKaraokeEnabledChange = { lyricsSettingsViewModel.saveLyricsKaraokeEnabled(it) },
-                onOriginalTextSizeChange = { lyricsSettingsViewModel.saveLyricsOriginalTextSize(it) },
-                onTranslatedTextSizeChange = { lyricsSettingsViewModel.saveLyricsTranslatedTextSize(it) },
-                onCurrentTimeTextSizeChange = { lyricsSettingsViewModel.saveLyricsCurrentTimeTextSize(it) },
-                onLineSpacingChange = { lyricsSettingsViewModel.saveLyricsLineSpacing(it) },
-                onDisplayModeChange = { lyricsSettingsViewModel.saveLyricsDisplayMode(it) },
-                onAlignmentChange = { lyricsSettingsViewModel.saveLyricsAlignment(it) }
+                onKaraokeEnabledChange = lyricsSettingsViewModel::onKaraokeEnabledChange,
+                onOriginalTextSizeChange = lyricsSettingsViewModel::onOriginalTextSizeChange,
+                onTranslatedTextSizeChange = lyricsSettingsViewModel::onTranslatedTextSizeChange,
+                onCurrentTimeTextSizeChange = lyricsSettingsViewModel::onCurrentTimeTextSizeChange,
+                onLineSpacingChange = lyricsSettingsViewModel::onLineSpacingChange,
+                onDisplayModeChange = lyricsSettingsViewModel::onDisplayModeChange,
+                onAlignmentChange = lyricsSettingsViewModel::onAlignmentChange,
+                onNavigateToSettings = onNavigateToSettings,
             )
         }
 
@@ -230,10 +255,10 @@ fun LyricsScreen(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .navigationBarsPadding()
-                .padding(bottom = 80.dp)
-                .padding(16.dp),
-            enter = fadeIn(),
-            exit = fadeOut()
+                .padding(bottom = pRow)
+                .padding(pCozy),
+            enter = fadeIn(HmpMotion.enter()),
+            exit = fadeOut(HmpMotion.exit()),
         ) {
             IconButton(
                 onClick = {
@@ -241,13 +266,13 @@ fun LyricsScreen(
                     isSettingsPanelVisible = !isSettingsPanelVisible
                     lastInteractionTime = nowEpochMillis()
                 },
-                modifier = Modifier.size(32.dp),
+                modifier = Modifier.size(pBlock),
             ) {
                 Icon(
                     painter = painterResource(Res.drawable.ic_gallery_search_things),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     contentDescription = stringResource(Res.string.back),
-                    modifier = Modifier.size(28.dp),
+                    modifier = Modifier.size(pSection),
                 )
             }
         }
@@ -273,133 +298,141 @@ private fun LyricsSettingsPanel(
     onLineSpacingChange: (Int) -> Unit,
     onDisplayModeChange: (DisplayMode) -> Unit,
     onAlignmentChange: (LyricsAlignment) -> Unit,
-    onNavigateToSettings: () -> Unit = {}
+    onNavigateToSettings: () -> Unit = {},
 ) {
+    val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
+    val typo = LocalHmpTypo.current
     val haptic = rememberHapticFeedback()
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
+            .clip(RoundedCornerShape(pSection)),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 12.dp, horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(vertical = pBase, horizontal = pCozy),
+            verticalArrangement = Arrangement.spacedBy(pCompact),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(pCompact),
             ) {
-        VerticalSegmentedControl(
-            modifier = Modifier.weight(1f),
-            options = listOf(
-                SegmentedOption(id = "LANG1", label = stringResource(Res.string.original_text), icon = painterResource(Res.drawable.translate_c2e)),
-                SegmentedOption(id = "LANG2", label = stringResource(Res.string.translated_text), icon = painterResource(Res.drawable.translate_e2c)),
-                SegmentedOption(id = "DUAL", label = stringResource(Res.string.bilingual), icon = painterResource(Res.drawable.translate))
-            ),
-            selectedOption = displayMode.name,
-            onOptionSelected = { name ->
-                haptic.performLightClick()
-                onDisplayModeChange(DisplayMode.valueOf(name))
-            }
-        )
-        VerticalSegmentedControl(
-            modifier = Modifier.weight(1f),
-            options = listOf(
-                SegmentedOption(id = "LEFT", label = stringResource(Res.string.align_left), icon = painterResource(Res.drawable.text_alignleft)),
-                SegmentedOption(id = "CENTER", label = stringResource(Res.string.align_center), icon = painterResource(Res.drawable.text_aligncenter)),
-                SegmentedOption(id = "RIGHT", label = stringResource(Res.string.align_right), icon = painterResource(Res.drawable.text_alignright))
-            ),
-            selectedOption = alignment.name,
-            onOptionSelected = { name ->
-                haptic.performLightClick()
-                onAlignmentChange(LyricsAlignment.valueOf(name))
-            }
-        )
-        if(displayMode == DisplayMode.DUAL || displayMode == DisplayMode.LANG1){
-            // 原文字体大小
-            SizeControl(
-                modifier = Modifier.weight(1f),
-                label = stringResource(Res.string.original_text),
-                value = originalTextSize,
-                minValue = 10,
-                maxValue = 28,
-                onValueChange = onOriginalTextSizeChange
-            )
-        }
-        if(displayMode == DisplayMode.DUAL || displayMode == DisplayMode.LANG2){
-            // 译文字体大小
-            SizeControl(
-                modifier = Modifier.weight(1f),
-                label = stringResource(Res.string.translated_text),
-                value = translatedTextSize,
-                minValue = 10,
-                maxValue = 28,
-                onValueChange = onTranslatedTextSizeChange
-            )
-        }
-        // 当前行字体大小
-        SizeControl(
-            modifier = Modifier.weight(1f),
-            label = stringResource(Res.string.highlight_line),
-            value = currentTimeTextSize,
-            minValue = 14,
-            maxValue = 32,
-            onValueChange = onCurrentTimeTextSizeChange
-        )
-        // 行间距
-        SizeControl(
-            modifier = Modifier.weight(1f),
-            label = stringResource(Res.string.line_spacing),
-            value = lineSpacing,
-            minValue = 2,
-            maxValue = 20,
-            onValueChange = onLineSpacingChange
-        )
-
-            // 更多设置入口
-            TextButton(
-                onClick = {
-                    haptic.performLightClick()
-                    onNavigateToSettings()
-                },
-                modifier = Modifier.weight(1f)
-            ) {
-                Text(
-                    stringResource(Res.string.more_settings),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center
+                VerticalSegmentedControl(
+                    modifier = Modifier.weight(1f),
+                    options = listOf(
+                        SegmentedOption(id = "LANG1", label = stringResource(Res.string.original_text), icon = painterResource(Res.drawable.translate_c2e)),
+                        SegmentedOption(id = "LANG2", label = stringResource(Res.string.translated_text), icon = painterResource(Res.drawable.translate_e2c)),
+                        SegmentedOption(id = "DUAL", label = stringResource(Res.string.bilingual), icon = painterResource(Res.drawable.translate)),
+                    ),
+                    selectedOption = displayMode.name,
+                    onOptionSelected = { name ->
+                        haptic.performLightClick()
+                        onDisplayModeChange(DisplayMode.valueOf(name))
+                    },
                 )
-            }
+                VerticalSegmentedControl(
+                    modifier = Modifier.weight(1f),
+                    options = listOf(
+                        SegmentedOption(id = "LEFT", label = stringResource(Res.string.align_left), icon = painterResource(Res.drawable.text_alignleft)),
+                        SegmentedOption(id = "CENTER", label = stringResource(Res.string.align_center), icon = painterResource(Res.drawable.text_aligncenter)),
+                        SegmentedOption(id = "RIGHT", label = stringResource(Res.string.align_right), icon = painterResource(Res.drawable.text_alignright)),
+                    ),
+                    selectedOption = alignment.name,
+                    onOptionSelected = { name ->
+                        haptic.performLightClick()
+                        onAlignmentChange(LyricsAlignment.valueOf(name))
+                    },
+                )
+                if (displayMode == DisplayMode.DUAL || displayMode == DisplayMode.LANG1) {
+                    // 原文字体大小
+                    SizeControl(
+                        modifier = Modifier.weight(1f),
+                        label = stringResource(Res.string.original_text),
+                        value = originalTextSize,
+                        minValue = 10,
+                        maxValue = 28,
+                        onValueChange = onOriginalTextSizeChange,
+                    )
+                }
+                if (displayMode == DisplayMode.DUAL || displayMode == DisplayMode.LANG2) {
+                    // 译文字体大小
+                    SizeControl(
+                        modifier = Modifier.weight(1f),
+                        label = stringResource(Res.string.translated_text),
+                        value = translatedTextSize,
+                        minValue = 10,
+                        maxValue = 28,
+                        onValueChange = onTranslatedTextSizeChange,
+                    )
+                }
+                // 当前行字体大小
+                SizeControl(
+                    modifier = Modifier.weight(1f),
+                    label = stringResource(Res.string.highlight_line),
+                    value = currentTimeTextSize,
+                    minValue = 14,
+                    maxValue = 32,
+                    onValueChange = onCurrentTimeTextSizeChange,
+                )
+                // 行间距
+                SizeControl(
+                    modifier = Modifier.weight(1f),
+                    label = stringResource(Res.string.line_spacing),
+                    value = lineSpacing,
+                    minValue = 2,
+                    maxValue = 20,
+                    onValueChange = onLineSpacingChange,
+                )
+
+                // 更多设置入口
+                TextButton(
+                    onClick = {
+                        haptic.performLightClick()
+                        onNavigateToSettings()
+                    },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(
+                        stringResource(Res.string.more_settings),
+                        style = typo.footnote.medium(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                }
             }
 
             // 逐字显示开关
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
+                shape = RoundedCornerShape(pCozy),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                        .padding(horizontal = pCozy, vertical = pCompact),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
                         text = stringResource(Res.string.karaoke_lyrics),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurface
+                        style = typo.body.medium(),
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
                     Switch(
                         checked = karaokeEnabled,
                         onCheckedChange = onKaraokeEnabledChange,
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = MaterialTheme.colorScheme.primary,
-                            checkedTrackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)
-                        )
+                            checkedTrackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.3f),
+                        ),
                     )
                 }
             }
@@ -418,28 +451,36 @@ private fun SizeControl(
     value: Int,
     minValue: Int,
     maxValue: Int,
-    onValueChange: (Int) -> Unit
+    onValueChange: (Int) -> Unit,
 ) {
+    val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pMicro = proportional?.em(ProportionalSteps.MICRO) ?: metrics.micro
+    val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
+    val typo = LocalHmpTypo.current
     val haptic = rememberHapticFeedback()
     Column(
         modifier = modifier
-            .border(width = 1.dp, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), shape = RoundedCornerShape(16.dp)),
+            .border(width = metrics.stroke.thin, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), shape = RoundedCornerShape(pCozy)),
         verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
-        ) {
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
         Column(
-            modifier = Modifier.padding(8.dp),
+            modifier = Modifier.padding(pCompact),
             verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(
                 modifier = Modifier
-                    .size(24.dp) // 按钮整体尺寸
-                    .clip(RoundedCornerShape(6.dp)) // 圆角设为尺寸的一半，形成正圆
+                    .size(pSection) // 按钮整体尺寸
+                    .clip(RoundedCornerShape(pMicro)) // 圆角设为尺寸的一半，形成正圆
                     .border(
-                        width = 1.dp,
+                        width = metrics.stroke.thin,
                         color = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
-                        shape = RoundedCornerShape(6.dp) // 边框圆角与外层保持一致
+                        shape = RoundedCornerShape(pMicro), // 边框圆角与外层保持一致
                     )
                     .clickable(
                         onClick = {
@@ -448,36 +489,36 @@ private fun SizeControl(
                                 onValueChange(value + 1)
                             }
                         },
-                        interactionSource = remember { MutableInteractionSource() }
+                        interactionSource = remember { MutableInteractionSource() },
                     ),
-                contentAlignment = Alignment.Center
+                contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     painter = painterResource(Res.drawable.plus),
                     contentDescription = stringResource(Res.string.increase),
                     tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(16.dp) // 图标尺寸适配按钮
+                    modifier = Modifier.size(pCozy), // 图标尺寸适配按钮
                 )
             }
-            Column (
-                modifier = Modifier.padding(8.dp),
+            Column(
+                modifier = Modifier.padding(pCompact),
                 verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally
-            ){
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
                 Text(
                     text = label.toCharArray().joinToString("\n"),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = typo.body.medium(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             Box(
                 modifier = Modifier
-                    .size(24.dp) // 按钮整体尺寸
-                    .clip(RoundedCornerShape(6.dp)) // 圆角设为尺寸的一半，形成正圆
+                    .size(pSection) // 按钮整体尺寸
+                    .clip(RoundedCornerShape(pMicro)) // 圆角设为尺寸的一半，形成正圆
                     .border(
-                        width = 1.dp,
+                        width = metrics.stroke.thin,
                         color = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
-                        shape = RoundedCornerShape(6.dp) // 边框圆角与外层保持一致
+                        shape = RoundedCornerShape(pMicro), // 边框圆角与外层保持一致
                     )
                     .clickable(
                         onClick = {
@@ -486,15 +527,15 @@ private fun SizeControl(
                                 onValueChange(value - 1)
                             }
                         },
-                        interactionSource = remember { MutableInteractionSource() }
+                        interactionSource = remember { MutableInteractionSource() },
                     ),
-                contentAlignment = Alignment.Center
+                contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     painter = painterResource(Res.drawable.minus),
                     contentDescription = stringResource(Res.string.decrease),
                     tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(16.dp) // 图标尺寸适配按钮
+                    modifier = Modifier.size(pCozy), // 图标尺寸适配按钮
                 )
             }
         }

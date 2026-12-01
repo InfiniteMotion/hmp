@@ -7,20 +7,23 @@ import android.content.ServiceConnection
 import android.os.Build
 import android.os.IBinder
 import androidx.media3.common.util.UnstableApi
+import com.hearablemusic.player.player.service.MusicPlayService
+import com.hearablemusic.player.player.service.PlayControl
 import com.hmp.domain.enum.PlaybackMode
 import com.hmp.domain.lyrics.LrcParser
 import com.hmp.domain.lyrics.LyricLineData
 import com.hmp.domain.lyrics.findCurrentLyricIndex
 import com.hmp.domain.music.MusicInfo
 import com.hmp.domain.music.MusicLabel
+import com.hmp.domain.music.PlaybackSources
 import com.hmp.domain.playlist.usecase.ManagePlaylistUseCase
 import com.hmp.domain.setting.SettingsRepository
 import com.hmp.domain.setting.model.AudioEffectSettings
 import com.hmp.domain.setting.usecase.CurrentPlaybackUseCase
 import com.hmp.domain.setting.usecase.PlaybackHistoryUseCase
 import com.hmp.domain.setting.usecase.TimerUseCase
-import com.hearablemusic.player.player.service.MusicPlayService
-import com.hearablemusic.player.player.service.PlayControl
+import com.hmp.log.HmpLog
+import com.hmp.log.LogTag
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -41,10 +44,7 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import com.hmp.log.HmpLog
-import com.hmp.log.LogTag
 
 @UnstableApi
 class MusicController(
@@ -53,7 +53,7 @@ class MusicController(
     private val playbackHistoryUseCase: PlaybackHistoryUseCase,
     private val timerUseCase: TimerUseCase,
     private val managePlaylistUseCase: ManagePlaylistUseCase,
-    private val settingsRepository: SettingsRepository
+    private val settingsRepository: SettingsRepository,
 ) : MusicPlayService.OnMusicCompleteListener {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -61,11 +61,12 @@ class MusicController(
     private companion object {
         /** 播放进度采集间隔：保证逐字（卡拉 OK）渐变足够平滑 */
         const val PROGRESS_TRACKING_INTERVAL_MS = 100L
+
         /** 播放位置持久化节流间隔 */
         const val PROGRESS_PERSIST_INTERVAL_MS = 5_000L
 
         /** [release] 结束会话时用于观测面的 switchSource 标记（对应 TrackOutcome.STOPPED）。 */
-        const val RELEASE_SOURCE = "Release"
+        const val RELEASE_SOURCE = PlaybackSources.RELEASE
     }
 
     private var playControl: PlayControl? = null
@@ -86,7 +87,7 @@ class MusicController(
     fun setTargetActivityClass(clazz: Class<*>) {
         activityClass = clazz
     }
-    
+
     // Service Connection
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
@@ -183,7 +184,7 @@ class MusicController(
     private val _toastEvent = MutableSharedFlow<UiEvent.ShowToast>(
         replay = 0,
         extraBufferCapacity = 1,
-        onBufferOverflow = BufferOverflow.DROP_OLDEST
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
     )
     val toastEvent = _toastEvent.asSharedFlow()
 
@@ -220,7 +221,7 @@ class MusicController(
     // Current Music
     val currentPlayingMusic: StateFlow<MusicInfo?> = combine(
         currentPlaylist,
-        currentIndex
+        currentIndex,
     ) { playlist, index ->
         playlist.getOrNull(index)
         // Eagerly 而非 WhileSubscribed：这个值会被**同步读取**（ControllerNowPlayingProvider
@@ -250,9 +251,13 @@ class MusicController(
     // Position & Duration
     private val _currentPosition = MutableStateFlow(0L)
     val currentPosition: StateFlow<Long> = _currentPosition.asStateFlow()
-    
+
     private val _duration = MutableStateFlow(0L)
     val duration: StateFlow<Long> = _duration.asStateFlow()
+
+    /** 启动恢复失败次数（D1-08）：过去是空 catch，失败了没有任何痕迹。 */
+    private val _restoreFailures = MutableStateFlow(0)
+    val restoreFailures: StateFlow<Int> = _restoreFailures.asStateFlow()
 
     private var progressJob: Job? = null
 
@@ -262,6 +267,7 @@ class MusicController(
 
     // 互动数据记录追踪
     private var currentPlaybackHistoryId: Long? = null
+
     /** 当前会话正在播的曲目（结算时用它，避免反查派生的 currentPlayingMusic 带来的时序歧义）。 */
     private var sessionTrack: MusicInfo? = null
     private var totalPlayedDurationInSession: Long = 0L
@@ -338,23 +344,27 @@ class MusicController(
             // 如果服务已经绑定，尝试seek到该位置
             playControl?.seekTo(lastPos)
         } catch (e: Exception) {
-            // Ignore
+            _restoreFailures.value += 1
+            HmpLog.w(LogTag.PlayerService, e) { "启动恢复失败 stage=lastPosition" }
         }
     }
 
     private suspend fun loadPlaylistFromSettings() {
         try {
-            val playlistId = currentPlayListId.filterNotNull().first()
+            // 「没有当前歌单」是首次启动的正常态，不是失败：先取值再判空，避免 filterNotNull().first()
+            // 抛 NoSuchElementException 把正常态计进 restoreFailures（D1-08 信号可信度）。
+            val playlistId = currentPlayListId.first() ?: return
             val currentMusicId = currentPlaybackUseCase.getCurrentMusicId().first()
             val list = managePlaylistUseCase.getMusicInfoInPlaylist(playlistId).first()
             _currentPlaylist.value = list
             _playbackMode.value = PlaybackMode.SEQUENTIAL
             _currentIndex.value = list.indexOfFirst { it.music.id == currentMusicId }.takeIf { it >= 0 } ?: 0
         } catch (e: Exception) {
-            // Ignore
+            _restoreFailures.value += 1
+            HmpLog.w(LogTag.PlayerService, e) { "启动恢复失败 stage=playlist" }
         }
     }
-    
+
     fun preloadCurrentMusicInfo(musicInfo: MusicInfo) {
         _duration.value = musicInfo.music.duration
         getLikedStatus(musicInfo.music.id)
@@ -383,7 +393,7 @@ class MusicController(
             }
         }
     }
-    
+
     private fun persistCurrentPosition(position: Long) {
         scope.launch {
             try {
@@ -397,7 +407,8 @@ class MusicController(
     private fun recordListeningDurationPeriodically() {
         val now = System.currentTimeMillis()
         if (_isPlaying.value && playStartTime > 0 &&
-            (now - lastDurationRecordTime) >= durationRecordThreshold) {
+            (now - lastDurationRecordTime) >= durationRecordThreshold
+        ) {
             val duration = now - playStartTime
             totalPlayedDurationInSession += duration
             scope.launch {
@@ -419,11 +430,7 @@ class MusicController(
         persistCurrentPlaylistToDatabase(_currentPlaylist.value)
     }
 
-
-
-    fun isMusicLoaded(path: String): Boolean? {
-        return playControl?.isMusicLoaded(path)
-    }
+    fun isMusicLoaded(path: String): Boolean? = playControl?.isMusicLoaded(path)
 
     fun playOrResume() {
         if (playControl == null) {
@@ -450,9 +457,9 @@ class MusicController(
                 // 如果是初始状态（未加载），则尝试恢复上次进度播放
                 val lastPos = _currentPosition.value
                 if (lastPos > 0) {
-                    playCurrentTrack("Resume", startPosition = lastPos)
+                    playCurrentTrack(PlaybackSources.RESUME, startPosition = lastPos)
                 } else {
-                    playCurrentTrack("Resume")
+                    playCurrentTrack(PlaybackSources.RESUME)
                 }
             }
         }
@@ -482,7 +489,7 @@ class MusicController(
     fun seekTo(position: Long) {
         scope.launch {
             if (!_isPlaying.value) {
-                playCurrentTrack("Resume")
+                playCurrentTrack(PlaybackSources.RESUME)
             }
             playControl?.seekTo(position)
         }
@@ -511,7 +518,7 @@ class MusicController(
             togglePlaybackMode(PlaybackMode.SEQUENTIAL)
             _currentIndex.value = 0
             persistCurrentPlaylistToDatabase(_currentPlaylist.value)
-            playCurrentTrack("Order")
+            playCurrentTrack(PlaybackSources.ORDER)
         }
     }
 
@@ -521,7 +528,7 @@ class MusicController(
             togglePlaybackMode(PlaybackMode.SHUFFLE)
             _currentIndex.value = 0
             persistCurrentPlaylistToDatabase(_currentPlaylist.value)
-            playCurrentTrack("Shuffle")
+            playCurrentTrack(PlaybackSources.SHUFFLE)
         }
     }
 
@@ -541,6 +548,7 @@ class MusicController(
                 PlaybackMode.SHUFFLE -> {
                     generateRandomIndex(_currentIndex.value, _currentPlaylist.value.size)
                 }
+
                 else -> {
                     // 顺序播放
                     (_currentIndex.value + 1).mod(_currentPlaylist.value.size)
@@ -548,7 +556,7 @@ class MusicController(
             }
         }
         showToast("下一曲")
-        playCurrentTrack("Next")
+        playCurrentTrack(PlaybackSources.NEXT)
     }
 
     fun playPrevious() = scope.launch {
@@ -558,6 +566,7 @@ class MusicController(
                 PlaybackMode.SHUFFLE -> {
                     generateRandomIndex(_currentIndex.value, _currentPlaylist.value.size)
                 }
+
                 else -> {
                     // 顺序播放
                     (_currentIndex.value - 1).mod(_currentPlaylist.value.size)
@@ -565,7 +574,7 @@ class MusicController(
             }
         }
         showToast("上一曲")
-        playCurrentTrack("Previous")
+        playCurrentTrack(PlaybackSources.PREVIOUS)
     }
 
     override fun onPlaybackEnded() {
@@ -613,7 +622,7 @@ class MusicController(
                     recentPlayListId.firstOrNull()
                 }
                 if (recentId != null) {
-                    managePlaylistUseCase.addToPlaylist(recentId, track.music.id, track.music.path)
+                    managePlaylistUseCase.addToPlaylist(recentId, track.music.id)
                 }
             } catch (e: Exception) {
                 // Ignore
@@ -664,12 +673,12 @@ class MusicController(
     private fun endCurrentPlaybackSession(isCompleted: Boolean, switchSource: String? = null) {
         val currentMusic = sessionTrack ?: currentPlayingMusic.value ?: return
         val musicId = currentMusic.music.id
-        
+
         // 计算最后的播放时长
         if (_isPlaying.value && playStartTime > 0) {
             totalPlayedDurationInSession += (System.currentTimeMillis() - playStartTime)
         }
-        
+
         val duration = totalPlayedDurationInSession
         val totalDuration = currentMusic.music.duration
 
@@ -681,9 +690,9 @@ class MusicController(
             title = currentMusic.music.title,
             outcome = when {
                 isCompleted -> com.hmp.domain.agent.port.TrackOutcome.COMPLETED
-                switchSource == "Next" -> com.hmp.domain.agent.port.TrackOutcome.SKIPPED_NEXT
-                switchSource == "Previous" -> com.hmp.domain.agent.port.TrackOutcome.SKIPPED_PREV
-                switchSource == RELEASE_SOURCE -> com.hmp.domain.agent.port.TrackOutcome.STOPPED
+                switchSource == PlaybackSources.NEXT -> com.hmp.domain.agent.port.TrackOutcome.SKIPPED_NEXT
+                switchSource == PlaybackSources.PREVIOUS -> com.hmp.domain.agent.port.TrackOutcome.SKIPPED_PREV
+                switchSource == PlaybackSources.RELEASE -> com.hmp.domain.agent.port.TrackOutcome.STOPPED
                 else -> com.hmp.domain.agent.port.TrackOutcome.SWITCHED_AWAY
             },
             playedMs = duration,
@@ -697,13 +706,16 @@ class MusicController(
         }
         scope.launch {
             if (isCompleted) {
-                playbackHistoryUseCase.completePlaybackSession(historyId, musicId, totalDuration)
+                // D5-04：完播也写**本次会话累计实听**，不是元数据时长。
+                // 写 totalDuration 等于"跳过整段再听到结尾"也按全曲计入，总收听时长与完播率都会虚高，
+                // 而且与另两端口径不一致（Desktop 写引擎位置、iOS 写 30 秒残值）—— 三端三个量就没法一起统计了。
+                playbackHistoryUseCase.completePlaybackSession(historyId, musicId, duration)
             } else {
                 // 只要没有播放完成（手动切换或停止），就视作跳过
                 playbackHistoryUseCase.skipPlaybackSession(historyId, musicId, duration, true)
             }
         }
-        
+
         resetSessionTracking()
     }
 
@@ -720,14 +732,14 @@ class MusicController(
             persistCurrentPlaylistToDatabase(_currentPlaylist.value)
         }
     }
-    
+
     fun addToNextPlay(musicInfo: MusicInfo) {
         val currentIndex = _currentIndex.value
         val newList = _currentPlaylist.value.toMutableList()
-        
+
         // 检查歌曲是否已在播放列表中
         val existingIndex = newList.indexOfFirst { it.music.id == musicInfo.music.id }
-        
+
         if (existingIndex != -1) {
             // 歌曲已存在，先移除
             newList.removeAt(existingIndex)
@@ -736,7 +748,7 @@ class MusicController(
                 _currentIndex.value = (currentIndex - 1).coerceAtLeast(0)
             }
         }
-        
+
         // 计算插入位置（当前播放位置的下一首）
         val adjustedCurrentIndex = _currentIndex.value
         val insertIndex = if (newList.isEmpty()) {
@@ -744,7 +756,7 @@ class MusicController(
         } else {
             (adjustedCurrentIndex + 1).coerceAtMost(newList.size)
         }
-        
+
         // 插入歌曲
         newList.add(insertIndex, musicInfo)
         _currentPlaylist.value = newList
@@ -762,7 +774,7 @@ class MusicController(
         // 更新索引
         updateCurrentIndex()
     }
-    
+
     fun moveToTop(musicInfo: MusicInfo) {
         val currentList = _currentPlaylist.value.toMutableList()
         val index = currentList.indexOfFirst { it.music.id == musicInfo.music.id }
@@ -779,7 +791,7 @@ class MusicController(
 
     fun playAt(musicInfo: MusicInfo) {
         switchToMusicInPlaylist(musicInfo)
-        playCurrentTrack("Manual")
+        playCurrentTrack(PlaybackSources.MANUAL)
     }
 
     suspend fun playWith(musicInfo: MusicInfo) {
@@ -787,17 +799,16 @@ class MusicController(
         playAt(musicInfo)
     }
 
-    private fun currentMusicPath(): String? {
-        return _currentPlaylist.value.getOrNull(_currentIndex.value)?.music?.path
-    }
+    private fun currentMusicPath(): String? = _currentPlaylist.value.getOrNull(_currentIndex.value)?.music?.path
 
     fun updateMusicLikedStatus(musicInfo: MusicInfo, liked: Boolean) {
         scope.launch {
-            currentPlaybackUseCase.updateLikedStatus(musicInfo.music.id, liked)
+            // liked 状态由 ManagePlaylistUseCase 在心动歌单增删时联动写入（2026-11-30），
+            // 不再在这里重复调用 updateLikedStatus。
             try {
                 val likedId = likedPlayListId.filterNotNull().first()
                 if (liked) {
-                    managePlaylistUseCase.addToPlaylist(likedId, musicInfo.music.id, musicInfo.music.path)
+                    managePlaylistUseCase.addToPlaylist(likedId, musicInfo.music.id)
                 } else {
                     managePlaylistUseCase.removeItemFromPlaylist(musicInfo.music.id, likedId)
                 }
@@ -813,10 +824,8 @@ class MusicController(
             likeStatus.value = currentPlaybackUseCase.getLikedStatus(musicId)
         }
     }
-    
-    suspend fun getCurrentLikedStatus(musicId: Long): Boolean {
-        return currentPlaybackUseCase.getLikedStatus(musicId)
-    }
+
+    suspend fun getCurrentLikedStatus(musicId: Long): Boolean = currentPlaybackUseCase.getLikedStatus(musicId)
 
     fun playHeartMode() {
         scope.launch {
@@ -826,7 +835,7 @@ class MusicController(
                 val newList = listOf(currentMusic) + similarSongs
                 _currentPlaylist.value = newList
                 _currentIndex.value = 0
-                playCurrentTrack("HeartMode")
+                playCurrentTrack(PlaybackSources.HEART_MODE)
                 showToast("为你推荐${similarSongs.size}首心动歌曲")
             } else {
                 showToast("未找到相似歌曲")
@@ -849,7 +858,7 @@ class MusicController(
             }
         }
     }
-    
+
     fun cancelTimer() {
         timerJob?.cancel()
         timerUseCase.cancelTimer()
@@ -904,10 +913,10 @@ class MusicController(
             }
         }
     }
-    
+
     // Audio Effect Logic
     private var saveAudioEffectJob: Job? = null
-    
+
     private fun restoreAudioEffectSettings() {
         scope.launch {
             try {
@@ -916,7 +925,7 @@ class MusicController(
                 val isSurroundSoundEnabled = settingsRepository.isSurroundSoundEnabled.first()
                 val reverbPreset = settingsRepository.reverbPreset.first()
                 val customLevels = settingsRepository.customEqualizerLevels.first()
-                
+
                 playControl?.let { control ->
                     control.setEqualizerPreset(equalizerPreset)
                     control.setBassBoost(bassBoostLevel)
@@ -926,99 +935,98 @@ class MusicController(
                         control.setCustomEqualizer(customLevels)
                     }
                 }
-                
+
                 _audioEffectSettings.value = AudioEffectSettings(
                     equalizerPreset = equalizerPreset,
                     bassBoostLevel = bassBoostLevel,
                     isSurroundSoundEnabled = isSurroundSoundEnabled,
                     reverbPreset = reverbPreset,
-                    customEqualizerLevels = customLevels
+                    customEqualizerLevels = customLevels,
                 )
-                
             } catch (e: Exception) {
                 HmpLog.e(LogTag.PlayerService, e) { "📡 Failed to restore audio effect settings" }
             }
         }
     }
-    
+
     fun initializeAudioEffects() {
         playControl?.let { control ->
             _equalizerPresets.value = control.getEqualizerPresets()
             _equalizerBandCount.value = control.getEqualizerBandCount()
             _equalizerBandLevelRange.value = control.getEqualizerBandLevelRange()
             _currentEqualizerBandLevels.value = control.getCurrentEqualizerBandLevels()
-            
+
             _audioEffectSettings.value = AudioEffectSettings(
                 equalizerPreset = control.getCurrentEqualizerPreset(),
                 bassBoostLevel = control.getBassBoostLevel(),
                 isSurroundSoundEnabled = control.isSurroundSoundEnabled(),
                 reverbPreset = control.getReverbPreset(),
-                customEqualizerLevels = control.getCurrentEqualizerBandLevels()
+                customEqualizerLevels = control.getCurrentEqualizerBandLevels(),
             )
         }
     }
-    
+
     fun setEqualizerPreset(preset: Int) {
         playControl?.let { control ->
             control.setEqualizerPreset(preset)
             _audioEffectSettings.value = _audioEffectSettings.value.copy(
-                equalizerPreset = preset
+                equalizerPreset = preset,
             )
             saveAudioEffectSetting {
                 settingsRepository.saveEqualizerPreset(preset)
             }
         }
     }
-    
+
     fun setBassBoost(level: Int) {
         playControl?.let { control ->
             control.setBassBoost(level)
             _audioEffectSettings.value = _audioEffectSettings.value.copy(
-                bassBoostLevel = level
+                bassBoostLevel = level,
             )
             saveAudioEffectSetting {
                 settingsRepository.saveBassBoostLevel(level)
             }
         }
     }
-    
+
     fun setSurroundSound(enabled: Boolean) {
         playControl?.let { control ->
             control.setSurroundSound(enabled)
             _audioEffectSettings.value = _audioEffectSettings.value.copy(
-                isSurroundSoundEnabled = enabled
+                isSurroundSoundEnabled = enabled,
             )
             saveAudioEffectSetting {
                 settingsRepository.saveSurroundSoundEnabled(enabled)
             }
         }
     }
-    
+
     fun setReverb(preset: Int) {
         playControl?.let { control ->
             control.setReverb(preset)
             _audioEffectSettings.value = _audioEffectSettings.value.copy(
-                reverbPreset = preset
+                reverbPreset = preset,
             )
             saveAudioEffectSetting {
                 settingsRepository.saveReverbPreset(preset)
             }
         }
     }
-    
+
     fun setCustomEqualizer(bandLevels: FloatArray) {
         playControl?.let { control ->
             control.setCustomEqualizer(bandLevels)
             _currentEqualizerBandLevels.value = bandLevels
             _audioEffectSettings.value = _audioEffectSettings.value.copy(
-                customEqualizerLevels = bandLevels
+                customEqualizerLevels = bandLevels,
             )
             saveAudioEffectSetting {
                 settingsRepository.saveCustomEqualizerLevels(bandLevels)
             }
         }
     }
-    
+
     private fun saveAudioEffectSetting(save: suspend () -> Unit) {
         saveAudioEffectJob?.cancel()
         saveAudioEffectJob = scope.launch {
@@ -1030,27 +1038,17 @@ class MusicController(
             }
         }
     }
-    
-    fun getCurrentEqualizerPreset(): Int {
-        return playControl?.getCurrentEqualizerPreset() ?: 0
-    }
-    
-    fun getBassBoostLevel(): Int {
-        return playControl?.getBassBoostLevel() ?: 0
-    }
-    
-    fun isSurroundSoundEnabled(): Boolean {
-        return playControl?.isSurroundSoundEnabled() ?: false
-    }
-    
-    fun getReverbPreset(): Int {
-        return playControl?.getReverbPreset() ?: 0
-    }
-    
-    fun getCurrentEqualizerBandLevels(): FloatArray {
-        return playControl?.getCurrentEqualizerBandLevels() ?: floatArrayOf()
-    }
-    
+
+    fun getCurrentEqualizerPreset(): Int = playControl?.getCurrentEqualizerPreset() ?: 0
+
+    fun getBassBoostLevel(): Int = playControl?.getBassBoostLevel() ?: 0
+
+    fun isSurroundSoundEnabled(): Boolean = playControl?.isSurroundSoundEnabled() ?: false
+
+    fun getReverbPreset(): Int = playControl?.getReverbPreset() ?: 0
+
+    fun getCurrentEqualizerBandLevels(): FloatArray = playControl?.getCurrentEqualizerBandLevels() ?: floatArrayOf()
+
     /**
      * 释放「与 Activity 生命周期绑定」的资源：定时器与进度轮询。
      *

@@ -11,6 +11,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import coil3.compose.AsyncImage
+import com.hearablemusic.player.ui.common.design.animation.HmpMotion
 import com.hearablemusic.player.ui.generated.resources.Res
 import com.hearablemusic.player.ui.generated.resources.album_art_desc
 import com.hearablemusic.player.ui.generated.resources.none
@@ -25,7 +26,7 @@ fun AlbumCover(
     shadow: Dp,
     modifier: Modifier = Modifier,
 ) {
-    Crossfade(targetState = uri, label = "AlbumArtCrossroad") {
+    Crossfade(targetState = uri, animationSpec = HmpMotion.standard(), label = "AlbumArtCrossroad") {
         AsyncImage(
             model = it,
             contentDescription = stringResource(Res.string.album_art_desc),
@@ -37,7 +38,7 @@ fun AlbumCover(
             contentScale = ContentScale.Crop,
             placeholder = painterResource(Res.drawable.none),
             error = painterResource(Res.drawable.none),
-            fallback = painterResource(Res.drawable.none)
+            fallback = painterResource(Res.drawable.none),
         )
     }
 }

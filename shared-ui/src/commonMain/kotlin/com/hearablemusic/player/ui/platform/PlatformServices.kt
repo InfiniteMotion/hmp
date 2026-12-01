@@ -48,7 +48,7 @@ enum class DirectorySelectionMode {
      * 从**已知文件夹**中挑选，平台无法给出任意路径
      * （Android —— SAF 的 tree Uri 转不成路径，故改为从媒体库已有文件夹中选择）。
      */
-    KNOWN_FOLDERS
+    KNOWN_FOLDERS,
 }
 
 /** 文件选择（ActivityResultContracts 的平台无关形态）。 */
@@ -104,7 +104,7 @@ enum class MusicWriteAccessResult {
     DENIED,
 
     /** MediaStore 中查不到该曲目文件（旧流程 music_not_found 提示场景）。 */
-    NOT_FOUND
+    NOT_FOUND,
 }
 
 /** 音乐标签编辑页平台桥：封面选图/解码 + MediaStore 写权限请求 + SAF Uri 写入（EditMusicTagsScreen 迁移引入）。 */
@@ -125,18 +125,31 @@ interface MusicTagEditService {
      * Uri 由实现内部按 filePath 反查 MediaStore）。
      */
     fun writeTagsViaSaf(filePath: String?, tags: EditableMusicTags, onResult: (Result<Unit>) -> Unit)
+
+    /**
+     * 本端**能不能**把标签写回音频文件 —— 这是能力申报，不是"应该没问题"的猜测（D2-12）。
+     *
+     * 默认 true：Android 与 Desktop 都真有写实现。iOS 覆写 false，因为那侧根本没有注册写桥
+     * （`MusicTagEditor.ios.kt` 在没有 bridge 时回 `UnsupportedOperationException`），
+     * 于是"保存"必定失败 —— 而修前 UI 无条件把表单与主按钮摆出来，
+     * 用户填完点保存只拿到一个失败弹窗，看起来像是自己填错了。
+     *
+     * 消费方：`EditMusicTagsViewModel` 把它放进 uiState，`EditMusicTagsScreen` 据此
+     * 把表单设为只读并隐藏保存按钮。**不支持要成为可见的事实，而不是一个错误码。**
+     */
+    val canWriteTags: Boolean get() = true
 }
 
 /** 触觉反馈效果（对应 Android HapticFeedbackConstants）。 */
 enum class HapticEffect {
-    TICK,          // CLOCK_TICK：微调/刻度
-    VIRTUAL_KEY,   // 虚拟按键
-    LONG_PRESS,    // 长按
+    TICK, // CLOCK_TICK：微调/刻度
+    VIRTUAL_KEY, // 虚拟按键
+    LONG_PRESS, // 长按
     CONTEXT_CLICK, // 上下文点击
-    KEYBOARD_PRESS,// 键盘按压
-    CONFIRM,       // 确认
-    REJECT,        // 拒绝/失败
-    DRAG_START,    // 拖拽起始
+    KEYBOARD_PRESS, // 键盘按压
+    CONFIRM, // 确认
+    REJECT, // 拒绝/失败
+    DRAG_START, // 拖拽起始
 }
 
 /** 触觉反馈（现 HapticFeedbackHelper 的平台无关形态；Desktop 空实现）。 */
@@ -146,6 +159,14 @@ interface HapticService {
 
 /** 悬浮歌词控制（Android 前台 Service；Desktop 空实现）。 */
 interface FloatingLyricsController {
+    /**
+     * 本端是否有真实的悬浮歌词实现。
+     *
+     * Android 有前台 Service；Desktop/iOS 目前是空壳 → false，设置页据此隐藏「悬浮歌词」tab，
+     * 避免"看起来能开、实际无效"（D4-04）。
+     */
+    val isSupported: Boolean get() = false
+
     /** 启动悬浮歌词（实现内部处理 overlay 权限检查与开关持久化之外的启动细节）。 */
     fun start()
 

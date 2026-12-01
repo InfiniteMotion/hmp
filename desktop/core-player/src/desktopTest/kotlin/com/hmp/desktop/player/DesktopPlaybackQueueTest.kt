@@ -57,7 +57,7 @@ class DesktopPlaybackQueueTest {
             currentPlaybackUseCase = CurrentPlaybackUseCase(musicRepository, playlistRepo, settings),
             playbackHistoryUseCase = PlaybackHistoryUseCase(musicRepository),
             timerUseCase = TimerUseCase(settings),
-            managePlaylistUseCase = ManagePlaylistUseCase(playlistRepo, settings),
+            managePlaylistUseCase = ManagePlaylistUseCase(playlistRepo, settings, musicRepository),
             settingsRepository = settings,
         )
         return controller to audio

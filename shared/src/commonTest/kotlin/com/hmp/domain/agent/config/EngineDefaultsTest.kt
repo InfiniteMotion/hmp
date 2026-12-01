@@ -13,8 +13,7 @@ import kotlin.test.assertTrue
 class EngineDefaultsTest {
 
     @Test
-    fun masterDefaults_stepBudgetAndTemperature() {
-        assertEquals(8, EngineDefaults.STEP_BUDGET, "单任务步数预算（总纲 7.1）")
+    fun masterDefaults_temperature() {
         assertEquals(0.7f, EngineDefaults.TEMPERATURE_MASTER)
     }
 
@@ -40,7 +39,7 @@ class EngineDefaultsTest {
         assertEquals(30_000L, EngineDefaults.EVENT_COOLDOWN_MS)
         assertEquals(600, EngineDefaults.MAX_TASK_STATE_CHARS)
         assertEquals(1_200, EngineDefaults.MAX_LIBRARY_LIST_CHARS)
-        assertEquals(6, EngineDefaults.MAX_TOOL_RESULTS_KEPT)
+        assertEquals(6_000, EngineDefaults.MAX_TOOL_RESULT_CHARS, "单条工具结果回灌上限")
     }
 
     @Test

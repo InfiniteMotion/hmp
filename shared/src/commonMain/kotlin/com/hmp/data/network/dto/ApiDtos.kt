@@ -17,7 +17,7 @@ data class OpenAiStyleRequest(
     val temperature: Float = 0.7f,
     @SerialName("response_format")
     val responseFormat: Map<String, String>? = null,
-    /** function-calling 工具定义（M2-T1，B1 协议扩展）；null 时不序列化，保持 5 家服务商兼容 */
+    /** function-calling 工具定义（M2-T1，B1 协议扩展）；null 时不序列化，保持 OpenAI 兼容端点兼容 */
     val tools: List<OpenAiTool>? = null,
     /** tool_choice：字符串（"auto"/"none"）或函数引用对象；tools 为空时省略 */
     @SerialName("tool_choice")
@@ -91,7 +91,7 @@ data class OpenAiFunctionSpec(
 data class OpenAiStyleResponse(
     val id: String? = null,
     val choices: List<OpenAiChoice>? = null,
-    val usage: OpenAiUsage? = null
+    val usage: OpenAiUsage? = null,
 )
 
 @Serializable
@@ -99,7 +99,7 @@ data class OpenAiChoice(
     val message: OpenAiMessage? = null,
     /** OpenAI 端点发 snake_case；缺 SerialName 时解码恒为 null（review 测试发现 2026-08-28） */
     @SerialName("finish_reason")
-    val finishReason: String? = null
+    val finishReason: String? = null,
 )
 
 // ========== OpenAI Compatible SSE Stream ==========
@@ -174,14 +174,14 @@ data class OpenAiPromptTokensDetails(
 
 @Serializable
 data class ModelsResponse(
-    val data: List<ModelItem>? = null
+    val data: List<ModelItem>? = null,
 )
 
 @Serializable
 data class ModelItem(
     val id: String,
     @SerialName("owned_by")
-    val ownedBy: String? = null
+    val ownedBy: String? = null,
 )
 
 // ========== Music Info Response ==========
@@ -199,5 +199,5 @@ data class MusicInfoResponse(
     val backgroundIntroduce: String = "",
     val description: String = "",
     val relevantMusic: String = "",
-    val errorInfo: String = ""
+    val errorInfo: String = "",
 )

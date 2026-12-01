@@ -60,32 +60,44 @@ internal fun testMusicInfo(id: Long, title: String = "曲目 $id"): MusicInfo = 
  */
 @Suppress("UNCHECKED_CAST")
 internal inline fun <reified T : Any> stubInterface(
+    noinline onCall: ((String, Array<out Any?>) -> Unit)? = null,
     noinline handler: (name: String) -> Any? = { null },
 ): T {
     val clazz = T::class.java
     return java.lang.reflect.Proxy.newProxyInstance(
         clazz.classLoader,
         arrayOf(clazz),
-    ) { _, method, _ ->
+    ) { _, method, args ->
+        onCall?.invoke(method.name, args ?: emptyArray())
         val custom = handler(method.name)
         if (custom != null) return@newProxyInstance custom
 
         when (val rt = method.returnType) {
             Void.TYPE -> Unit
+
             Boolean::class.javaPrimitiveType -> false
+
             Int::class.javaPrimitiveType -> 0
+
             Long::class.javaPrimitiveType -> 0L
+
             Float::class.javaPrimitiveType -> 0f
+
             Double::class.javaPrimitiveType -> 0.0
+
             else -> when {
                 // 关键：Flow 默认返回「什么也不发射」的流，而非 MutableStateFlow(null)。
                 // 否则 init 里的 collectLatest 会把 null 赋给非空的 _currentPlaylist，
                 // 且 advanceUntilIdle() 会被 init 的响应式恢复把手动添加的列表覆写掉。
                 kotlinx.coroutines.flow.Flow::class.java.isAssignableFrom(rt) ->
                     kotlinx.coroutines.flow.emptyFlow<Any?>()
+
                 List::class.java.isAssignableFrom(rt) -> emptyList<Any>()
+
                 Set::class.java.isAssignableFrom(rt) -> emptySet<Any>()
+
                 Map::class.java.isAssignableFrom(rt) -> emptyMap<Any, Any>()
+
                 else -> null
             }
         }
@@ -125,19 +137,18 @@ internal class FakePlaylistRepository(
     override suspend fun getPlaylistById(playlistId: Long): List<MusicInfo> = dbPlaylist.value
 
     override suspend fun createPlaylist(name: String): Long = 0L
-    override suspend fun removePlaylist(name: String) = Unit
+    override suspend fun getPlaylistByName(name: String): Playlist? = null
     override suspend fun removePlaylistById(id: Long) = Unit
     override suspend fun getAllPlaylists(): List<Playlist> = emptyList()
     override suspend fun getPlaylistMeta(id: Long): Playlist? = null
     override suspend fun renamePlaylist(id: Long, newName: String) = Unit
-    override suspend fun updatePlaylistCover(id: Long, coverUri: String?) = Unit
     override suspend fun updatePlaylistDescription(id: Long, description: String?) = Unit
     override suspend fun setPlaylistPinned(id: Long, isPinned: Boolean) = Unit
     override suspend fun incrementPlaylistPlayCount(id: Long) = Unit
     override suspend fun setPlaylistLastPlayedAt(id: Long, timestamp: Long) = Unit
-    override suspend fun addToPlaylist(playlistId: Long, musicId: Long, musicPath: String) = Unit
+    override suspend fun addToPlaylist(playlistId: Long, musicId: Long) = Unit
     override suspend fun removeItemFromPlaylist(musicId: Long, playlistId: Long) = Unit
-    override suspend fun reorderPlaylistItems(playlistId: Long, orderedMusicIds: List<Long>) = Unit
+    override suspend fun reorderPlaylistItems(playlistId: Long, orderedMusicIds: List<Long>) = true
     override suspend fun getPlaylistByIdList(playlistIdList: List<Long>): List<MusicInfo> = emptyList()
     override fun getAllPlaylistsFlow(): Flow<List<Playlist>> = emptyFlow()
     override suspend fun exportPlaylistsSnapshot(): PlaylistsSnapshot = PlaylistsSnapshot()
@@ -156,12 +167,17 @@ internal fun settingsRepositoryWithPlaylistId(
 ): SettingsRepository = stubInterface { name ->
     when (name) {
         "getCurrentPlaylistId" -> playlistId
+
         // loadPlaylistFromSettings 对 currentMusicId 取 .first()：默认 emptyFlow 会让它抛
         // NoSuchElementException、整段恢复被 catch 吞掉，启动后内存队列恒为空。
         "getCurrentMusicId" -> MutableStateFlow<Long?>(null)
+
         "getLikedPlaylistId" -> MutableStateFlow<Long?>(2L)
+
         "getRecentPlaylistId" -> MutableStateFlow<Long?>(3L)
+
         "getCurrentPosition" -> MutableStateFlow(0L)
+
         else -> null
     }
 }

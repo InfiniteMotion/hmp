@@ -3,20 +3,27 @@ package com.hmp.domain.agent.runtime.sub.enrich
 import com.hmp.domain.agent.enrich.EnrichHealth
 import com.hmp.domain.agent.enrich.EnrichWorkUnit
 import com.hmp.domain.agent.port.CapabilityState
+import com.hmp.domain.agent.port.LlmEvent
+import com.hmp.domain.agent.port.LlmMessage
 import com.hmp.domain.agent.runtime.AgentContextBudget
 import com.hmp.domain.agent.runtime.AgentRunState
 import com.hmp.domain.agent.runtime.ToolRegistryView
 import com.hmp.domain.music.Music
 import com.hmp.domain.music.MusicExtraTexts
 import com.hmp.domain.music.MusicInfo
+import com.hmp.domain.setting.model.AiAccessMode
 import com.hmp.domain.setting.model.AiEndpointConfig
 import com.hmp.test.fakes.FakeAgentMusicRepository
 import com.hmp.test.fakes.FakeLlmTransport
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /**
  * EnrichSubAgent 自循环编排测试（不碰真实 LLM/DB）。
@@ -36,6 +43,7 @@ class EnrichSubAgentTest {
     private class ScriptedEnrichRepo(
         workUnits: List<EnrichWorkUnit?>,
         private var health: EnrichHealth,
+        private val fetchGate: CompletableDeferred<Unit>? = null,
     ) : FakeAgentMusicRepository() {
         private val queue = workUnits.toMutableList()
         val fetchCalls: Int get() = fetchCount
@@ -48,6 +56,7 @@ class EnrichSubAgentTest {
             mixGroupSize: Int,
         ): EnrichWorkUnit? {
             fetchCount++
+            fetchGate?.await()
             return if (queue.isNotEmpty()) queue.removeAt(0) else null
         }
 
@@ -58,8 +67,7 @@ class EnrichSubAgentTest {
         }
     }
 
-    private fun song(id: Long, title: String, artist: String) =
-        MusicInfo(Music(id, title, artist, "Album", 180_000, "/$id.mp3", ""), null, null)
+    private fun song(id: Long, title: String, artist: String) = MusicInfo(Music(id, title, artist, "Album", 180_000, "/$id.mp3", ""), null, null)
 
     private fun agent(
         repo: ScriptedEnrichRepo,
@@ -78,13 +86,74 @@ class EnrichSubAgentTest {
     )
 
     @Test
+    fun beginRun_resetsRunState_butKeepsLongTermHistory() {
+        val budget = AgentContextBudget(agentId = "enrich", llmClient = FakeLlmTransport())
+        val agent = EnrichSubAgent(
+            agentId = "enrich",
+            contextBudget = budget,
+            toolRegistryView = ToolRegistryView.empty(null),
+            systemPrompt = "old-prompt",
+            musicRepository = FakeAgentMusicRepository(),
+            enrichConfig = AiEndpointConfig(isConfigured = true),
+            targetCoverage = 0.5f,
+        )
+        budget.appendMessages(listOf(LlmMessage(role = "user", content = "上一轮的上下文")))
+        val historyBefore = budget.historySize()
+        assertTrue(historyBefore > 0)
+
+        agent.beginRun(
+            targetCoverage = 0.9f,
+            systemPrompt = "new-prompt",
+            config = AiEndpointConfig(isConfigured = true, selectedModel = "new-model"),
+        )
+
+        assertEquals(AgentRunState.UNREGISTERED, agent.state(), "新一轮开始前不得残留 RUNNING / PAUSED")
+        assertEquals(EnrichProgress.IDLE, agent.getProgress(), "上一次的终态与进度计数要清零")
+        assertEquals(historyBefore, budget.historySize(), "Enrich 拥有长期记忆：history 跨运行保留")
+    }
+
+    @Test
+    fun terminalOutcomes_mapToCapabilityStatus() {
+        assertEquals(
+            CapabilityState.Status.IDLE,
+            EnrichProgress.IDLE.toCapabilityState().status,
+            "运行中 / 未启动",
+        )
+        assertEquals(
+            CapabilityState.Status.COMPLETED,
+            EnrichProgress.IDLE.copy(outcome = EnrichOutcome.COMPLETED).toCapabilityState().status,
+        )
+        assertEquals(
+            CapabilityState.Status.ERROR,
+            EnrichProgress.IDLE.copy(outcome = EnrichOutcome.FAILED).toCapabilityState().status,
+        )
+        val quota = EnrichProgress.IDLE.copy(
+            outcome = EnrichOutcome.QUOTA_EXHAUSTED,
+            phase = "额度已用完，恢复后自动继续",
+        ).toCapabilityState()
+        assertEquals(CapabilityState.Status.PAUSED, quota.status, "额度耗尽是暂时停，不是崩溃")
+        assertTrue(quota.detail.contains("额度已用完"), "原因要能被用户看到")
+        assertEquals(
+            CapabilityState.Status.IDLE,
+            EnrichProgress.IDLE.copy(outcome = EnrichOutcome.CANCELLED).toCapabilityState().status,
+        )
+    }
+
+    @Test
+    fun resolveOutcome_distinguishesQuotaFromCompletion() {
+        assertEquals(EnrichOutcome.COMPLETED, resolveOutcome(EnrichOutcome.COMPLETED, softStop = false))
+        assertEquals(EnrichOutcome.QUOTA_EXHAUSTED, resolveOutcome(EnrichOutcome.COMPLETED, softStop = true))
+        assertEquals(EnrichOutcome.CANCELLED, resolveOutcome(EnrichOutcome.CANCELLED, softStop = true))
+        assertEquals(EnrichOutcome.FAILED, resolveOutcome(EnrichOutcome.FAILED, softStop = true))
+    }
+
+    @Test
     fun initialProgress_isIdle() {
         val agent = agent(ScriptedEnrichRepo(emptyList(), EnrichHealth(0, 0, 0)))
 
-        // 逐字段断言：基类 runState 初值 PAUSED ≠ EnrichProgress.IDLE 的 UNREGISTERED
-        // —— 后者是 UI 兜底语义，二者不同源；运行时视角 getProgress() 从 PAUSED 起步
+        // 单一初值：getProgress() 与 progressState 同源，都是 EnrichProgress.IDLE
         val progress = agent.getProgress()
-        assertEquals(AgentRunState.PAUSED, progress.state, "运行时视角：基类 runState 初值 PAUSED")
+        assertEquals(AgentRunState.UNREGISTERED, progress.state)
         assertEquals(0, progress.processed)
         assertEquals(0, progress.failed)
         assertEquals(0, progress.success)
@@ -95,13 +164,56 @@ class EnrichSubAgentTest {
 
     @Test
     fun pauseResume_updatesRunState() = runTest {
-        val agent = agent(ScriptedEnrichRepo(emptyList(), EnrichHealth(0, 0, 0)))
+        val gate = CompletableDeferred<Unit>()
+        val repo = ScriptedEnrichRepo(emptyList(), EnrichHealth(0, 0, 0), fetchGate = gate)
+        val agent = agent(repo)
+        val job = launch { agent.runLoop() }
+        runCurrent()
 
         agent.pause()
         assertEquals(AgentRunState.PAUSED, agent.getProgress().state)
 
         agent.resume()
         assertEquals(AgentRunState.RUNNING, agent.getProgress().state)
+
+        job.cancelAndJoin()
+    }
+
+    @Test
+    fun schedulerPause_updatesSharedState() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val repo = ScriptedEnrichRepo(emptyList(), EnrichHealth(0, 0, 0), fetchGate = gate)
+        val agent = agent(repo)
+        val job = launch { agent.runLoop() }
+        runCurrent()
+
+        agent.markSchedulerPaused()
+        assertEquals(AgentRunState.PAUSED, agent.progressState.value.state)
+
+        agent.markSchedulerResumed()
+        assertEquals(AgentRunState.RUNNING, agent.progressState.value.state)
+
+        job.cancelAndJoin()
+    }
+
+    @Test
+    fun cancel_stillPublishesTerminalState() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val repo = ScriptedEnrichRepo(emptyList(), EnrichHealth(0, 0, 0), fetchGate = gate)
+        val agent = agent(repo)
+        val job = launch { agent.runLoop() }
+        runCurrent()
+        assertEquals(AgentRunState.RUNNING, agent.getProgress().state)
+
+        job.cancelAndJoin()
+
+        val progress = agent.getProgress()
+        assertEquals(AgentRunState.UNREGISTERED, progress.state, "取消也必须走 finish() 复位终态")
+        assertEquals(EnrichOutcome.CANCELLED, progress.outcome, "取消与正常完成必须能区分")
+        assertEquals("已停止", progress.phase)
+        assertNull(progress.currentArtist)
+        assertEquals(0, progress.chunkIndex)
+        assertEquals(0, progress.chunkTotal)
     }
 
     @Test
@@ -117,6 +229,12 @@ class EnrichSubAgentTest {
 
         val progress = agent.getProgress()
         assertEquals("完成", progress.phase, "覆盖率达标 → 验收后自退出")
+        assertEquals(EnrichOutcome.COMPLETED, progress.outcome)
+        assertEquals(
+            CapabilityState.Status.COMPLETED,
+            progress.toCapabilityState().status,
+            "达标自退要写成 COMPLETED，而不是笼统的 IDLE",
+        )
         assertEquals(AgentRunState.UNREGISTERED, progress.state)
         assertEquals(0, progress.processed)
         assertEquals(1, repo.fetchCalls, "首次拉活即见底，只拉一次")
@@ -130,7 +248,7 @@ class EnrichSubAgentTest {
             ),
             health = EnrichHealth(2, 2, 0),
         )
-        val agent = agent(repo)   // enrichConfig = null
+        val agent = agent(repo) // enrichConfig = null
 
         val job = launch { agent.runLoop() }
         job.join()
@@ -185,5 +303,83 @@ class EnrichSubAgentTest {
         assertEquals(0, progress.success)
         assertEquals(2, transport.calls.size, "预热 1 次 + 枚举 1 次：预热失败不阻断，Round 1 仍要尝试")
         assertEquals("完成", progress.phase, "LLM 持续失败也会在曲库见底后正常退出（不挂死）")
+    }
+
+/**
+     * FREE / PAID 模式（内置 Key）：单首随机 + 精简提示词。
+     *
+     * 与批量路径的分界点：**每首歌只发 1 次请求**，system prompt 是精简版，
+     * 不再有预热/自检/反思；CUSTOM 走 [EnrichSubAgentTest] 覆盖的完整 6 轮。
+     */
+    class EnrichSubAgentFreeModeTest {
+
+        private class PoolRepo(
+            private val queue: MutableList<MusicInfo>,
+            private val health: EnrichHealth,
+        ) : FakeAgentMusicRepository() {
+            val extraWrites = mutableListOf<Long>()
+            override suspend fun getUnenrichedSongs(limit: Int): List<MusicInfo> {
+                val next = queue.removeFirstOrNull() ?: return emptyList()
+                return listOf(next)
+            }
+            override suspend fun getEnrichHealth(): EnrichHealth = health
+            override suspend fun updateMusicExtraTexts(musicId: Long, texts: MusicExtraTexts) {
+                extraWrites += musicId
+            }
+        }
+
+        private fun song(id: Long, title: String) = MusicInfo(Music(id, title, "周杰伦", "Album", 180_000, "/$id.mp3", ""), null, null)
+
+        private fun agent(repo: PoolRepo, transport: FakeLlmTransport) = EnrichSubAgent(
+            agentId = "enrich",
+            contextBudget = AgentContextBudget(agentId = "enrich", llmClient = transport),
+            toolRegistryView = ToolRegistryView.empty(null),
+            systemPrompt = "long-batch-system-prompt",
+            musicRepository = repo,
+            presenceBus = null,
+            enrichConfig = AiEndpointConfig(isConfigured = true),
+            targetCoverage = 0.9f,
+            stopSignal = null,
+            accessModeProvider = { AiAccessMode.FREE },
+        )
+
+        @Test
+        fun freeMode_sendsOneCompactRequest_andWritesExtra() = runTest {
+            val json = """{"genre":["摇滚"],"mood":["热血"],"scenario":["运动"],"language":"华语","era":"2000s","description":"简介","singerIntroduce":"歌手"}"""
+            val transport = FakeLlmTransport(script = listOf(LlmEvent.TextDelta(json), LlmEvent.Completed))
+            val repo = PoolRepo(mutableListOf(song(9, "晴天")), EnrichHealth(1, 1, 0))
+
+            launch { agent(repo, transport).runLoop() }.join()
+
+            assertEquals(1, transport.calls.size, "FREE 模式：一首歌只发 1 次请求")
+            assertEquals(listOf(9L), repo.extraWrites)
+            val call = transport.calls.single()
+            assertNull(call.tools, "不带工具 schema")
+            assertTrue(call.messages.first().content.orEmpty().contains("只输出一个 JSON"), "用精简 system prompt")
+        }
+
+        @Test
+        fun freeMode_withoutConfig_countsFailure_andExits() = runTest {
+            val transport = FakeLlmTransport(script = emptyList())
+            val repo = PoolRepo(mutableListOf(song(1, "晴天")), EnrichHealth(1, 1, 0))
+            val agent = EnrichSubAgent(
+                agentId = "enrich",
+                contextBudget = AgentContextBudget(agentId = "enrich", llmClient = null),
+                toolRegistryView = ToolRegistryView.empty(null),
+                systemPrompt = "s",
+                musicRepository = repo,
+                presenceBus = null,
+                enrichConfig = null,
+                targetCoverage = 0.9f,
+                stopSignal = null,
+                accessModeProvider = { AiAccessMode.FREE },
+            )
+
+            launch { agent.runLoop() }.join()
+
+            assertEquals(1, agent.getProgress().failed)
+            assertEquals(0, agent.getProgress().success)
+            assertEquals(0, transport.calls.size, "没配置就不该发请求")
+        }
     }
 }

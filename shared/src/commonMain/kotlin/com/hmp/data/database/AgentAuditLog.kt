@@ -61,6 +61,10 @@ interface AgentAuditLogDao {
     @Query("DELETE FROM agent_audit_log")
     suspend fun deleteAll()
 
+    /** 保留窗口清理（2026-11-14）：删除早于 cutoff 的行。 */
+    @Query("DELETE FROM agent_audit_log WHERE created_at < :cutoffMillis")
+    suspend fun deleteOlderThan(cutoffMillis: Long): Int
+
     /** 审计页展示的总数 */
     @Query("SELECT COUNT(*) FROM agent_audit_log")
     suspend fun count(): Long

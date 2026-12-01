@@ -6,18 +6,28 @@ import com.hmp.domain.playlist.Playlist
 import com.hmp.domain.playlist.PlaylistItem
 import com.hmp.domain.setting.model.ListeningDuration
 import com.hmp.domain.setting.model.PlaybackHistory
-import kotlinx.serialization.Contextual
 import kotlinx.serialization.Serializable
 
 @Serializable
 data class UserBackupSnapshot(
-    val version: Int = 1,
+    val version: Int = CURRENT_VERSION,
     val createdAt: Long = 0L,
     val appSettings: AppSettingsSnapshot? = null,
     val musicUserState: MusicUserStateSnapshot = MusicUserStateSnapshot(),
     val playlists: PlaylistsSnapshot = PlaylistsSnapshot(),
-    val listeningStats: ListeningStatsSnapshot = ListeningStatsSnapshot()
-)
+    val listeningStats: ListeningStatsSnapshot = ListeningStatsSnapshot(),
+) {
+    companion object {
+        /**
+         * 当前快照格式版本（D7-12）。导入时 `snapshot.version > CURRENT_VERSION` 一律拒绝，
+         * 由 [com.hmp.domain.backup.usecase.ImportUserDataBackupUseCase] 执行。
+         *
+         * 加字段 + 升版本号是同一件事：只加字段不升版本，旧版本应用会 `ignoreUnknownKeys`
+         * 静默丢掉新字段；只升版本不加字段则是无意义的拒绝。
+         */
+        const val CURRENT_VERSION = 1
+    }
+}
 
 @Serializable
 data class AppSettingsSnapshot(
@@ -31,17 +41,16 @@ data class AppSettingsSnapshot(
     val hazeNoiseFactor: Float = 0.15f,
     val hazeTintAlpha: Float = 0.22f,
     val hazeIntensity: Float = 0f,
-    val autoBatchProcess: Boolean = true,
     val aiAccessMode: String = "FREE",
     val customAiEndpoint: String = "",
-    val customAiModel: String = ""
+    val customAiModel: String = "",
 )
 
 @Serializable
 data class MusicUserStateSnapshot(
     val userInfos: List<UserInfoSnapshot> = emptyList(),
     val extras: List<MusicExtraUserSnapshot> = emptyList(),
-    val labels: List<MusicLabelSnapshot> = emptyList()
+    val labels: List<MusicLabelSnapshot> = emptyList(),
 )
 
 @Serializable
@@ -53,7 +62,7 @@ data class UserInfoSnapshot(
     val playCount: Int? = null,
     val skippedCount: Int? = null,
     val userRating: Int? = null,
-    val inCustomPlaylistCount: Int? = null
+    val inCustomPlaylistCount: Int? = null,
 )
 
 @Serializable
@@ -65,7 +74,7 @@ data class MusicExtraUserSnapshot(
     val singerIntroduce: String? = null,
     val backgroundIntroduce: String? = null,
     val description: String? = null,
-    val relevantMusic: String? = null
+    val relevantMusic: String? = null,
 )
 
 @Serializable
@@ -77,21 +86,17 @@ data class MusicLabelSnapshot(
     val source: String? = null,
     val confidence: Double? = null,
     val createdAt: Long? = null,
-    val updatedAt: Long? = null
+    val updatedAt: Long? = null,
 )
 
 @Serializable
 data class PlaylistsSnapshot(
-    @Contextual
     val playlists: List<Playlist> = emptyList(),
-    @Contextual
-    val playlistItems: List<PlaylistItem> = emptyList()
+    val playlistItems: List<PlaylistItem> = emptyList(),
 )
 
 @Serializable
 data class ListeningStatsSnapshot(
-    @Contextual
     val listeningDurations: List<ListeningDuration> = emptyList(),
-    @Contextual
-    val playbackHistories: List<PlaybackHistory> = emptyList()
+    val playbackHistories: List<PlaybackHistory> = emptyList(),
 )

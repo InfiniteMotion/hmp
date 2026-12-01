@@ -1,7 +1,7 @@
 package com.hmp.domain.agent.runtime
 
-import kotlinx.coroutines.sync.Mutex
 import com.hmp.platform.Volatile
+import kotlinx.coroutines.sync.Mutex
 
 /**
  * Agent 停止/暂停信号——每个 Agent 构造时选一个实现。
@@ -16,14 +16,15 @@ internal interface StopSignal {
 
     /** 挂起等待（Scheduler pause 时挂起，resume 时立即恢复）——用 Mutex 实现零唤醒 */
     suspend fun waitResume()
+
+    /** 新一轮运行开始前复位门闩（单例语义）：上一次停在暂停态时不能跨运行继承。默认无操作。 */
+    fun resetForNewRun() {}
 }
 
-/** MasterAgent 用——永不暂停，只查 token/step 熔断（ReActLoop 内部也会查 stepBudget） */
-internal class AlwaysRunningStopSignal(
-    private val tokenCounter: GlobalTokenCounter? = null,
-) : StopSignal {
-    override fun shouldSoftStop(): Boolean = tokenCounter?.shouldStop() ?: false
-    override suspend fun waitResume() {}  // Master 永不暂停，空实现
+/** MasterAgent 用——永不暂停。配额耗尽由 ReActLoop 对 `quotaExhausted` 的分支处理（不发请求 + 可行动话术）。 */
+internal class AlwaysRunningStopSignal : StopSignal {
+    override fun shouldSoftStop(): Boolean = false
+    override suspend fun waitResume() {} // Master 永不暂停，空实现
 }
 
 /**
@@ -40,7 +41,7 @@ internal class AlwaysRunningStopSignal(
  * 旧版 tryLock 成功后不释放，Agent 第二个批次就自锁在自己持有的锁上（已修复）。
  *
  * 使用方式：
- *   val stopSignal = SchedulerStopSignal(tokenCounter)
+ *   val stopSignal = SchedulerStopSignal(quotaGate, "enrich")
  *   scheduler.registerAgent(AgentRegistration(
  *       agentId = "enrich",
  *       priority = ENRICH,
@@ -49,7 +50,8 @@ internal class AlwaysRunningStopSignal(
  *   ))
  */
 internal class SchedulerStopSignal(
-    private val tokenCounter: GlobalTokenCounter? = null,
+    private val quotaGate: com.hmp.domain.agent.quota.TokenQuotaGate? = null,
+    private val agentId: String = "",
 ) : StopSignal {
 
     /** 门闩：pauseRequested=true 时由 onSchedulerPaused 持锁 */
@@ -59,7 +61,7 @@ internal class SchedulerStopSignal(
     @Volatile
     private var pauseRequested: Boolean = false
 
-    override fun shouldSoftStop(): Boolean = tokenCounter?.shouldStop() ?: false
+    override fun shouldSoftStop(): Boolean = quotaGate?.isBucketExhausted(agentId) ?: false
 
     /**
      * Agent 每次循环开始时调用。
@@ -71,7 +73,7 @@ internal class SchedulerStopSignal(
     override suspend fun waitResume() {
         while (pauseRequested) {
             try {
-                pauseMutex.lock()  // ← 真正挂起，直到 Scheduler 调 onSchedulerResumed()
+                pauseMutex.lock() // ← 真正挂起，直到 Scheduler 调 onSchedulerResumed()
             } finally {
                 // lock/unlock 配对：立即释放，绝不持锁跨批次（旧版死锁根因）
                 runCatching { pauseMutex.unlock() }
@@ -93,6 +95,18 @@ internal class SchedulerStopSignal(
     /** Scheduler 状态变 RUNNING 时调（通过 AgentRegistration.onResume 回调） */
     fun onSchedulerResumed() {
         pauseRequested = false
-        try { pauseMutex.unlock() } catch (_: IllegalStateException) { /* already unlocked */ }
+        try {
+            pauseMutex.unlock()
+        } catch (_: IllegalStateException) { /* already unlocked */ }
+    }
+
+    /**
+     * 新一轮运行开始前复位（单例语义，2026-11-13）。
+     *
+     * 上一次运行若停在暂停态，门闩是锁着的；不复位的话新一轮第一轮 `waitResume()`
+     * 会直接挂住。复位后由 Scheduler 重新注册时的 onPause/onResume 决定本轮是否暂停。
+     */
+    override fun resetForNewRun() {
+        onSchedulerResumed()
     }
 }

@@ -12,8 +12,6 @@ import com.hearablemusic.player.ui.common.design.theme.HearableMusicPlayerTheme
 import com.hearablemusic.player.ui.common.pages.IntroScreen
 import com.hearablemusic.player.ui.common.util.LocalAppViewModelStoreOwner
 import com.hearablemusic.player.ui.common.util.activityViewModel
-import com.hearablemusic.player.ui.library.viewmodel.LibraryViewModel
-import com.hearablemusic.player.ui.settings.viewmodel.RecommendationViewModel
 import com.hearablemusic.player.ui.settings.viewmodel.SettingsViewModel
 import platform.UIKit.UIViewController
 
@@ -45,15 +43,11 @@ fun IosAppRootShell() {
         }
         HearableMusicPlayerTheme(darkTheme = darkTheme) {
             if (isFirstLaunch) {
-                val libraryViewModel: LibraryViewModel = activityViewModel()
-                val recommendationViewModel: RecommendationViewModel = activityViewModel()
                 IntroScreen(
                     settingsViewModel = settingsViewModel,
-                    libraryViewModel = libraryViewModel,
-                    recommendationViewModel = recommendationViewModel,
                     onFinished = {
                         settingsViewModel.saveIsFirstLaunchStatus(false)
-                    }
+                    },
                 )
             } else {
                 AppRoot(darkTheme = darkTheme)
@@ -63,5 +57,4 @@ fun IosAppRootShell() {
 }
 
 /** Swift 壳调用入口：创建完整 Compose 应用根 ViewController。 */
-fun createAppRootViewController(): UIViewController =
-    ComposeUIViewController { IosAppRootShell() }
+fun createAppRootViewController(): UIViewController = ComposeUIViewController { IosAppRootShell() }

@@ -1,8 +1,6 @@
 package com.hearablemusic.player.ui.common.dialogs.base
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -28,13 +26,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
+import com.hearablemusic.player.ui.common.design.animation.HmpMotion
+import com.hearablemusic.player.ui.common.design.metrics.LayoutConstraints
+import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
+import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
+import com.hearablemusic.player.ui.common.dialogs.viewmodel.MessageDuration
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.util.HazeRenderSettings
 import com.hearablemusic.player.ui.common.util.LocalHazeRenderSettings
-import com.hearablemusic.player.ui.common.util.hazeStyleForIntensity
-import com.hearablemusic.player.ui.common.util.hazeTintAlpha
-import com.hearablemusic.player.ui.common.dialogs.viewmodel.MessageDuration
 import com.hearablemusic.player.ui.common.util.ProvideHazeRenderSettings
+import com.hearablemusic.player.ui.common.util.hazeContainerColor
+import com.hearablemusic.player.ui.common.util.hazeStyleForIntensity
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
@@ -48,8 +51,16 @@ fun MessageToast(
     id: Long,
     hazeState: HazeState?,
     hazeRenderSettings: HazeRenderSettings? = null,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
 ) {
+    val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBar = proportional?.em(ProportionalSteps.BAR) ?: metrics.bar
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pBlock = proportional?.em(ProportionalSteps.BLOCK) ?: metrics.block
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val typo = LocalHmpTypo.current
     val resolvedHazeRenderSettings = hazeRenderSettings ?: LocalHazeRenderSettings.current
     // 每次消息变化时，重新创建可见性状态
     var visible by remember(id) { mutableStateOf(false) }
@@ -61,12 +72,12 @@ fun MessageToast(
         delay(50)
         visible = true
         isExiting = false
-        
+
         val delayMs = when (duration) {
             MessageDuration.Short -> 2000L
             MessageDuration.Long -> 4000L
         }
-        
+
         delay(delayMs)
         isExiting = true
         visible = false
@@ -78,62 +89,64 @@ fun MessageToast(
     ProvideHazeRenderSettings(settings = resolvedHazeRenderSettings) {
         AnimatedVisibility(
             visible = visible,
-            enter = fadeIn(animationSpec = tween(300)) + slideInVertically(
+            enter = fadeIn(animationSpec = HmpMotion.standard()) + slideInVertically(
                 initialOffsetY = { -100 }, // 固定的偏移量，使动画更明显
-                animationSpec = tween(300, easing = FastOutSlowInEasing)
+                animationSpec = HmpMotion.standard(),
             ),
-            exit = fadeOut(animationSpec = tween(300)) + slideOutVertically(
+            exit = fadeOut(animationSpec = HmpMotion.standard()) + slideOutVertically(
                 targetOffsetY = { if (isExiting) -100 else 100 }, // 正常退出向上，被覆盖时向下
-                animationSpec = tween(300, easing = FastOutSlowInEasing)
-            )
+                animationSpec = HmpMotion.standard(),
+            ),
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 48.dp),
-                contentAlignment = Alignment.TopCenter
+                    .padding(top = pBar),
+                contentAlignment = Alignment.TopCenter,
             ) {
                 Box(
                     modifier = Modifier
-                        .width(150.dp) // 宽度缩减一半
-                        .clip(RoundedCornerShape(30.dp)) // 扩大圆角成胶囊形状
+                        .width(LayoutConstraints.ToastMaxWidth) // 宽度缩减一半
+                        .clip(RoundedCornerShape(pBlock)) // 扩大圆角成胶囊形状
                         .then(
                             if (hazeState != null) {
                                 Modifier.hazeEffect(
                                     state = hazeState,
-                                    style = hazeStyleForIntensity()
+                                    style = hazeStyleForIntensity(),
                                 )
-                            } else Modifier
+                            } else {
+                                Modifier
+                            },
                         )
                         .background(
                             if (hazeState != null) {
-                                MaterialTheme.colorScheme.surface.copy(alpha = hazeTintAlpha())
+                                hazeContainerColor()
                             } else {
                                 MaterialTheme.colorScheme.surface
-                            }
+                            },
                         )
                         .border(
                             BorderStroke(
-                                width = 0.5.dp,
-                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.14f)
+                                width = metrics.stroke.hairline,
+                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.14f),
                             ),
-                            shape = RoundedCornerShape(30.dp)
+                            shape = RoundedCornerShape(pBlock),
                         )
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .padding(horizontal = pCozy, vertical = pBase),
                 ) {
                     Box(
                         modifier = Modifier.fillMaxWidth(),
-                        contentAlignment = Alignment.Center
+                        contentAlignment = Alignment.Center,
                     ) {
                         Column(
-                            horizontalAlignment = Alignment.CenterHorizontally
+                            horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             message.split("\n").forEach { line ->
                                 Text(
                                     text = line,
-                                    style = MaterialTheme.typography.bodyLarge,
+                                    style = typo.body,
                                     color = MaterialTheme.colorScheme.onSurface,
-                                    textAlign = TextAlign.Center
+                                    textAlign = TextAlign.Center,
                                 )
                             }
                         }

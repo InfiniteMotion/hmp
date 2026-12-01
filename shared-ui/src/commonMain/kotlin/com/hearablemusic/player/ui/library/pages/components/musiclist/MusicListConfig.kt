@@ -1,15 +1,18 @@
 package com.hearablemusic.player.ui.library.pages.components.musiclist
 
-import com.hearablemusic.player.ui.common.util.epochMillisToYearMonth
-import com.hearablemusic.player.ui.common.util.commonFormat
-import com.hearablemusic.player.ui.common.util.nowEpochMillis
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
-import com.hmp.domain.music.MusicInfo
+import com.hearablemusic.player.ui.common.design.metrics.HMPMetricTokens
+import com.hearablemusic.player.ui.common.util.commonFormat
+import com.hearablemusic.player.ui.common.util.epochMillisToYearMonth
+import com.hearablemusic.player.ui.common.util.nowEpochMillis
 import com.hmp.data.util.stringToPinyinSortKey
-import androidx.compose.foundation.layout.PaddingValues
+import com.hmp.domain.music.MusicInfo
+import com.hmp.domain.music.MusicSortKey
+import com.hmp.domain.music.SortDirection
 
 /**
  * 增强版音乐列表的入口配置，驱动头部、单项形态、编辑模式、索引跳转、滚动条与当前播放等行为。
@@ -24,7 +27,7 @@ data class MusicListConfig(
     val scrollbar: ScrollbarConfig,
     val currentPlaying: CurrentPlayingConfig,
     val callbacks: MusicListCallbacks,
-    val contentPadding: PaddingValues = PaddingValues(horizontal = 12.dp),
+    val contentPadding: PaddingValues = PaddingValues(horizontal = HMPMetricTokens.Compact.base),
     val emptyContent: (@Composable () -> Unit)? = null,
     val loadingContent: (@Composable () -> Unit)? = null,
 )
@@ -44,10 +47,10 @@ sealed class HeaderConfig {
         val trailing: (@Composable () -> Unit)? = null,
     ) : HeaderConfig()
     data class Full(
-        val selectedGenre: String,
-        val selectedOrder: String,
-        val onFilterGenreChange: (String) -> Unit,
-        val onFilterOrderChange: (String) -> Unit,
+        val selectedGenre: MusicSortKey,
+        val selectedOrder: SortDirection,
+        val onFilterGenreChange: (MusicSortKey) -> Unit,
+        val onFilterOrderChange: (SortDirection) -> Unit,
         val onOrderPlay: () -> Unit,
         val onShufflePlay: () -> Unit,
         val singleRowFilter: Boolean = false,
@@ -115,8 +118,10 @@ data class GalleryItemOptions(
  * 列表整体配置：LazyColumn 的 key、底部占位高度、是否支持长按列表项进入编辑模式。
  */
 data class ListConfig(
-    val key: (Int, MusicInfo) -> Any = { i, m -> "${m.music.id}_$i" },
-    val bottomSpacerHeight: Dp = 88.dp,
+    // key 必须跟着歌曲走，不能带 index：排序 / 置顶 / 增删都会让 index 整体位移，
+    // 使所有 key 失效并让 LazyColumn 丢弃节点状态。
+    val key: (Int, MusicInfo) -> Any = { _, m -> m.music.id },
+    val bottomSpacerHeight: Dp = HMPMetricTokens.Compact.row,
     val enableLongPressToEnterEdit: Boolean = false,
     val columns: Int = 1,
 )
@@ -166,7 +171,7 @@ data class IndexJumpConfig(
     val letters: List<Char> = ('A'..'Z').toList() + listOf('#'),
     val letterToIndex: (List<MusicInfo>) -> Map<Char, Int>,
     val smartAnchor: ((List<MusicInfo>) -> Pair<List<String>, Map<Int, Int>>)? = null,
-    val orderType: String = "ASC",
+    val orderType: SortDirection = SortDirection.ASC,
 ) {
     val isAnchorMode: Boolean get() = smartAnchor != null
 }
@@ -183,8 +188,11 @@ private fun titleToIndexLetter(title: String): Char {
     val c = title.firstOrNull() ?: return '#'
     return when {
         c in 'a'..'z' -> c.uppercaseChar()
+
         c in 'A'..'Z' -> c
+
         c in '0'..'9' -> '#'
+
         else -> {
             val pinyinKey = stringToPinyinSortKey(title)
             pinyinKey.firstOrNull()?.uppercaseChar() ?: '#'
@@ -196,8 +204,7 @@ private fun titleToIndexLetter(title: String): Char {
  * 按标题首字母/首字分组，返回「字母 -> 该组第一项在列表中的 index」映射。
  * 英文取首字母；中文取首字默认拼音首字母；数字及其他归为 #。依赖传入 [list] 的当前顺序。
  */
-fun defaultLetterToIndex(list: List<MusicInfo>): Map<Char, Int> =
-    letterToIndexByString(list) { it.music.title }
+fun defaultLetterToIndex(list: List<MusicInfo>): Map<Char, Int> = letterToIndexByString(list) { it.music.title }
 
 /**
  * 按 [getKey] 返回的字符串首字母分组，返回「字母 -> 该组第一项在列表中的 index」映射。
@@ -216,36 +223,44 @@ private const val SMART_ANCHOR_MIN = 8
 private const val SMART_ANCHOR_MAX = 16
 
 /** 升序时字母条从上到下 A–Z #，降序时 Z–A # */
-private fun lettersForOrderType(orderType: String): List<Char> =
-    if (orderType.uppercase() == "DESC") ('Z' downTo 'A').toList() + listOf('#')
-    else ('A'..'Z').toList() + listOf('#')
+private fun lettersForOrderType(orderType: SortDirection): List<Char> = if (orderType.isDescending) {
+    ('Z' downTo 'A').toList() + listOf('#')
+} else {
+    ('A'..'Z').toList() + listOf('#')
+}
 
 /**
  * 根据 [orderBy] 与 [orderType] 返回对应的索引配置。
  * title/artist/album 使用字母索引，降序时字母条为 Z–A #；duration/fileSize/playCount/id 使用锚点索引。
  */
-fun indexJumpConfigForOrderBy(orderBy: String, orderType: String = "ASC"): IndexJumpConfig {
+fun indexJumpConfigForOrderBy(
+    orderBy: MusicSortKey,
+    orderType: SortDirection = SortDirection.ASC,
+): IndexJumpConfig {
     val letters = lettersForOrderType(orderType)
     return when (orderBy) {
-        "title" -> IndexJumpConfig(
+        MusicSortKey.TITLE -> IndexJumpConfig(
             enabled = true,
             letters = letters,
             letterToIndex = ::defaultLetterToIndex,
             orderType = orderType,
         )
-        "artist" -> IndexJumpConfig(
+
+        MusicSortKey.ARTIST -> IndexJumpConfig(
             enabled = true,
             letters = letters,
             letterToIndex = { list -> letterToIndexByString(list) { it.music.artist } },
             orderType = orderType,
         )
-        "album" -> IndexJumpConfig(
+
+        MusicSortKey.ALBUM -> IndexJumpConfig(
             enabled = true,
             letters = letters,
             letterToIndex = { list -> letterToIndexByString(list) { it.music.album } },
             orderType = orderType,
         )
-        "duration" -> IndexJumpConfig(
+
+        MusicSortKey.DURATION -> IndexJumpConfig(
             enabled = true,
             letterToIndex = { emptyMap() },
             smartAnchor = { list ->
@@ -253,7 +268,8 @@ fun indexJumpConfigForOrderBy(orderBy: String, orderType: String = "ASC"): Index
             },
             orderType = orderType,
         )
-        "fileSize" -> IndexJumpConfig(
+
+        MusicSortKey.FILE_SIZE -> IndexJumpConfig(
             enabled = true,
             letterToIndex = { emptyMap() },
             smartAnchor = { list ->
@@ -265,7 +281,8 @@ fun indexJumpConfigForOrderBy(orderBy: String, orderType: String = "ASC"): Index
             },
             orderType = orderType,
         )
-        "playCount" -> IndexJumpConfig(
+
+        MusicSortKey.PLAY_COUNT -> IndexJumpConfig(
             enabled = true,
             letterToIndex = { emptyMap() },
             smartAnchor = { list ->
@@ -277,35 +294,30 @@ fun indexJumpConfigForOrderBy(orderBy: String, orderType: String = "ASC"): Index
             },
             orderType = orderType,
         )
-        "id" -> IndexJumpConfig(
+
+        MusicSortKey.ID -> IndexJumpConfig(
             enabled = true,
             letterToIndex = { emptyMap() },
             smartAnchor = { list ->
                 val dateResult = computeDateSmartAnchors(list, orderType)
                 val (labels, _) = dateResult
-                if (labels.size <= 1 && labels.getOrNull(0) == "未知") computeDateStylePositionAnchors(list, orderType)
-                else dateResult
+                if (labels.size <= 1 && labels.getOrNull(0) == "未知") {
+                    computeDateStylePositionAnchors(list, orderType)
+                } else {
+                    dateResult
+                }
             },
             orderType = orderType,
         )
-        "date" -> IndexJumpConfig(
+
+        MusicSortKey.DATE -> IndexJumpConfig(
             enabled = true,
             letterToIndex = { emptyMap() },
             smartAnchor = { list -> computeDateSmartAnchors(list, orderType) },
             orderType = orderType,
         )
-        "year" -> IndexJumpConfig(
-            enabled = true,
-            letterToIndex = { emptyMap() },
-            smartAnchor = { list -> computeDateSmartAnchors(list, orderType) },
-            orderType = orderType,
-        )
-        else -> IndexJumpConfig(
-            enabled = true,
-            letters = letters,
-            letterToIndex = ::defaultLetterToIndex,
-            orderType = orderType,
-        )
+        // "year" 分支（菜单里从来没这个键）与 else 兜底一并删掉：
+        // `when` 现在对 MusicSortKey 穷尽，加新键时必须在这里表态，不会再静默走字母档
     }
 }
 
@@ -328,7 +340,9 @@ private fun buildAnchorToIndex(
         val v = getValue(info)
         val bucket = when {
             v < anchorValues.first() -> 0
+
             v >= anchorValues.last() -> anchorValues.lastIndex
+
             else -> {
                 val i = anchorValues.indexOfFirst { it > v }
                 if (i <= 0) 0 else i - 1
@@ -382,6 +396,7 @@ private fun formatFileSize(bytes: Long): String = when {
  * 智能锚点：id（添加顺序）按位置分位，锚点数量随列表长度调整。
  * [orderType] 为 DESC 时列表为「新→旧」，锚点「早」应对应列表末尾、「末」对应列表头，故反转映射。
  */
+
 /**
  * 智能锚点标签（`早` / `1/4` / `1/2` / `3/4` / `末`）与「未知」哨兵。
  *
@@ -390,21 +405,28 @@ private fun formatFileSize(bytes: Long): String = when {
  * （`labels.getOrNull(0) == "未知"` 比较）。本地化需先拆成「内部稳定哨兵 + 显示层文案」两层，
  * 属结构改造，故延后。
  */
-private fun computeIdSmartAnchors(list: List<MusicInfo>, orderType: String = "ASC"): Pair<List<String>, Map<Int, Int>> {
+private fun computeIdSmartAnchors(
+    list: List<MusicInfo>,
+    orderType: SortDirection = SortDirection.ASC,
+): Pair<List<String>, Map<Int, Int>> {
     if (list.isEmpty()) return Pair(emptyList(), emptyMap())
     val n = list.size
     if (n <= 1) return Pair(listOf("早"), mapOf(0 to 0))
-    val anchorCount = if (n > 100) SMART_ANCHOR_MAX else when {
-        n < 20 -> 8
-        n < 40 -> 10
-        n < 60 -> 12
-        else -> SMART_ANCHOR_MAX
-    }.coerceIn(SMART_ANCHOR_MIN, SMART_ANCHOR_MAX)
+    val anchorCount = if (n > 100) {
+        SMART_ANCHOR_MAX
+    } else {
+        when {
+            n < 20 -> 8
+            n < 40 -> 10
+            n < 60 -> 12
+            else -> SMART_ANCHOR_MAX
+        }.coerceIn(SMART_ANCHOR_MIN, SMART_ANCHOR_MAX)
+    }
     val positionLabels = listOf("早", "1/4", "1/2", "3/4", "末")
     val labels = (0 until anchorCount).map { i ->
-        positionLabels.getOrElse(i) { "${i + 1}/${anchorCount}" }
+        positionLabels.getOrElse(i) { "${i + 1}/$anchorCount" }
     }
-    val desc = orderType.uppercase() == "DESC"
+    val desc = orderType.isDescending
     val map = (0 until anchorCount).associate { i ->
         val pos = (i.toLong() * (n - 1) / (anchorCount - 1).coerceAtLeast(1)).toInt().coerceIn(0, n - 1)
         val listIndex = if (desc) n - 1 - pos else pos
@@ -419,7 +441,7 @@ private fun computeIdSmartAnchors(list: List<MusicInfo>, orderType: String = "AS
  */
 private fun computeDateSmartAnchors(
     list: List<MusicInfo>,
-    orderType: String,
+    orderType: SortDirection,
 ): Pair<List<String>, Map<Int, Int>> {
     if (list.isEmpty()) return Pair(emptyList(), emptyMap())
     fun getYearMonth(info: MusicInfo): Pair<Int, Int> {
@@ -428,7 +450,7 @@ private fun computeDateSmartAnchors(
     }
     val pairs = list.map(::getYearMonth).distinct()
     if (pairs.isEmpty()) return Pair(emptyList(), emptyMap())
-    val sorted = if (orderType.uppercase() == "DESC") {
+    val sorted = if (orderType.isDescending) {
         pairs.sortedWith(compareBy({ -it.first }, { -it.second }))
     } else {
         pairs.sortedWith(compareBy({ it.first }, { it.second }))
@@ -456,7 +478,7 @@ private fun computeDateSmartAnchors(
  */
 private fun computeAddOrderYearMonthAnchors(
     list: List<MusicInfo>,
-    orderType: String,
+    orderType: SortDirection,
 ): Pair<List<String>, Map<Int, Int>> {
     if (list.isEmpty()) return Pair(emptyList(), emptyMap())
     val n = list.size
@@ -464,9 +486,11 @@ private fun computeAddOrderYearMonthAnchors(
     val endMs = nowEpochMillis()
     val startMs = endMs - 2L * 365 * 24 * 3600 * 1000
     val spanMs = (endMs - startMs).toDouble().coerceAtLeast(1.0)
-    val desc = orderType.uppercase() == "DESC"
+    val desc = orderType.isDescending
     fun virtualYearMonth(listIndex: Int): Pair<Int, Int> {
-        val ratio = if (n <= 1) 1.0 else {
+        val ratio = if (n <= 1) {
+            1.0
+        } else {
             val r = listIndex.toDouble() / (n - 1).coerceAtLeast(1)
             if (desc) 1.0 - r else r
         }
@@ -475,8 +499,11 @@ private fun computeAddOrderYearMonthAnchors(
     }
     val indexToYm = (0 until n).map { i -> i to virtualYearMonth(i) }
     val ordered = indexToYm.map { it.second }.distinct().let { distinct ->
-        if (desc) distinct.sortedWith(compareBy({ -it.first }, { -it.second }))
-        else distinct.sortedWith(compareBy({ it.first }, { it.second }))
+        if (desc) {
+            distinct.sortedWith(compareBy({ -it.first }, { -it.second }))
+        } else {
+            distinct.sortedWith(compareBy({ it.first }, { it.second }))
+        }
     }
     if (ordered.isEmpty()) return Pair(emptyList(), emptyMap())
     val labels = ordered.map { (y, m) -> if (m == 1) y.toString() else commonFormat("%02d", m) }
@@ -492,7 +519,7 @@ private fun computeAddOrderYearMonthAnchors(
  */
 private fun computeDateStylePositionAnchors(
     list: List<MusicInfo>,
-    orderType: String,
+    orderType: SortDirection,
 ): Pair<List<String>, Map<Int, Int>> {
     if (list.isEmpty()) return Pair(emptyList(), emptyMap())
     val n = list.size
@@ -500,7 +527,7 @@ private fun computeDateStylePositionAnchors(
     val anchorCount = 13
     val currentYear = epochMillisToYearMonth(nowEpochMillis()).first
     val labels = listOf(currentYear.toString()) + (1..12).map { commonFormat("%02d", it) }
-    val desc = orderType.uppercase() == "DESC"
+    val desc = orderType.isDescending
     val map = (0 until anchorCount).associate { i ->
         val pos = (i.toLong() * (n - 1) / (anchorCount - 1).coerceAtLeast(1)).toInt().coerceIn(0, n - 1)
         val listIndex = if (desc) n - 1 - pos else pos
@@ -514,9 +541,9 @@ private fun computeDateStylePositionAnchors(
  */
 data class ScrollbarConfig(
     val enabled: Boolean = false,
-    val width: Dp = 4.dp,
-    val thumbMinHeight: Dp = 24.dp,
-    val cornerRadius: Dp = 2.dp,
+    val width: Dp = HMPMetricTokens.Compact.micro,
+    val thumbMinHeight: Dp = HMPMetricTokens.Compact.section,
+    val cornerRadius: Dp = HMPMetricTokens.Compact.hair,
     val trackColor: Color? = null,
     val thumbColor: Color? = null,
 )
@@ -543,8 +570,6 @@ interface MusicListCallbacks {
     fun onAddToPlaylist(musicInfo: MusicInfo) {}
     fun onMenuClick(musicInfo: MusicInfo) {}
     fun onRemoveFromPlaylist(musicInfo: MusicInfo) {}
-    fun onMoveUp(index: Int) {}
-    fun onMoveDown(index: Int) {}
     fun onPinToTop(musicInfo: MusicInfo) {}
     fun onRemove(musicInfo: MusicInfo) {}
     fun onEnterEditMode() {}
@@ -605,20 +630,19 @@ fun playlistPresetMusicListConfig(
 /**
  * 图库/简洁列表预设：无头部、Gallery 单项、无编辑。
  */
-fun galleryPresetMusicListConfig(callbacks: MusicListCallbacks): MusicListConfig =
-    defaultMusicListConfig(callbacks).copy(
-        header = HeaderConfig.None,
-        item = ItemConfig(variant = ItemVariant.Gallery, galleryOptions = GalleryItemOptions()),
-    )
+fun galleryPresetMusicListConfig(callbacks: MusicListCallbacks): MusicListConfig = defaultMusicListConfig(callbacks).copy(
+    header = HeaderConfig.None,
+    item = ItemConfig(variant = ItemVariant.Gallery, galleryOptions = GalleryItemOptions()),
+)
 
 /**
  * 曲库/列表页预设：Full 头部（排序筛选）、Full 单项、可编辑、可选索引与滚动条。
  */
 fun libraryPresetMusicListConfig(
-    selectedGenre: String,
-    selectedOrder: String,
-    onFilterGenreChange: (String) -> Unit,
-    onFilterOrderChange: (String) -> Unit,
+    selectedGenre: MusicSortKey,
+    selectedOrder: SortDirection,
+    onFilterGenreChange: (MusicSortKey) -> Unit,
+    onFilterOrderChange: (SortDirection) -> Unit,
     onOrderPlay: () -> Unit,
     onShufflePlay: () -> Unit,
     callbacks: MusicListCallbacks,
@@ -641,3 +665,18 @@ fun libraryPresetMusicListConfig(
     indexJump = IndexJumpConfig(enabled = true, letterToIndex = ::defaultLetterToIndex),
     scrollbar = ScrollbarConfig(enabled = true),
 )
+
+/**
+ * 7.7 列表项「溢出顶栏即模糊」的局部配置（歌词式离焦，替代 haze）。
+ *
+ * [barBottomY]：顶栏底边在窗口坐标的 y；列表项顶部越过它即视为钻入顶栏、需模糊。
+ * [blurRadius]：模糊半径（dp）。null 表示未启用（其它列表页不受影响）。
+ */
+data class TopBlurConfig(
+    val barBottomY: Float,
+    val blurRadius: Float,
+    /** 触发缓冲（px）：item 顶部越过顶栏底边这么多后才开始模糊，避免刚碰到就糊。 */
+    val triggerOffsetPx: Float = 0f,
+)
+
+val LocalTopBlur = compositionLocalOf<TopBlurConfig?> { null }

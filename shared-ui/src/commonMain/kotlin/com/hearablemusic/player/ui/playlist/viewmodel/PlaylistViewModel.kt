@@ -1,50 +1,44 @@
 package com.hearablemusic.player.ui.playlist.viewmodel
 
-
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.hmp.domain.music.MusicInfo
-import com.hmp.domain.enum.LabelCategory
-import com.hmp.domain.enum.LabelName
-import com.hmp.domain.music.usecase.GetAllMusicUseCase
-import com.hmp.domain.music.usecase.MusicLabelUseCase
-import com.hmp.domain.playlist.Playlist
-import com.hmp.domain.playlist.usecase.ManagePlaylistUseCase
-import com.hmp.domain.setting.SettingsRepository
-import com.hearablemusic.player.ui.common.util.UiState
-import com.hearablemusic.player.ui.common.util.nowEpochMillis
-import com.hearablemusic.player.ui.startup.DefaultPlaylistGuard
+import com.hearablemusic.player.ui.common.util.LoadState
 import com.hearablemusic.player.ui.generated.resources.Res
-import com.hearablemusic.player.ui.generated.resources.default_list
 import com.hearablemusic.player.ui.generated.resources.default_playlist
 import com.hearablemusic.player.ui.generated.resources.heart
-import com.hearablemusic.player.ui.generated.resources.heart_list
 import com.hearablemusic.player.ui.generated.resources.recently_played
-import org.jetbrains.compose.resources.getString
+import com.hearablemusic.player.ui.playlist.userVisiblePlaylists
+import com.hearablemusic.player.ui.startup.DefaultPlaylistGuard
+import com.hmp.domain.enum.LabelCategory
+import com.hmp.domain.music.usecase.MusicLabelUseCase
+import com.hmp.domain.playlist.Playlist
+import com.hmp.domain.playlist.SystemPlaylists
+import com.hmp.domain.playlist.usecase.ManagePlaylistUseCase
+import com.hmp.domain.setting.SettingsRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.getString
 
-import kotlinx.coroutines.Job
-
-data class PlaylistScreenUiState(
-    val playlistName: String = "",
-    val playlist: UiState<List<MusicInfo>> = UiState.Idle,
-    val playlistMeta: Playlist? = null,
-    val selectedPlaylistId: Long? = null,
-    val isCustomPlaylist: Boolean = false
-)
-
+/**
+ * 歌单域的数据 VM（7.5 拆分后只剩跨屏共享的投影与动作）。
+ *
+ * 归属这里的东西必须**至少被两屏消费**：
+ * - 五组标签歌单名（列表页的标签卡片）；
+ * - 自建歌单列表 + 系统歌单 id（列表页 / 曲库页加歌 / 详情页 / 管理页）；
+ * - 「批量加歌」这一条跨屏动作（曲库页批量加入歌单）。
+ *
+ * 拆出去的屏级状态见 [PlaylistScreenViewModel] / [PlaylistManageViewModel]：
+ * 选中歌单、弹窗、管理页五态与两屏的 CRUD 动作都在各自 entry 作用域里。
+ */
 class PlaylistViewModel(
     private val managePlaylistUseCase: ManagePlaylistUseCase,
     private val musicLabelUseCase: MusicLabelUseCase,
     private val settingsRepository: SettingsRepository,
-    private val getAllMusicUseCase: GetAllMusicUseCase
 ) : ViewModel() {
 
     val genrePlaylistName = musicLabelUseCase.getLabelNamesByType(LabelCategory.GENRE)
@@ -62,48 +56,39 @@ class PlaylistViewModel(
     val eraPlaylistName = musicLabelUseCase.getLabelNamesByType(LabelCategory.ERA)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    private val _selectedPlaylistName = MutableStateFlow("")
-    val selectedPlaylistName: StateFlow<String> = _selectedPlaylistName
+    private val _userCustomPlaylistsState = MutableStateFlow<LoadState<List<Playlist>>>(LoadState.Idle)
+    val userCustomPlaylistsState: StateFlow<LoadState<List<Playlist>>> = _userCustomPlaylistsState
 
-    private val _selectedPlaylistId = MutableStateFlow<Long?>(null)
-    val selectedPlaylistId: StateFlow<Long?> = _selectedPlaylistId.asStateFlow()
+    /**
+     * 系统歌单 id（当前 / 心动 / 最近），供管理页按 id 排除（D3-17①）。
+     *
+     * 单独暴露而不是在 VM 里再算一份"管理页专用列表"：两个列表状态迟早会不同步，
+     * 而管理页要的只是"同一份数据减去几个 id"，那是纯函数 [manageablePlaylists] 的事。
+     */
+    private val _systemPlaylistIds = MutableStateFlow<Set<Long>>(emptySet())
+    val systemPlaylistIds: StateFlow<Set<Long>> = _systemPlaylistIds.asStateFlow()
 
-    private val _selectedPlaylistMeta = MutableStateFlow<Playlist?>(null)
-    val selectedPlaylistMeta: StateFlow<Playlist?> = _selectedPlaylistMeta.asStateFlow()
+    /**
+     * 三个系统歌单各自的 id：UI 在歌单空封面时据此选默认封面图
+     * （当前→default_list / 心动→heart_list / 最近→history_list）。
+     * 与 [systemPlaylistIds] 同源，只是保留区分以免 UI 再猜名字。
+     */
+    var currentPlaylistId: Long? = null
+        private set
+    var likedPlaylistId: Long? = null
+        private set
+    var recentPlaylistId: Long? = null
+        private set
 
-    private val _isCustomPlaylist = MutableStateFlow(false)
-    val isCustomPlaylist: StateFlow<Boolean> = _isCustomPlaylist.asStateFlow()
+    init {
+        initializeDefaultPlaylists()
+        // 唯一一条歌单订阅：原来每个动作后都调一次 loadUserCustomPlaylists()，
+        // 而每次调用都新起一个永不结束的 collector（同一份库被订阅 N 份）。
+        // 现在 Room 的 getAllPlaylistsFlow 是唯一来源，增删改自动回流。
+        observePlaylists()
+    }
 
-    private val _selectedPlaylistState = MutableStateFlow<UiState<List<MusicInfo>>>(UiState.Idle)
-    val selectedPlaylistState: StateFlow<UiState<List<MusicInfo>>> = _selectedPlaylistState
-
-    val playlistUiState: StateFlow<PlaylistScreenUiState> = combine(
-        _selectedPlaylistName,
-        _selectedPlaylistState,
-        _selectedPlaylistMeta,
-        _selectedPlaylistId,
-        _isCustomPlaylist
-    ) { name, playlistState, meta, id, isCustom ->
-        PlaylistScreenUiState(
-            playlistName = name,
-            playlist = playlistState,
-            playlistMeta = meta,
-            selectedPlaylistId = id,
-            isCustomPlaylist = isCustom
-        )
-    }.stateIn(
-        viewModelScope,
-        SharingStarted.WhileSubscribed(5000),
-        PlaylistScreenUiState()
-    )
-
-    private val _userCustomPlaylistsState = MutableStateFlow<UiState<List<Playlist>>>(UiState.Idle)
-    val userCustomPlaylistsState: StateFlow<UiState<List<Playlist>>> = _userCustomPlaylistsState
-
-    private val _allMusicForAddPickerState = MutableStateFlow<UiState<List<MusicInfo>>>(UiState.Idle)
-    val allMusicForAddPickerState: StateFlow<UiState<List<MusicInfo>>> = _allMusicForAddPickerState
-
-    fun initializeDefaultPlaylists() {
+    private fun initializeDefaultPlaylists() {
         viewModelScope.launch {
             // 判据已升级（原为 id==null 才建）：id 指向的 DB 行不存在也算失效——
             // destructive migration 清库后 DataStore 残留旧 id 会让旧判据永远不触发。
@@ -116,263 +101,29 @@ class PlaylistViewModel(
         }
     }
 
-    init {
-        initializeDefaultPlaylists()
-        loadUserCustomPlaylists()
-    }
-
-    fun loadUserCustomPlaylists() {
+    private fun observePlaylists() {
         viewModelScope.launch {
             managePlaylistUseCase.getAllPlaylistsFlow()
                 .catch {
-                    _userCustomPlaylistsState.value = UiState.Error(it.message ?: "Failed to load playlists")
+                    _userCustomPlaylistsState.value = LoadState.Error(it.message ?: "Failed to load playlists")
                 }
                 .collect { all ->
-                    val playlists = all.filter { it.songCount > 0 }
+                    // 口径只有一份：见 `UserPlaylistVisibility.kt`（D3-06 / D3-17①）
+                    currentPlaylistId = settingsRepository.getCurrentPlaylistId()
+                    likedPlaylistId = settingsRepository.getLikedPlaylistId()
+                    recentPlaylistId = settingsRepository.getRecentPlaylistId()
+                    _systemPlaylistIds.value = SystemPlaylists.ids(
+                        currentId = currentPlaylistId,
+                        likedId = likedPlaylistId,
+                        recentId = recentPlaylistId,
+                    )
+                    val playlists = userVisiblePlaylists(all)
                     _userCustomPlaylistsState.value = if (playlists.isEmpty()) {
-                        UiState.Empty
+                        LoadState.Empty
                     } else {
-                        UiState.Success(playlists)
+                        LoadState.Success(playlists)
                     }
                 }
         }
     }
-
-    private var currentPlaylistJob: Job? = null
-
-    fun loadPlaylistById(playlistId: Long) {
-        currentPlaylistJob?.cancel()
-        _selectedPlaylistId.value = playlistId
-        _selectedPlaylistState.value = UiState.Loading
-
-        currentPlaylistJob = viewModelScope.launch {
-            val meta = managePlaylistUseCase.getPlaylistMeta(playlistId)
-            _selectedPlaylistMeta.value = meta
-            _selectedPlaylistName.value = meta?.name ?: ""
-            val currentId = settingsRepository.getCurrentPlaylistId()
-            val likedId = settingsRepository.getLikedPlaylistId()
-            val recentId = settingsRepository.getRecentPlaylistId()
-            _isCustomPlaylist.value = playlistId != currentId && playlistId != likedId && playlistId != recentId
-
-            managePlaylistUseCase.getMusicInfoInPlaylist(playlistId)
-                .catch {
-                    _selectedPlaylistState.value = UiState.Error(it.message ?: "Failed to load playlist")
-                }
-                .collect {
-                    if (_selectedPlaylistId.value == playlistId) {
-                        _selectedPlaylistState.value = if (it.isEmpty()) {
-                            UiState.Empty
-                        } else {
-                            UiState.Success(it)
-                        }
-                    }
-                }
-        }
-    }
-
-    private fun refreshSelectedPlaylistMeta() {
-        val id = _selectedPlaylistId.value ?: return
-        viewModelScope.launch {
-            val meta = managePlaylistUseCase.getPlaylistMeta(id)
-            _selectedPlaylistMeta.value = meta
-            meta?.name?.let { _selectedPlaylistName.value = it }
-        }
-    }
-
-    fun createPlaylistAsync(name: String, onCreated: (Long) -> Unit) {
-        viewModelScope.launch {
-            val id = managePlaylistUseCase.createPlaylist(name)
-            loadUserCustomPlaylists()
-            onCreated(id)
-        }
-    }
-
-    fun renamePlaylist(id: Long, newName: String) {
-        viewModelScope.launch {
-            managePlaylistUseCase.renamePlaylist(id, newName)
-            if (_selectedPlaylistId.value == id) {
-                _selectedPlaylistName.value = newName
-                refreshSelectedPlaylistMeta()
-            }
-            loadUserCustomPlaylists()
-        }
-    }
-
-    fun deletePlaylist(id: Long) {
-        viewModelScope.launch {
-            managePlaylistUseCase.removePlaylistById(id)
-            _selectedPlaylistId.value = null
-            _selectedPlaylistMeta.value = null
-            _selectedPlaylistName.value = ""
-            _selectedPlaylistState.value = UiState.Idle
-            _isCustomPlaylist.value = false
-            loadUserCustomPlaylists()
-        }
-    }
-
-    fun removeItemFromPlaylist(musicId: Long, playlistId: Long) {
-        viewModelScope.launch {
-            managePlaylistUseCase.removeItemFromPlaylist(musicId, playlistId)
-            if (playlistId == _selectedPlaylistId.value) refreshSelectedPlaylistMeta()
-            loadUserCustomPlaylists()
-        }
-    }
-
-    fun addItemToPlaylist(playlistId: Long, musicId: Long, musicPath: String) {
-        viewModelScope.launch {
-            managePlaylistUseCase.addToPlaylist(playlistId, musicId, musicPath)
-            if (playlistId == _selectedPlaylistId.value) refreshSelectedPlaylistMeta()
-            loadUserCustomPlaylists()
-        }
-    }
-
-    fun addItemsToPlaylist(
-        playlistId: Long,
-        items: List<Pair<Long, String>>,
-        onComplete: (() -> Unit)? = null
-    ) {
-        viewModelScope.launch {
-            items.forEach { (musicId, musicPath) ->
-                managePlaylistUseCase.addToPlaylist(playlistId, musicId, musicPath)
-            }
-            if (playlistId == _selectedPlaylistId.value) {
-                refreshSelectedPlaylistMeta()
-            }
-            loadUserCustomPlaylists()
-            onComplete?.invoke()
-        }
-    }
-
-    fun loadAllMusicForAddPicker(onLoaded: ((List<MusicInfo>) -> Unit)? = null) {
-        viewModelScope.launch {
-            _allMusicForAddPickerState.value = UiState.Loading
-            try {
-                val allMusic = getAllMusicUseCase("title", "ASC")
-                _allMusicForAddPickerState.value = if (allMusic.isEmpty()) {
-                    UiState.Empty
-                } else {
-                    UiState.Success(allMusic)
-                }
-                onLoaded?.invoke(allMusic)
-            } catch (e: Exception) {
-                _allMusicForAddPickerState.value = UiState.Error(e.message ?: "Failed to load music")
-            }
-        }
-    }
-
-    fun reorderPlaylistItems(playlistId: Long, orderedMusicIds: List<Long>) {
-        viewModelScope.launch {
-            managePlaylistUseCase.reorderPlaylistItems(playlistId, orderedMusicIds)
-            if (playlistId == _selectedPlaylistId.value) refreshSelectedPlaylistMeta()
-            loadUserCustomPlaylists()
-        }
-    }
-
-    fun recordPlaylistPlay(playlistId: Long) {
-        viewModelScope.launch {
-            managePlaylistUseCase.incrementPlaylistPlayCount(playlistId)
-            managePlaylistUseCase.setPlaylistLastPlayedAt(playlistId, nowEpochMillis())
-            if (playlistId == _selectedPlaylistId.value) refreshSelectedPlaylistMeta()
-        }
-    }
-
-    fun updatePlaylistCover(id: Long, coverUri: String?) {
-        viewModelScope.launch {
-            managePlaylistUseCase.updatePlaylistCover(id, coverUri)
-            if (id == _selectedPlaylistId.value) refreshSelectedPlaylistMeta()
-            loadUserCustomPlaylists()
-        }
-    }
-
-    fun updatePlaylistDescription(id: Long, description: String?) {
-        viewModelScope.launch {
-            managePlaylistUseCase.updatePlaylistDescription(id, description)
-            if (id == _selectedPlaylistId.value) refreshSelectedPlaylistMeta()
-            loadUserCustomPlaylists()
-        }
-    }
-
-    fun setPlaylistPinned(id: Long, isPinned: Boolean) {
-        viewModelScope.launch {
-            managePlaylistUseCase.setPlaylistPinned(id, isPinned)
-            if (id == _selectedPlaylistId.value) refreshSelectedPlaylistMeta()
-            loadUserCustomPlaylists()
-        }
-    }
-
-    fun getSelectedPlaylist(label: LabelName) {
-        currentPlaylistJob?.cancel()
-        _selectedPlaylistId.value = null
-        _selectedPlaylistMeta.value = null
-        _selectedPlaylistName.value = label.name
-        _selectedPlaylistState.value = UiState.Loading
-        viewModelScope.launch {
-            try {
-                val musicList = musicLabelUseCase.getMusicListByLabel(label)
-                _selectedPlaylistState.value = if (musicList.isEmpty()) {
-                    UiState.Empty
-                } else {
-                    UiState.Success(musicList)
-                }
-            } catch (e: Exception) {
-                _selectedPlaylistState.value = UiState.Error(e.message ?: "Failed to load playlist")
-            }
-        }
-    }
-
-    fun getSelectedPlaylist(label: String) {
-        currentPlaylistJob?.cancel()
-        _selectedPlaylistName.value = label
-        _selectedPlaylistState.value = UiState.Loading
-        viewModelScope.launch {
-            val id = when (label) {
-                getString(Res.string.default_list) -> settingsRepository.getCurrentPlaylistId()
-                getString(Res.string.heart_list) -> settingsRepository.getLikedPlaylistId()
-                getString(Res.string.recently_played) -> settingsRepository.getRecentPlaylistId()
-                else -> null
-            }
-            if (id != null) {
-                _selectedPlaylistId.value = id
-                val currentId = settingsRepository.getCurrentPlaylistId()
-                val likedId = settingsRepository.getLikedPlaylistId()
-                val recentId = settingsRepository.getRecentPlaylistId()
-                _isCustomPlaylist.value = id != currentId && id != likedId && id != recentId
-                _selectedPlaylistMeta.value = managePlaylistUseCase.getPlaylistMeta(id)
-
-                managePlaylistUseCase.getMusicInfoInPlaylist(id)
-                    .catch {
-                        _selectedPlaylistState.value = UiState.Error(it.message ?: "Failed to load playlist")
-                    }
-                    .collect {
-                        if (_selectedPlaylistId.value == id) {
-                            _selectedPlaylistState.value = if (it.isEmpty()) {
-                                UiState.Empty
-                            } else {
-                                UiState.Success(it)
-                            }
-                        }
-                    }
-                return@launch
-            }
-            _selectedPlaylistId.value = null
-            _selectedPlaylistMeta.value = null
-            _isCustomPlaylist.value = false
-            val labelEnum = LabelName.match(label)
-            if (labelEnum != null) {
-                try {
-                    val musicList = musicLabelUseCase.getMusicListByLabel(labelEnum)
-                    _selectedPlaylistState.value = if (musicList.isEmpty()) {
-                        UiState.Empty
-                    } else {
-                        UiState.Success(musicList)
-                    }
-                } catch (e: Exception) {
-                    _selectedPlaylistState.value = UiState.Error(e.message ?: "Failed to load playlist")
-                }
-            } else {
-                _selectedPlaylistState.value = UiState.Empty
-            }
-        }
-    }
-
 }

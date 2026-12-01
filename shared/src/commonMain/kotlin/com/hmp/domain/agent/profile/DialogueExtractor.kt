@@ -67,7 +67,10 @@ object DialogueExtractor {
                 只输出 JSON，不要其他文字。
             """.trimIndent(),
         ),
-        LlmMessage(role = "user", content = userMessage),
+        LlmMessage(
+            role = "user",
+            content = com.hmp.domain.agent.port.PromptSafety.block(userMessage, label = "user_message"),
+        ),
     )
 
     /** 抽取结果（已过闸门：谓词在闭集内、值已消毒）。 */

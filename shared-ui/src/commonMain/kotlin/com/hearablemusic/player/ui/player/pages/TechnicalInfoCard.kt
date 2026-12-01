@@ -1,6 +1,5 @@
 package com.hearablemusic.player.ui.player.pages
 
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,38 +9,44 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color.Companion.Transparent
-import androidx.compose.ui.unit.dp
-import com.hmp.domain.music.MusicExtra
 import com.hearablemusic.player.ui.common.components.base.HMPCard
-import com.hearablemusic.player.ui.common.design.dimens.LocalHMPDimens
+import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
+import com.hearablemusic.player.ui.common.design.typography.LocalHmpTypo
+import com.hearablemusic.player.ui.common.design.typography.medium
+import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
+import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.generated.resources.Res
 import com.hearablemusic.player.ui.generated.resources.bitrate
 import com.hearablemusic.player.ui.generated.resources.file_size
 import com.hearablemusic.player.ui.generated.resources.format
 import com.hearablemusic.player.ui.generated.resources.sample_rate
+import com.hmp.domain.music.MusicExtra
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
 fun TechnicalInfoCard(
     extra: MusicExtra?,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
+    val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
     HMPCard(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(LocalHMPDimens.current.corner.sm),
-        contentPadding = Modifier.padding(16.dp)
+        shape = RoundedCornerShape(pBase),
+        contentPadding = Modifier.padding(pCozy),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(pCompact)) {
             // 第一行：比特率和采样率
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 extra?.bitRate?.let {
                     TechnicalInfoItem(stringResource(Res.string.bitrate), "$it kbps")
@@ -54,7 +59,7 @@ fun TechnicalInfoCard(
             // 第二行：文件大小和格式
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 extra?.fileSize?.let {
                     TechnicalInfoItem(stringResource(Res.string.file_size), formatFileSize(it))
@@ -70,21 +75,26 @@ fun TechnicalInfoCard(
 @Composable
 private fun TechnicalInfoItem(
     label: String,
-    value: String
+    value: String,
 ) {
-    Row (
-        horizontalArrangement = Arrangement.SpaceBetween
+    val metrics = LocalHmpMetrics.current
+    // 7.7 比例布局：scope 为空时逐项回退旧 token
+    val proportional = LocalProportionalScope.current
+    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
+    val typo = LocalHmpTypo.current
+    Row(
+        horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            style = typo.footnote.medium(),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(modifier = Modifier.width(8.dp))
+        Spacer(modifier = Modifier.width(pCompact))
         Text(
             text = value,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurface
+            style = typo.caption,
+            color = MaterialTheme.colorScheme.onSurface,
         )
     }
 }

@@ -57,8 +57,7 @@ class BatchBToolsTest {
         }
     }
 
-    private fun song(id: Long, title: String, artist: String, album: String = "Album$id") =
-        MusicInfo(Music(id, title, artist, album, 180_000, "/$id.mp3", ""), null, null)
+    private fun song(id: Long, title: String, artist: String, album: String = "Album$id") = MusicInfo(Music(id, title, artist, album, 180_000, "/$id.mp3", ""), null, null)
 
     private fun jsonArgs(vararg pairs: Pair<String, Any>): JsonObject = buildJsonObject {
         pairs.forEach { (key, value) ->
@@ -223,11 +222,31 @@ class BatchBToolsTest {
     // ───────────── agent_budget ─────────────
 
     @Test
-    fun agentBudget_reportsPlaceholderSnapshot() = runTest {
+    fun agentBudget_withoutProvider_failsExplicitly() = runTest {
         val result = AgentBudgetTool(Fixture().deps).execute(jsonArgs())
 
+        assertFalse(result.success, "未接线的配额工具必须明确失败，而不是编造数字")
+        assertTrue("未接线" in result.summary)
+    }
+
+    @Test
+    fun agentBudget_reportsRealQuotaSnapshot() = runTest {
+        val deps = Fixture().deps.copy(
+            quotaSnapshotProvider = {
+                com.hmp.domain.agent.quota.QuotaSnapshot(
+                    mode = com.hmp.domain.setting.model.AiAccessMode.FREE,
+                    totalCap = 100L,
+                    totalUsed = 40L,
+                    bucketCaps = mapOf(com.hmp.domain.agent.quota.QuotaBucket.MASTER to 40L),
+                    bucketUsed = mapOf(com.hmp.domain.agent.quota.QuotaBucket.MASTER to 10L),
+                )
+            },
+        )
+        val result = AgentBudgetTool(deps).execute(jsonArgs())
+
         assertTrue(result.success)
-        assertTrue("Agent 配额" in result.summary, "占位实现也要给出可读快照")
+        assertTrue("总用量：已用 40 / 上限 100" in result.summary, "应回真实总量，实际：${result.summary}")
+        assertTrue("master：已用 10 / 上限 40" in result.summary, "应回真实分桶，实际：${result.summary}")
     }
 
     // ───────────── song_tag_user_add / song_tag_user_remove ─────────────

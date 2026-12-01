@@ -3,6 +3,7 @@ package com.hmp.data.database
 import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
@@ -12,7 +13,10 @@ import kotlinx.coroutines.flow.Flow
 
 @Entity(
     tableName = "musicLabel",
-    primaryKeys = ["musicId", "label"]
+    primaryKeys = ["musicId", "label"],
+    // v10（D2-07）：主键是 (musicId, label)，label 在第二列 —— 主键前缀索引帮不了
+    // `WHERE label = :label` / 按 type / source 的筛选，所以这三条要单独建。
+    indices = [Index("label"), Index("type"), Index("source")],
 )
 data class MusicLabel(
     val musicId: Long,
@@ -30,7 +34,6 @@ data class MusicLabel(
     val updatedAt: Long? = null,
 )
 
-
 @Dao
 interface MusicLabelDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -39,31 +42,41 @@ interface MusicLabelDao {
     @Query("SELECT * FROM musicLabel WHERE musicId = :musicId")
     suspend fun getLabelsById(musicId: Long): List<MusicLabel>
 
-    @Query("""
+    @Query(
+        """
     SELECT label
     FROM musicLabel
     WHERE type = :type
     GROUP BY label
     ORDER BY COUNT(*) DESC
-""")
+""",
+    )
     fun getLabelsByType(type: LabelCategory): Flow<List<LabelName>>
 
-    @Query("""
+    // R27：默认不设上限。此前默认 LIMIT 100 且无 ORDER BY —— 不传 limit 的调用点
+    // 会被静默截断成 100 条，且取哪 100 条由存储顺序决定（同一次查询两次结果可不同）。
+    // 需要截断的调用点显式传 limit（Radio 预算取数、Hello 候选数等）。
+    @Query(
+        """
     SELECT musicId
     FROM musicLabel
     WHERE label = :label
+    ORDER BY musicId ASC
     LIMIT :limit
-""")
-    suspend fun getMusicIdListByType(label: LabelName, limit: Int = 100): List<Long>
+""",
+    )
+    suspend fun getMusicIdListByType(label: LabelName, limit: Int = Int.MAX_VALUE): List<Long>
 
     /** SQL GROUP BY 查 top N label（替代 getAllLabels + 内存 groupBy）。 */
-    @Query("""
+    @Query(
+        """
     SELECT label, COUNT(*) as cnt
     FROM musicLabel
     GROUP BY label
     ORDER BY cnt DESC
     LIMIT :limit
-""")
+""",
+    )
     suspend fun getTopLabels(limit: Int): List<LabelCountPair>
 
     /**
@@ -87,7 +100,8 @@ interface MusicLabelDao {
      * 窗口内 Top N 标签（按窗口内播放次数加权）。
      * JOIN PlaybackHistory 只统计窗口内被播放过的标签。
      */
-    @Query("""
+    @Query(
+        """
         SELECT l.label AS label, COUNT(h.id) AS cnt
         FROM musicLabel l
         INNER JOIN PlaybackHistory h ON h.musicId = l.musicId
@@ -95,7 +109,8 @@ interface MusicLabelDao {
         GROUP BY l.label
         ORDER BY cnt DESC
         LIMIT :limit
-    """)
+    """,
+    )
     suspend fun getTopLabelsSince(cutoff: Long, category: LabelCategory, limit: Int): List<LabelCountPair>
 }
 
