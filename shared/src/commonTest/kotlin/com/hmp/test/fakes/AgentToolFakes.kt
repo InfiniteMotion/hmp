@@ -57,6 +57,7 @@ open class FakeAgentMusicRepository : MusicRepository {
         it.music.title.contains(query, ignoreCase = true) || it.music.artist.contains(query, ignoreCase = true)
     }
     override suspend fun getRandomMusicInfoWithMissingExtra(): MusicInfo? = null
+
     /** 心动状态（2026-11-30）：供「心动列表 ↔ liked」联动测试断言。 */
     val likedStatus = mutableMapOf<Long, Boolean>()
 

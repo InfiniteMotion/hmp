@@ -51,9 +51,9 @@ import com.hearablemusic.player.ui.common.util.HAZE_MODE_CUSTOM
 import com.hearablemusic.player.ui.common.util.HAZE_MODE_PRESET
 import com.hearablemusic.player.ui.common.util.HazeMaterialPreset
 import com.hearablemusic.player.ui.common.util.activityViewModel
+import com.hearablemusic.player.ui.common.util.hazeContainerColor
 import com.hearablemusic.player.ui.common.util.hazeMaterialPresetFromValue
 import com.hearablemusic.player.ui.common.util.hazeStyleForIntensity
-import com.hearablemusic.player.ui.common.util.hazeContainerColor
 import com.hearablemusic.player.ui.common.util.rememberHapticFeedback
 import com.hearablemusic.player.ui.generated.resources.Res
 import com.hearablemusic.player.ui.generated.resources.haze_blur_radius_label

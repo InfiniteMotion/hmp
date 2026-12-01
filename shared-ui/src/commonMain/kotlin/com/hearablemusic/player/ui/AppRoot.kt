@@ -384,8 +384,8 @@ fun AppRoot(darkTheme: Boolean) {
                         ) {
                             val contentModifier = Modifier
                                 .padding(it)
-                                // 顶部让位（状态栏 + Desktop 标题栏）已并入 ShellInsets.topInset 由各页消费；
-                                // 整页不再统一 padding，否则 Gallery 等的顶栏离焦区画不进标题栏之下。
+                            // 顶部让位（状态栏 + Desktop 标题栏）已并入 ShellInsets.topInset 由各页消费；
+                            // 整页不再统一 padding，否则 Gallery 等的顶栏离焦区画不进标题栏之下。
 
                             val coroutineScope = rememberCoroutineScope()
 

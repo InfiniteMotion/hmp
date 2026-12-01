@@ -288,7 +288,6 @@ fun AIScreen(
                     onClearMemoryDismissed = onClearMemoryDismissed,
                     onClearAllMemory = onClearAllMemory,
                 )
-
             }
         }
     }

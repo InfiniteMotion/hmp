@@ -37,8 +37,8 @@ import com.hearablemusic.player.ui.common.design.metrics.LocalHmpMetrics
 import com.hearablemusic.player.ui.common.layout.LocalProportionalScope
 import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.util.LocalAppHazeState
-import com.hearablemusic.player.ui.common.util.hazeStyleForIntensity
 import com.hearablemusic.player.ui.common.util.hazeContainerColor
+import com.hearablemusic.player.ui.common.util.hazeStyleForIntensity
 import com.hmp.domain.music.MusicInfo
 import dev.chrisbanes.haze.hazeEffect
 
