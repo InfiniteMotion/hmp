@@ -9,9 +9,9 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
         #if DEBUG
-        KermitInitKt.initKermitForIos(isReleaseBuild: false)
+        KermitInitKt.doInitKermitForIos(isReleaseBuild: false)
         #else
-        KermitInitKt.initKermitForIos(isReleaseBuild: true)
+        KermitInitKt.doInitKermitForIos(isReleaseBuild: true)
         #endif
         requestMusicLibraryPermission()
         ensureDocumentsFolderVisible()

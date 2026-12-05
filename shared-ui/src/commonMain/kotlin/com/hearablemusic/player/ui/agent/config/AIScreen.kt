@@ -724,7 +724,7 @@ private fun CustomConfigContent(
  * 自定义模式的用量限额（T6）。语义与 `TokenQuotaGate` 对齐：
  * - 关掉开关 = 完全不限；
  * - 全局 / 每个 Agent 留空 = 该项不限；
- * - 窗口是**每日**（免费模式才是总额 100M，两者不混）。
+ * - 窗口是**每日**（免费模式才是总额 10M，两者不混）。
  */
 @Composable
 private fun TokenLimitsCard(

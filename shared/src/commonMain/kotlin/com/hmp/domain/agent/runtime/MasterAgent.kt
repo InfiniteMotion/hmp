@@ -949,6 +949,12 @@ class MasterAgent internal constructor(
             accessModeProvider = {
                 settingsRepo?.getAiAccessMode() ?: com.hmp.domain.setting.model.AiAccessMode.CUSTOM
             },
+            // 提示词流程三态开关：实例常驻，闭包实时读最新策略配置（下轮启动生效）。
+            promptModeProvider = {
+                com.hmp.domain.agent.runtime.sub.enrich.EnrichPromptMode.fromStored(
+                    enrichPolicyConfig.resolvedFor("enrich").runtimeParams.enrichPromptMode,
+                )
+            },
         )
         installSubAgent("enrich", enrichAgent)
 

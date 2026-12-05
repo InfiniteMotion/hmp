@@ -134,10 +134,10 @@ class FilePickerServiceImpl(private val context: Context) : FilePickerService {
         openBackupLauncher?.launch(arrayOf("application/json"))
     }
 
-    // Android 不支持选择任意文件系统目录：SAF（OpenDocumentTree）返回的是 tree Uri，
-    // **无法**转成 scanDirectoryConfig 所需的文件系统路径（配置存的是 `File(path)` 语义）。
-    // 故目录添加改用「从系统媒体库已知文件夹中选择」——由 LibrarySettingsScreen 依据本标识切换。
-    override val directorySelectionMode: DirectorySelectionMode = DirectorySelectionMode.KNOWN_FOLDERS
+    // Android 用 MediaStore 全量索引，不需要自定义扫描目录；目录级管理由曲库设置页的
+    // 「隐藏 / 恢复文件夹」承担（按 isDeleted 分组），比路径过滤更贴合用户意图。
+    // 故整块目录管理区块不渲染（与 iOS 一致）。
+    override val directorySelectionMode: DirectorySelectionMode = DirectorySelectionMode.UNSUPPORTED
 
     override fun pickDirectory(onResult: (String?) -> Unit) = onResult(null)
 

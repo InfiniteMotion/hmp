@@ -50,7 +50,7 @@ class HMPMediaSession {
         currentDurationMs = musicInfo.music.duration
 
         let avPlayer = MusicPlayerController.shared.engine.avPlayer
-        HmpLog.d(HmpTag.mediaNowPlaying, "📺 onTrackChanged: title=\(musicInfo.music.title), avPlayer=\(avPlayer != nil ? ")
+        HmpLog.d(HmpTag.mediaNowPlaying, "📺 onTrackChanged: title=\(musicInfo.music.title), avPlayer=\(avPlayer != nil ? "exists" : "nil"), isCurrentlyPlaying=\(isCurrentlyPlaying)")
 
         nowPlayingInfo.setupNowPlayingSession(with: avPlayer)
 

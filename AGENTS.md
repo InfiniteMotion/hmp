@@ -45,7 +45,7 @@ Hearable Music Player：纯本地跨平台音乐播放器，Android / Desktop / 
 
 ```bash
 ./gradlew syncVersion     # release.toml → 所有派生点
-./gradlew preflight       # checkVersion + checkReleaseConsistency + checkDesignTokens + testAll
+./gradlew preflight       # checkVersion + checkReleaseConsistency + checkDesignTokens + checkKtlint + testAll
 ./gradlew release         # 产物进 releases/
 ```
 

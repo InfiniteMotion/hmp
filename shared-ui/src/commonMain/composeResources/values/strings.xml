@@ -618,6 +618,10 @@
     <string name="agent_cfg_playlist_len">Playlist Length</string>
     <string name="agent_cfg_count_tracks">%1$d tracks</string>
     <string name="agent_cfg_target_cov">Target Coverage</string>
+    <string name="agent_cfg_prompt_mode">Prompt Pipeline</string>
+    <string name="agent_cfg_prompt_mode_follow">Follow plan</string>
+    <string name="agent_cfg_prompt_mode_compact">Compact (1 call)</string>
+    <string name="agent_cfg_prompt_mode_full">Full (6 rounds)</string>
     <string name="agent_cfg_radio_params">Radio Params</string>
     <string name="agent_cfg_target_count">Target Track Count</string>
     <string name="agent_cfg_auto_renew">Auto Renew</string>
@@ -822,6 +826,8 @@
     <string name="no_scan_directories">None specified — default locations will be scanned</string>
     <string name="no_blocked_directories">No folders excluded</string>
     <string name="add_directory">Add folder</string>
+    <string name="add_music_files">Add music files</string>
+    <string name="add_music_files_hint">Choose audio files to import into your library</string>
     <string name="pick_folder_from_library">Pick a folder from your library</string>
     <string name="directory_rescan_hint">Changes trigger an automatic rescan</string>
     <string name="intro_skip_permission">Not now</string>

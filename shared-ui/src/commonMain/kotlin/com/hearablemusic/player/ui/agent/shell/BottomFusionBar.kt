@@ -26,10 +26,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -57,6 +58,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -70,6 +72,8 @@ import com.hearablemusic.player.ui.common.layout.WindowWidthSizeClass
 import com.hearablemusic.player.ui.common.text.UiText
 import com.hearablemusic.player.ui.common.text.asString
 import com.hearablemusic.player.ui.common.text.asUiText
+import com.hearablemusic.player.ui.common.util.bottomBarExtraPadding
+import com.hearablemusic.player.ui.common.util.bottomBarNavigationInsetDeduction
 import com.hearablemusic.player.ui.common.util.hazeContainerColor
 import com.hearablemusic.player.ui.common.util.hazeStyleForIntensity
 import com.hearablemusic.player.ui.common.util.rememberPlatformHaptics
@@ -218,14 +222,20 @@ fun BottomFusionBar(
         ).using(SizeTransform(clip = false))
     }
 
+    // 底部总间距 = navigationBars inset - 平台扣减 + 平台额外留白。
+    // iOS 扣减 24dp：inset 约 34dp → 净 10dp，胶囊紧贴 Home Indicator 上方；
+    // Android/Desktop 不扣减，Android 另加 cozy 避免三按钮导航下贴屏底。
+    val density = LocalDensity.current
+    val navInsetDp = with(density) { WindowInsets.navigationBars.getBottom(this).toDp() }
+    val bottomPadding = (navInsetDp - bottomBarNavigationInsetDeduction + bottomBarExtraPadding)
+        .coerceAtLeast(0.dp)
+
     Row(
         modifier = modifier
             .fillMaxWidth()
             .then(if (maxWidth != null) Modifier.widthIn(max = maxWidth) else Modifier)
             .padding(horizontal = HMPMetricTokens.Compact.base) // 宽度压缩（设计总纲 2.2.1：外边距 16→12dp）
-            .padding(bottom = HMPMetricTokens.Compact.cozy)
-            // 避让系统导航栏 / 手势区：此前缺失，Android 平板竖屏下底栏会贴屏底
-            .navigationBarsPadding(),
+            .padding(bottom = bottomPadding),
         horizontalArrangement = Arrangement.spacedBy(HMPMetricTokens.Compact.compact, Alignment.CenterHorizontally), // 压缩：间距 12→8dp
         verticalAlignment = Alignment.CenterVertically,
     ) {

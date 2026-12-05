@@ -506,12 +506,30 @@ tasks.register<Exec>("checkDesignTokens") {
     )
 }
 
+/**
+ * Kotlin 代码风格守门（2026-12-05 起进发版链）。
+ *
+ * 委托仓库根的 ./ktlint（CLI 1.8.0，规则真源 .editorconfig），不引 Gradle 插件：
+ * 插件会给低内存 Gradle 增配置期负担、按模块产多份 baseline，且默认版本落后 CLI。
+ * Windows 用 cmd /c 调 .bat，其余平台用 bash 调 shell wrapper。
+ */
+tasks.register<Exec>("checkKtlint") {
+    group = "verification"
+    description = "Kotlin 代码风格守门：委托仓库 ./ktlint check（CLI 1.8.0；规则真源 .editorconfig）"
+    workingDir = projectDir
+    if (org.gradle.internal.os.OperatingSystem.current().isWindows) {
+        commandLine("cmd", "/c", "ktlint.bat", "check")
+    } else {
+        commandLine("bash", "./ktlint", "check")
+    }
+}
+
 tasks.register("preflight") {
     group = "release"
-    description = "发布前预检：版本号校验 + 全量单元测试 + 当前平台可产出产物告知"
+    description = "发布前预检：版本号校验 + Kotlin 代码风格 + 设计 token + 全量单元测试 + 当前平台可产出产物告知"
     notCompatibleWithConfigurationCache("release preflight")
 
-    dependsOn("checkVersion", "checkReleaseConsistency", "checkDesignTokens", "testAll")
+    dependsOn("checkVersion", "checkReleaseConsistency", "checkDesignTokens", "checkKtlint", "testAll")
 
     doLast {
         println("")
@@ -519,6 +537,7 @@ tasks.register("preflight") {
         println("  发布前预检 (HMP v$versionName)")
         println("=====================================")
         println("  [OK] 版本号自洽 / 未重复 / 递增，且站点与 iOS 声明一致")
+        println("  [OK] Kotlin 代码风格通过（ktlint CLI 1.8.0）")
         println("  [OK] 全部单元测试通过")
         println("")
         println("  构建目标: $buildTargetLabel")

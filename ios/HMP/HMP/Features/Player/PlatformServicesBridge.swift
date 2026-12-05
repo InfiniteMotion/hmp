@@ -63,6 +63,71 @@ enum PlatformServicesBridge {
                 onResult(url?.path)
             }
         }
+
+        // 添加音乐文件：选音频 → 复制进 Documents → 回传落盘路径。
+        // 复制在后台队列做，避免大文件阻塞主线程；结果回主线程交给 Compose 状态更新。
+        bridge.pickMusicFiles = { onResult in
+            presentMusicPicker { urls in
+                guard !urls.isEmpty else { onResult([]); return }
+                DispatchQueue.global(qos: .userInitiated).async {
+                    let imported = importMusicFiles(urls)
+                    DispatchQueue.main.async { onResult(imported) }
+                }
+            }
+        }
+    }
+
+    // MARK: - 导入音乐文件
+
+    /// 把选中的音频文件复制进沙箱 Documents，返回落盘路径。
+    /// 同名文件覆盖（用户重新导入通常是想更新），扩展名按来源保留。
+    private static func importMusicFiles(_ urls: [URL]) -> [String] {
+        guard let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else {
+            return []
+        }
+        let fm = FileManager.default
+        var imported: [String] = []
+        for url in urls {
+            // asCopy 已把文件放到临时目录；访问外部资源期间需持有 security scope。
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            let destination = documents.appendingPathComponent(url.lastPathComponent)
+            do {
+                if fm.fileExists(atPath: destination.path) {
+                    try fm.removeItem(at: destination)
+                }
+                try fm.copyItem(at: url, to: destination)
+                imported.append(destination.path)
+            } catch {
+                HmpLog.e(HmpTag.libraryScan, "▶️ import music failed: \(error.localizedDescription)")
+            }
+        }
+        return imported
+    }
+
+    private static func presentMusicPicker(_ completion: @escaping ([URL]) -> Void) {
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.audio], asCopy: true)
+        picker.allowsMultipleSelection = true
+        let delegate = MusicDocumentPickerDelegate { urls in
+            completion(urls)
+        }
+        picker.delegate = delegate
+        retain(delegate, until: picker)
+        guard let root = topViewController() else { completion([]); return }
+        root.present(picker, animated: true)
+    }
+
+    private final class MusicDocumentPickerDelegate: NSObject, UIDocumentPickerDelegate {
+        private let handler: ([URL]) -> Void
+        init(handler: @escaping ([URL]) -> Void) { self.handler = handler }
+
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            handler(urls)
+        }
+
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+            handler([])
+        }
     }
 
     /// Data → KotlinByteArray（sharedIos 导出 Kotlin ByteArray 为 KotlinByteArray）

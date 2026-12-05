@@ -235,7 +235,7 @@ ubuntu + JDK 21
 | **不用 baseline** | 107 处一次收干净比分模块维护 7 份（或 1 份）baseline 便宜。baseline 的价值在有大量历史债 + 多人并行时 |
 | **CI 里不跑 `-F`** | 见 §4.3 |
 | **不引入 detekt** | 与 ktlint 职责重叠；本项目的实际痛点（缺校验）已由 lint + testAll 覆盖 |
-| **不把 ktlint 挂进 `preflight`** | 会引入 Gradle → 外部脚本的耦合；lint 是独立命令，文档里并列写清即可 |
+| **ktlint 不进 Gradle 插件体系，但进 `preflight` 调用链**（2026-12-05 改判，原为"完全不挂 preflight"） | 原顾虑是 Gradle → 外部脚本耦合；但 `checkDesignTokens` 已是"Gradle task 委托外部脚本"的先例，同构。`checkKtlint` 作为 `Exec` task 调仓库 `./ktlint check`，不引插件、不产 baseline、规则仍由 `.editorconfig` 单一定义。理由：发版前必须有强制 lint 门禁，仅靠 PR 的 `pr-check.yml` 挡不住本地直接发的版本 |
 | **不做覆盖率门禁 / 不加 editorconfig-checker** | 单人项目，纯增负担 |
 
 ## 7. 实施顺序与验收

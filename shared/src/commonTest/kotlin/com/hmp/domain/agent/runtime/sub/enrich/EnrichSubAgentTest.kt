@@ -70,9 +70,11 @@ class EnrichSubAgentTest {
     private fun song(id: Long, title: String, artist: String) = MusicInfo(Music(id, title, artist, "Album", 180_000, "/$id.mp3", ""), null, null)
 
     private fun agent(
-        repo: ScriptedEnrichRepo,
+        repo: com.hmp.test.fakes.FakeAgentMusicRepository,
         transport: FakeLlmTransport? = null,
         targetCoverage: Float = 0.9f,
+        accessMode: AiAccessMode = AiAccessMode.CUSTOM,
+        promptMode: EnrichPromptMode = EnrichPromptMode.FOLLOW_ACCESS,
     ): EnrichSubAgent = EnrichSubAgent(
         agentId = "enrich",
         contextBudget = AgentContextBudget(agentId = "enrich", llmClient = transport),
@@ -82,6 +84,8 @@ class EnrichSubAgentTest {
         presenceBus = null,
         enrichConfig = if (transport != null) AiEndpointConfig(isConfigured = true) else null,
         targetCoverage = targetCoverage,
+        accessModeProvider = { accessMode },
+        promptModeProvider = { promptMode },
         stopSignal = null,
     )
 
@@ -305,6 +309,62 @@ class EnrichSubAgentTest {
         assertEquals("完成", progress.phase, "LLM 持续失败也会在曲库见底后正常退出（不挂死）")
     }
 
+    // ── 三态提示词流程开关 ──
+    // 空脚本 LLM：精简路径每首 1 次请求；完整路径 1 首歌发 6 次（预热 + 5 轮）。
+    // 两条路径取歌方式不同，故分别用双通道 repo 供数。
+
+    private class DualRepo : FakeAgentMusicRepository() {
+        var poolServed = false
+        private val one = MusicInfo(Music(1, "歌", "甲", "Album", 180_000, "/1.mp3", ""), null, null)
+        var batchServed = false
+        override suspend fun fetchNextEnrichWorkUnit(
+            bigArtistThreshold: Int,
+            mixGroupSize: Int,
+        ): EnrichWorkUnit? {
+            if (batchServed) return null
+            batchServed = true
+            return EnrichWorkUnit.ArtistGroup("甲", listOf(one))
+        }
+        override suspend fun getEnrichHealth(): EnrichHealth = EnrichHealth(1, 1, 0)
+        override suspend fun getUnenrichedSongs(limit: Int): List<MusicInfo> {
+            if (poolServed) return emptyList()
+            poolServed = true
+            return listOf(one)
+        }
+    }
+
+    @Test
+    fun promptMode_followAccess_free_usesCompact() = runTest {
+        val transport = FakeLlmTransport()
+        val a = agent(DualRepo(), transport, accessMode = AiAccessMode.FREE, promptMode = EnrichPromptMode.FOLLOW_ACCESS)
+        launch { a.runLoop() }.join()
+        assertEquals(1, transport.calls.size, "FOLLOW_ACCESS + FREE → 精简（1 次请求）")
+    }
+
+    @Test
+    fun promptMode_followAccess_custom_usesFull() = runTest {
+        val transport = FakeLlmTransport()
+        val a = agent(DualRepo(), transport, accessMode = AiAccessMode.CUSTOM, promptMode = EnrichPromptMode.FOLLOW_ACCESS)
+        launch { a.runLoop() }.join()
+        assertEquals(6, transport.calls.size, "FOLLOW_ACCESS + CUSTOM → 完整（预热 + 5 轮）")
+    }
+
+    @Test
+    fun promptMode_compact_forcesCompactEvenOnCustom() = runTest {
+        val transport = FakeLlmTransport()
+        val a = agent(DualRepo(), transport, accessMode = AiAccessMode.CUSTOM, promptMode = EnrichPromptMode.COMPACT)
+        launch { a.runLoop() }.join()
+        assertEquals(1, transport.calls.size, "COMPACT 强制覆盖 CUSTOM → 精简（1 次请求）")
+    }
+
+    @Test
+    fun promptMode_full_forcesFullEvenOnFree() = runTest {
+        val transport = FakeLlmTransport()
+        val a = agent(DualRepo(), transport, accessMode = AiAccessMode.FREE, promptMode = EnrichPromptMode.FULL)
+        launch { a.runLoop() }.join()
+        assertEquals(6, transport.calls.size, "FULL 强制覆盖 FREE → 完整（预热 + 5 轮）")
+    }
+
 /**
      * FREE / PAID 模式（内置 Key）：单首随机 + 精简提示词。
      *
@@ -344,18 +404,51 @@ class EnrichSubAgentTest {
         )
 
         @Test
-        fun freeMode_sendsOneCompactRequest_andWritesExtra() = runTest {
-            val json = """{"genre":["摇滚"],"mood":["热血"],"scenario":["运动"],"language":"华语","era":"2000s","description":"简介","singerIntroduce":"歌手"}"""
+        fun freeMode_sendsOneCompactRequest_andWritesExtraAndLabels() = runTest {
+            val json = """{"genre":["ROCK"],"mood":["ENERGETIC"],"scenario":["WORKOUT"],"language":"CHINESE","era":"TWENTY_TENS","description":"简介","singerIntroduce":"歌手"}"""
             val transport = FakeLlmTransport(script = listOf(LlmEvent.TextDelta(json), LlmEvent.Completed))
             val repo = PoolRepo(mutableListOf(song(9, "晴天")), EnrichHealth(1, 1, 0))
 
             launch { agent(repo, transport).runLoop() }.join()
 
             assertEquals(1, transport.calls.size, "FREE 模式：一首歌只发 1 次请求")
-            assertEquals(listOf(9L), repo.extraWrites)
+            assertEquals(listOf(9L), repo.extraWrites, "文本字段必须写入")
+            assertTrue(repo.musicLabels.isNotEmpty(), "英文枚举名必须写入 labels —— 这是覆盖率唯一口径")
             val call = transport.calls.single()
             assertNull(call.tools, "不带工具 schema")
-            assertTrue(call.messages.first().content.orEmpty().contains("只输出一个 JSON"), "用精简 system prompt")
+            val system = call.messages.first().content.orEmpty()
+            assertTrue(system.contains("只输出一个 JSON"), "用精简 system prompt")
+            assertTrue(system.contains("ROCK"), "精简 prompt 必须带英文枚举候选值")
+        }
+
+        @Test
+        fun freeMode_chineseLabelAlias_stillWritesLabel() = runTest {
+            // 模型偶尔漏出中文别名：不能静默丢光整批标签，否则 coverage 恒 0。
+            val json = """{"genre":["摇滚"],"mood":[],"scenario":[],"language":"","era":"","description":"简介","singerIntroduce":"歌手"}"""
+            val transport = FakeLlmTransport(script = listOf(LlmEvent.TextDelta(json), LlmEvent.Completed))
+            val repo = PoolRepo(mutableListOf(song(9, "晴天")), EnrichHealth(1, 1, 0))
+
+            launch { agent(repo, transport).runLoop() }.join()
+
+            assertTrue(
+                repo.musicLabels.any { it.type == com.hmp.domain.enum.LabelCategory.GENRE && it.label == com.hmp.domain.enum.LabelName.ROCK },
+                "中文别名「摇滚」应兜底映射到 ROCK 并入 labels",
+            )
+        }
+
+        @Test
+        fun freeMode_unknownLabels_stillWritesTextAndCountsSuccess() = runTest {
+            // 标签全不可识别时，description 等文本仍是有效产出，必须照常落库且计入 success。
+            val json = """{"genre":["XYZ"],"mood":["NOT_A_LABEL"],"scenario":[],"language":"","era":"","description":"简介","singerIntroduce":"歌手"}"""
+            val transport = FakeLlmTransport(script = listOf(LlmEvent.TextDelta(json), LlmEvent.Completed))
+            val repo = PoolRepo(mutableListOf(song(9, "晴天")), EnrichHealth(1, 1, 0))
+            val a = agent(repo, transport)
+
+            launch { a.runLoop() }.join()
+
+            assertTrue(repo.musicLabels.isEmpty(), "不可识别标签不入库")
+            assertEquals(listOf(9L), repo.extraWrites, "标签没匹配上，文本字段仍必须写入")
+            assertEquals(1, a.getProgress().success, "文本有产出即算成功，不因标签为空虚报失败")
         }
 
         @Test

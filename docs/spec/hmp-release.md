@@ -85,7 +85,7 @@ git add -A && git commit -m "bump: vX.Y.0"
 git push origin release/X.Y.0
 ```
 
-`preflight` = `checkVersion` + `checkReleaseConsistency` + `testAll`（`build.gradle.kts:459`）；版本号未 bump 的工作树上它必红在「与已有 tag 重复」，属正常状态（见 §3）。PR 合入后 CI 的动作见 §7。
+`preflight` = `checkVersion` + `checkReleaseConsistency` + `checkDesignTokens` + `checkKtlint` + `testAll`（根 `build.gradle.kts`）；`checkKtlint` 委托仓库 `./ktlint check`（CLI 1.8.0，规则真源 `.editorconfig`），2026-12-05 起进发版链。版本号未 bump 的工作树上它必红在「与已有 tag 重复」，属正常状态（见 §3）。PR 合入后 CI 的动作见 §7。
 
 ### 5.2 PATCH 发版
 
@@ -121,7 +121,7 @@ Actions → Release → Run workflow，选分支，可勾 `Dry run`（仅构建�
 - [ ] README / AGENTS 的「最新发布版本」叙述不在门禁内（见 **D-7**），发版后手改
 
 **④ 构建验证**
-- [ ] 本机 `preflight` 通过（版本号不变量 + 派生点一致 + 全量单测；**CI 不跑单元测试，这里是唯一把关**；低内存形态见 §5.1）
+- [ ] 本机 `preflight` 通过（版本号不变量 + 派生点一致 + Kotlin 代码风格 + 设计 token + 全量单测；**CI 不跑单元测试，这里是唯一把关**；低内存形态见 §5.1）
 - [ ] PR 上 `Pre-release Check` 已通过；本地 Release 构建通过
 - [ ] 真机测试（如涉及功能改动）：**平台能力路径必测** —— 首启权限流程、锁屏/实时活动、桌面目录选择、后台播放、通知
 
@@ -210,7 +210,7 @@ macOS 目前只有 Apple Silicon 产物：上游 FFmpeg 9.0 **未提供真正的
 | **D-4** | iOS 三处由脚本改写，但**从未在 macOS 上验证**（本机只能做源码级核对），改动可能被 Xcode 工程重载写回 | `scripts/sync-release.py:260-274`；`TODO.md:85` | **R38** |
 | **D-5** | 发布**之后**的公开面（线上 Notes / 产物齐备 / 站点是否已随本次部署）无任何自动核对 | `TODO.md:84` | **R37** |
 | **D-6** | `date` 与发布日不符只输出 `::warning::`、不失败，deploy-site 照常发布 | `.github/workflows/release.yml:483-488` | **待用户决定**（是否改硬断言） |
-| **D-7** | 根文档「最新发布版本」散文不在门禁内。曾实测失真（停在 v7.2.1 而 tag 已是 v7.2.2），2026-09-29 已按实物订正 `AGENTS.md` 与 `README.md`；`CLAUDE.md` 掏空为指针后不再承载版本叙述。**残留**：仍无机器核对，下次 bump 还会漂。**2026-11-14 bump 7.6.0 已手工同步** `AGENTS.md` / `README.md` / `ROADMAP.md` / `docs/README.md`；**2026-12-01 正式发行 v7.7.0 再同步** `README.md` / `ROADMAP.md` / `DEVELOP.md` / `docs/README.md` / `docs/spec/hmp-release.md` / `TODO.md` / `docs/google-play-publish-guide.md`（`AGENTS.md` 因"改前须用户明确同意"本次未动），判据仍未达成 | `AGENTS.md` 头部；`README.md` 开发日志段；`release.toml:20-21` | **R54 / R36** |
+| **D-7** | 根文档「最新发布版本」散文不在门禁内。曾实测失真（停在 v7.2.1 而 tag 已是 v7.2.2），2026-09-29 已按实物订正 `AGENTS.md` 与 `README.md`；`CLAUDE.md` 掏空为指针后不再承载版本叙述。**残留**：仍无机器核对，下次 bump 还会漂。**2026-11-14 bump 7.6.0 已手工同步** `AGENTS.md` / `README.md` / `ROADMAP.md` / `docs/README.md`；**2026-12-01 正式发行 v7.7.0 再同步** `README.md` / `ROADMAP.md` / `DEVELOP.md` / `docs/README.md` / `docs/spec/hmp-release.md` / `TODO.md` / `docs/google-play-publish-guide.md`（`AGENTS.md` 因"改前须用户明确同意"本次未动）；**2026-12-05 正式发行 v7.7.1 照同清单再同步**上述 7 份（`AGENTS.md` 仍未获授权改动），判据仍未达成 | `AGENTS.md` 头部；`README.md` 开发日志段；`release.toml:20-21` | **R54 / R36** |
 
 ## 修订记录
 

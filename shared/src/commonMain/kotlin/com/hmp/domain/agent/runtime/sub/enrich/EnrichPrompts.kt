@@ -321,20 +321,31 @@ $textSummary
 
     // ===== T5：单首富化的精简提示词（FREE / PAID 模式用）=====
 
-    /** 只要求 JSON，不带批量枚举/自检/反思的规则。 */
+    /**
+     * 只要求 JSON，不带批量枚举/自检/反思的规则。
+     *
+     * 枚举字段必须用**英文枚举名**：落库走 `LabelName.match`，它只比 `enum.name`，
+     * 中文别名（如「摇滚」）会被静默丢弃。候选值与 `LabelName` 声明对齐，
+     * 拿不准就留空 —— 写 `UNKNOWN` 同样会被 `addLabelSafe` 滤掉。
+     */
     const val SINGLE_SONG_SYSTEM_PROMPT: String =
         "你是音乐标签整理器。只输出一个 JSON 对象，不要解释、不要 markdown。\n" +
-            "字段：genre/mood/scenario 为中文标签数组（各 1-3 个），language/era 为字符串，" +
+            "genre/mood/scenario 为英文枚举名数组（各 1-3 个），必须从候选值中原样选取：\n" +
+            "genre: " + GENRE_CANDIDATES + "\n" +
+            "mood: " + MOOD_CANDIDATES + "\n" +
+            "scenario: " + SCENARIO_CANDIDATES + "\n" +
+            "language（选 1 个）: ENGLISH, CHINESE, JAPANESE, KOREAN, SPANISH, FRENCH, GERMAN, ITALIAN, ARABIC, HINDI, RUSSIAN\n" +
+            "era（选 1 个）: " + ERA_CANDIDATES + "\n" +
             "description 不超过 40 字，singerIntroduce 不超过 30 字。\n" +
-            "没有把握就留空数组或空字符串，不要编造。"
+            "没有把握就留空数组或空字符串，不要编造，也不要写 UNKNOWN。"
 
-    /** 单首 user prompt：只带这首歌的最小信息。 */
+    /** 单首 user prompt：只带这首歌的最小信息；示例值只示意格式，内容按实际歌曲填写。 */
     fun buildSingleSongPrompt(song: com.hmp.domain.music.MusicInfo): String = """
         歌名：${PromptSafety.inline(song.music.title)}
         歌手：${PromptSafety.inline(song.music.artist)}
         专辑：${PromptSafety.inline(song.music.album)}
 
-        输出 JSON：
-        {"genre":[],"mood":[],"scenario":[],"language":"","era":"","description":"","singerIntroduce":""}
+        输出 JSON（枚举字段用英文枚举名，示例仅示意格式）：
+        {"genre":["ROCK"],"mood":["ENERGETIC"],"scenario":["DRIVING"],"language":"ENGLISH","era":"TWO_THOUSANDS","description":"...","singerIntroduce":"..."}
     """.trimIndent()
 }

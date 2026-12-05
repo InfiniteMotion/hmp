@@ -81,7 +81,8 @@ python scripts/sync-release.py notes | tee /tmp/notes.md       # 正确性：读
 ### ⑦ 本机全量测试（CI 不跑单测，这是唯一守门人）
 ```bash
 ./gradlew-smart.bat preflight    # Windows；macOS/Linux/Git Bash 用 ./gradlew-smart
-# = checkVersion + checkReleaseConsistency + testAll
+# = checkVersion + checkReleaseConsistency + checkDesignTokens + checkKtlint + testAll
+# checkKtlint 委托仓库 ./ktlint check（CLI 1.8.0，规则真源 .editorconfig）；jar 首次运行会下载 ~68MB
 ```
 不要用裸 `./gradlew preflight`：它绕过包装脚本的内存分档，内存紧张时 daemon 会被 OS 静默杀死，
 **"跑不动"会被当成"跳过"且不留痕迹**（口径见 `AGENTS.md` §二）。

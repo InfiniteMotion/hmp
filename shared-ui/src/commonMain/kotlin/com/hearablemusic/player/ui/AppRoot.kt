@@ -90,6 +90,8 @@ import com.hearablemusic.player.ui.common.util.LocalAppHazeState
 import com.hearablemusic.player.ui.common.util.LocalHazeDarkTheme
 import com.hearablemusic.player.ui.common.util.ProvideHazeRenderSettings
 import com.hearablemusic.player.ui.common.util.activityViewModel
+import com.hearablemusic.player.ui.common.util.bottomBarExtraPadding
+import com.hearablemusic.player.ui.common.util.bottomBarNavigationInsetDeduction
 import com.hearablemusic.player.ui.common.util.rememberHapticFeedback
 import com.hearablemusic.player.ui.common.viewmodel.ThemeViewModel
 import com.hearablemusic.player.ui.platform.PlaybackController
@@ -290,12 +292,17 @@ fun AppRoot(darkTheme: Boolean) {
             val navBarDp = with(LocalDensity.current) {
                 WindowInsets.navigationBars.getBottom(this).toDp().value
             }
-            // 底部让位按场景算好：有底栏时 = 恒定 80dp + 系统导航栏，无底栏时只留最小呼吸区。
-            // 底栏是「全局恒定 48dp 体系」（用户决策 2026-08-27），实际高度 =
-            // 内容 48 + 上下 padding 8×2 + 底 padding 16 = 80dp，**不随窗口档变化**。
+            // 底部让位按场景算好：有底栏时 = 底栏高度 + 底栏实际底部间距，无底栏时只留最小呼吸区。
+            // 底栏是「全局恒定 48dp 体系」（用户决策 2026-08-27），基准高度 =
+            // 内容 48 + 上下 padding 8×2 + 基准底 padding 16 = 80dp，**不随窗口档变化**。
+            // 底栏实际间距 = navigationBars inset - 平台扣减 + 平台额外留白（见 PlatformBottomBar），
+            // 内容让位必须用它，否则 iOS 扣减后内容区与底栏之间多出一块空隙。
             // 不能拿 metrics.row（80/96/112）估算 —— 平板横屏会多留 16–19dp 空白。
+            val baselineBottomPadding = HMPMetricTokens.Compact.cozy
+            val actualBottomPadding = navBarDp - bottomBarNavigationInsetDeduction.value + bottomBarExtraPadding.value
+            val barHeight = BOTTOM_FUSION_BAR_HEIGHT - baselineBottomPadding.value + actualBottomPadding.coerceAtLeast(0f)
             val bottomFractionValue = if (hasBottomBar) {
-                ((BOTTOM_FUSION_BAR_HEIGHT + navBarDp) / windowSizeInfo.heightDp.coerceAtLeast(1f))
+                (barHeight / windowSizeInfo.heightDp.coerceAtLeast(1f))
                     .coerceIn(0.06f, 0.22f)
             } else {
                 // 无底栏场景只留最小呼吸区，避免内容贴到手势区

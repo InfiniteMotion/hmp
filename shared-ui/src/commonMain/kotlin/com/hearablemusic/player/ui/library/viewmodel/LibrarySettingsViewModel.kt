@@ -70,6 +70,9 @@ data class LibrarySettingsUiState(
 /** 一次性效果：系统目录选择器由组合点消费，VM 不持有 PlatformServices。 */
 sealed interface LibrarySettingsEffect {
     data class PickDirectory(val target: KnownFolderPickerTarget) : LibrarySettingsEffect
+
+    /** 导入音乐文件（仅 iOS）：由组合点调系统文件选择器，结果回传 VM 触发扫描。 */
+    data object PickMusicFiles : LibrarySettingsEffect
 }
 
 /**
@@ -165,6 +168,19 @@ class LibrarySettingsViewModel(
 
     fun onIncrementalScanRequested() {
         viewModelScope.launch { scanUseCase.incremental() }
+    }
+
+    /** 请求导入音乐文件（组合点消费 effect 调系统选择器）。 */
+    fun onImportMusicFilesRequested() {
+        _effect.tryEmit(LibrarySettingsEffect.PickMusicFiles)
+    }
+
+    /**
+     * 文件导入完成：成功导入至少一个则触发增量扫描。
+     * 路径列表仅用于判断是否有导入；落盘已由平台侧完成，扫描会重新遍历 Documents。
+     */
+    fun onMusicFilesPicked(paths: List<String>) {
+        if (paths.isNotEmpty()) onIncrementalScanRequested()
     }
 
     fun onFullRescanRequested() {

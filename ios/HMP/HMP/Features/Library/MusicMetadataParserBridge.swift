@@ -109,7 +109,7 @@ class MusicMetadataParser: MetadataParserBridgeParser {
             lyrics: lyrics,
             albumArt: nil
         )
-        HmpLog.d(HmpTag.libraryMetadata, "🏷️ result: title=\(result.title), artist=\(result.artist), album=\(result.album), lyrics=\(lyrics != nil ? ")
+        HmpLog.d(HmpTag.libraryMetadata, "🏷️ result: title=\(result.title), artist=\(result.artist), album=\(result.album), lyrics=\(lyrics != nil ? "\(lyrics!.prefix(30))..." : "nil")")
         return result
     }
 

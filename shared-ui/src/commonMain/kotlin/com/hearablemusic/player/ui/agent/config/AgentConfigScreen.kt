@@ -19,6 +19,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -90,11 +91,14 @@ import com.hearablemusic.player.ui.generated.resources.agent_cfg_placeholder_def
 import com.hearablemusic.player.ui.generated.resources.agent_cfg_placeholders_needed
 import com.hearablemusic.player.ui.generated.resources.agent_cfg_playlist_len
 import com.hearablemusic.player.ui.generated.resources.agent_cfg_prompt_desc
+import com.hearablemusic.player.ui.generated.resources.agent_cfg_prompt_mode
+import com.hearablemusic.player.ui.generated.resources.agent_cfg_prompt_mode_compact
+import com.hearablemusic.player.ui.generated.resources.agent_cfg_prompt_mode_follow
+import com.hearablemusic.player.ui.generated.resources.agent_cfg_prompt_mode_full
 import com.hearablemusic.player.ui.generated.resources.agent_cfg_radio_params
 import com.hearablemusic.player.ui.generated.resources.agent_cfg_reco_params
 import com.hearablemusic.player.ui.generated.resources.agent_cfg_restore_default
 import com.hearablemusic.player.ui.generated.resources.agent_cfg_restore_factory
-import com.hearablemusic.player.ui.generated.resources.agent_cfg_save
 import com.hearablemusic.player.ui.generated.resources.agent_cfg_status_default
 import com.hearablemusic.player.ui.generated.resources.agent_cfg_status_overridden
 import com.hearablemusic.player.ui.generated.resources.agent_cfg_status_unsaved
@@ -126,8 +130,6 @@ fun AgentConfigScreen(
     val metrics = LocalHmpMetrics.current
     // 7.7 比例布局：scope 为空时逐项回退旧 token
     val proportional = LocalProportionalScope.current
-    val pCompact = proportional?.em(ProportionalSteps.COMPACT) ?: metrics.compact
-    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
     val pSection = proportional?.em(ProportionalSteps.SECTION) ?: metrics.section
     // 唯一状态出口：19 处表单草稿与策略配置快照都由 VM 提供
     val state by viewModel.uiState.collectAsState()
@@ -146,6 +148,7 @@ fun AgentConfigScreen(
     val dailyRecommendCount = state.dailyRecommendCount
     val recommendListSize = state.recommendListSize
     val targetCoverage = state.targetCoverage
+    val enrichPromptMode = state.enrichPromptMode
     val targetCount = state.targetCount
     val autoRenew = state.autoRenew
 
@@ -172,8 +175,11 @@ fun AgentConfigScreen(
         viewModel.onRoleChanged(agentRole)
     }
 
-    // 保存 / 重置逻辑全部在 VM（含 prompt 落库判定、endpoint 持久化、snapshot 回填）
-    val save = { viewModel.onSave() }
+    // 修改即保存（VM 内 200ms 防抖）；退出时兜底 flush 最后一批改动。
+    // DisposableEffect 覆盖所有退出路径（返回键、手势、导航跳转），不只顶部返回按钮。
+    DisposableEffect(agentRole) {
+        onDispose { viewModel.onExit() }
+    }
 
     val reset = {
         viewModel.onReset()
@@ -181,7 +187,10 @@ fun AgentConfigScreen(
     }
 
     ScrollableSubScreen(
-        onBackClick = { navController.removeLastOrNull() },
+        onBackClick = {
+            viewModel.onExit()
+            navController.removeLastOrNull()
+        },
         title = agentLabelFor(agentRole) + stringResource(Res.string.agent_cfg_config_suffix),
     ) {
         // F14-T1 自适应：竖屏/窄窗单栏限宽居中；横屏（手机横屏 / 平板、桌面宽窗）改双栏，
@@ -232,6 +241,8 @@ fun AgentConfigScreen(
                     onRecommendListSizeChange = viewModel::onRecommendListSizeChange,
                     targetCoverage = targetCoverage,
                     onTargetCoverageChange = viewModel::onTargetCoverageChange,
+                    enrichPromptMode = enrichPromptMode,
+                    onEnrichPromptModeChange = viewModel::onEnrichPromptModeChange,
                     targetCount = targetCount,
                     onTargetCountChange = viewModel::onTargetCountChange,
                     autoRenew = autoRenew,
@@ -260,12 +271,8 @@ fun AgentConfigScreen(
                     wideRowMaxWidth = wideRowMaxWidth,
                 )
                 // ═══ ⑦ 底部操作（随内容滚动到底，不悬浮）═══
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(pCompact),
-                ) {
-                    Button(onClick = reset, modifier = Modifier.weight(1f)) { Text(stringResource(Res.string.agent_cfg_restore_default)) }
-                    Button(onClick = save, modifier = Modifier.weight(1f)) { Text(stringResource(Res.string.agent_cfg_save)) }
+                Button(onClick = reset, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(Res.string.agent_cfg_restore_default))
                 }
             }
         }
@@ -308,6 +315,8 @@ private fun ConfigFormLeftColumn(
     onRecommendListSizeChange: (Int) -> Unit,
     targetCoverage: Float,
     onTargetCoverageChange: (Float) -> Unit,
+    enrichPromptMode: String,
+    onEnrichPromptModeChange: (String) -> Unit,
     targetCount: Int,
     onTargetCountChange: (Int) -> Unit,
     autoRenew: Boolean,
@@ -518,6 +527,19 @@ private fun ConfigFormLeftColumn(
                 Spacer(Modifier.width(pCompact))
                 Text("${(targetCoverage * 100).toInt()}%", color = MaterialTheme.colorScheme.onSurface)
             }
+            Spacer(Modifier.height(pCozy))
+            Text(stringResource(Res.string.agent_cfg_prompt_mode), style = typo.subtitle, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+            Spacer(Modifier.height(pCompact))
+            SegmentedControl(
+                modifier = Modifier.fillMaxWidth(),
+                options = listOf(
+                    SegmentedOption("FOLLOW_ACCESS", stringResource(Res.string.agent_cfg_prompt_mode_follow)),
+                    SegmentedOption("COMPACT", stringResource(Res.string.agent_cfg_prompt_mode_compact)),
+                    SegmentedOption("FULL", stringResource(Res.string.agent_cfg_prompt_mode_full)),
+                ),
+                selectedOption = enrichPromptMode,
+                onOptionSelected = onEnrichPromptModeChange,
+            )
         }
 
         "radio" -> HMPCard {
