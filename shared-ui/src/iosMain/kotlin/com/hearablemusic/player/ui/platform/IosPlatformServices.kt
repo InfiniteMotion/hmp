@@ -69,8 +69,7 @@ internal class IosFilePickerService : FilePickerService {
     // iOS 沙箱音乐来自 Documents，用户可以导入文件；Android/Desktop 不需要此入口。
     override val supportsMusicFileImport: Boolean = true
 
-    override fun pickMusicFiles(onResult: (List<String>) -> Unit) =
-        IosPlatformServicesBridge.pickMusicFiles?.invoke(onResult) ?: onResult(emptyList())
+    override fun pickMusicFiles(onResult: (List<String>) -> Unit) = IosPlatformServicesBridge.pickMusicFiles?.invoke(onResult) ?: onResult(emptyList())
 }
 
 /**

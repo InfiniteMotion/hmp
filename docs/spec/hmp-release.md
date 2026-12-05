@@ -85,7 +85,7 @@ git add -A && git commit -m "bump: vX.Y.0"
 git push origin release/X.Y.0
 ```
 
-`preflight` = `checkVersion` + `checkReleaseConsistency` + `testAll`（`build.gradle.kts:459`）；版本号未 bump 的工作树上它必红在「与已有 tag 重复」，属正常状态（见 §3）。PR 合入后 CI 的动作见 §7。
+`preflight` = `checkVersion` + `checkReleaseConsistency` + `checkDesignTokens` + `checkKtlint` + `testAll`（根 `build.gradle.kts`）；`checkKtlint` 委托仓库 `./ktlint check`（CLI 1.8.0，规则真源 `.editorconfig`），2026-12-05 起进发版链。版本号未 bump 的工作树上它必红在「与已有 tag 重复」，属正常状态（见 §3）。PR 合入后 CI 的动作见 §7。
 
 ### 5.2 PATCH 发版
 
@@ -121,7 +121,7 @@ Actions → Release → Run workflow，选分支，可勾 `Dry run`（仅构建�
 - [ ] README / AGENTS 的「最新发布版本」叙述不在门禁内（见 **D-7**），发版后手改
 
 **④ 构建验证**
-- [ ] 本机 `preflight` 通过（版本号不变量 + 派生点一致 + 全量单测；**CI 不跑单元测试，这里是唯一把关**；低内存形态见 §5.1）
+- [ ] 本机 `preflight` 通过（版本号不变量 + 派生点一致 + Kotlin 代码风格 + 设计 token + 全量单测；**CI 不跑单元测试，这里是唯一把关**；低内存形态见 §5.1）
 - [ ] PR 上 `Pre-release Check` 已通过；本地 Release 构建通过
 - [ ] 真机测试（如涉及功能改动）：**平台能力路径必测** —— 首启权限流程、锁屏/实时活动、桌面目录选择、后台播放、通知
 

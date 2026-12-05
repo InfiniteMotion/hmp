@@ -481,7 +481,7 @@ date = "2026-12-01"        # 发布当天填；只标注 bump 阶段可留空
 1. **确定版本类型**：按变更内容决定升级 MAJOR / MINOR / PATCH，得到新版本号
 2. **切发版分支**：从 `master` 拉出**三段式**的 `release/X.Y.Z`，把对应开发线 `feature/<line>` 合进来
 3. **只改 `release.toml`**：换 `version`（`date` 可留空，发布当天补），然后 `./gradlew syncVersion` —— 派生点由脚本写，**不要手改 `gradle.properties`、不要手写 ROADMAP 条目**
-4. **本机预检（唯一守门人，CI 不跑单测）**：`./gradlew-smart.bat preflight`（= `checkVersion` + `checkReleaseConsistency` + `testAll`）
+4. **本机预检（唯一守门人，CI 不跑单测）**：`./gradlew-smart.bat preflight`（= `checkVersion` + `checkReleaseConsistency` + `checkDesignTokens` + `checkKtlint` + `testAll`；`checkKtlint` 委托仓库 `./ktlint check`）
 5. **本机构建产物**：`./gradlew release`（输出到 `releases/`，含 Android + Desktop；macOS 上额外含 iOS）
    - `./gradlew releaseAndroid` — 仅 Android（APK + AAB）
    - `./gradlew releaseDesktop` — 仅 Desktop（**DMG / MSI / DEB**）
