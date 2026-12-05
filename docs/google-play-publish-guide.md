@@ -33,8 +33,8 @@
 | compileSdk | 37 | ✅ 符合要求 | - |
 | targetSdk | 37 | ✅ 符合要求 | 2026年要求，建议保持 |
 | minSdk | 33 (Android 13) | ⚠️ 较高 | 考虑降至26+以覆盖更多用户 |
-| versionCode | 77000 | ✅ 正常 | 按规范递增 |
-| versionName | 7.7.0 | ✅ 正常 | - |
+| versionCode | 77001 | ✅ 正常 | 按规范递增 |
+| versionName | 7.7.1 | ✅ 正常 | - |
 | 签名配置 | 已配置unified签名 | ⚠️ 需升级 | 使用生产密钥，不要用示例密码 |
 | 构建格式 | 支持AAB输出 | ✅ 符合要求 | 已有`releaseAndroid`任务 |
 
@@ -468,13 +468,13 @@ releases/android/HMP-v{version}-release.aab
 2. 生成APK并安装到连接的设备：
 
 ```powershell
-java -jar bundletool.jar install-apks --bundle="releases\android\HMP-v7.7.0-release.aab" --apks=hmp-test.apks
+java -jar bundletool.jar install-apks --bundle="releases\android\HMP-v7.7.1-release.aab" --apks=hmp-test.apks
 ```
 
 3. 验证签名：
 ```powershell
 # 先生成universal APK
-java -jar bundletool.jar build-apks --bundle="releases\android\HMP-v7.7.0-release.aab" --output=hmp-universal.apks --mode=universal --ks="D:\keys\hmp-release-key.jks" --ks-key-alias=hmp_release --ks-pass=pass:your_password --key-pass=pass:your_password
+java -jar bundletool.jar build-apks --bundle="releases\android\HMP-v7.7.1-release.aab" --output=hmp-universal.apks --mode=universal --ks="D:\keys\hmp-release-key.jks" --ks-key-alias=hmp_release --ks-pass=pass:your_password --key-pass=pass:your_password
 
 # 解压后验证
 Expand-Archive hmp-universal.apks -DestinationPath apks\

@@ -219,7 +219,7 @@ Hearable Music Player是我个人开发的一款专注于本地音乐播放的�
 
 ## 📝 开发日志
 
-完整版本历史与变更日志见 **[ROADMAP](ROADMAP.md)**。最新发布版本：**v7.7.0**（2026-12-01 发布，GitHub Release 标 Latest）—— 界面视觉与比例布局全面校准、顶栏滚动离焦、歌词聚焦，AI 伙伴运行更稳定；产物为 Android APK+AAB / macOS arm64 DMG / Windows x86_64 MSI / Linux x86_64 DEB + `SHA256SUMS.txt`（iOS 需源码自构建）。此前 **v7.2.3**（2026-10-07）是 Android 播放修复版；**v7.2.0 的代码已在 master 但未产出安装包**（当时的桌面打包故障），功能随 v7.2.1 分发。**v7.3–v7.6 为开发阶段收口、不单独发行**：7.3 架构加固（v10 迁移、四域数据收口、设计体系）、7.4 ktlint 门禁（[记录](docs/7_4/plan.md)）、7.5 P1 全页面 UDF（[规划](docs/7_5/plan.md)）、7.6 P2 Agent 运行时加固（[规划](docs/7_6/plan.md)、[复审合集](docs/7_6/review-agent-2026-11-14.md)），其变化已随 v7.7.0 分发。**后续待做：方向 C 播放增强（C1–C9 未排期）、F10 语音会话（挂起）；后续按需扩展 macOS x86_64 / Linux arm64 产物**。
+完整版本历史与变更日志见 **[ROADMAP](ROADMAP.md)**。最新发布版本：**v7.7.1**（2026-12-05 发布，GitHub Release 标 Latest）—— iOS 新增「添加音乐文件」、Android 曲库扫描收敛为系统媒体库、AI 富化流程可自选，并优化 iOS 底栏与构建稳定性；产物为 Android APK+AAB / macOS arm64 DMG / Windows x86_64 MSI / Linux x86_64 DEB + `SHA256SUMS.txt`（iOS 需源码自构建）。上一版 **v7.7.0**（2026-12-01）完成界面视觉与比例布局全面校准、顶栏滚动离焦与歌词聚焦；此前 **v7.2.3**（2026-10-07）是 Android 播放修复版；**v7.2.0 的代码已在 master 但未产出安装包**（当时的桌面打包故障），功能随 v7.2.1 分发。**v7.3–v7.6 为开发阶段收口、不单独发行**：7.3 架构加固（v10 迁移、四域数据收口、设计体系）、7.4 ktlint 门禁（[记录](docs/7_4/plan.md)）、7.5 P1 全页面 UDF（[规划](docs/7_5/plan.md)）、7.6 P2 Agent 运行时加固（[规划](docs/7_6/plan.md)、[复审合集](docs/7_6/review-agent-2026-11-14.md)），其变化已随 v7.7.0 分发。**后续待做：方向 C 播放增强（C1–C9 未排期）、F10 语音会话（挂起）；后续按需扩展 macOS x86_64 / Linux arm64 产物**。
 
 ## 🤝 贡献指南
 
