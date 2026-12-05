@@ -1,0 +1,90 @@
+// Phase 1 第 5 项：Kotlin/Native → .so → N-API 桥的导出入口
+//
+// 链路：Kotlin .so（独立共享库） --dlopen--> napi_init.cpp --N-API--> ArkTS
+//
+// 关键设计（社区验证过的做法，见 docs/harmonyos/practice.md）：
+//   Kotlin .so **不进 DevEco 的 CMake 链接**，而是由 napi_init.cpp 运行时 dlopen。
+//   这样 Kotlin/Native 的链接参数与 hap 的原生构建完全解耦 —— CMake 不需要知道 Kotlin 的存在。
+//
+// 双 ABI：ohosArm64（真机）+ ohosX64（模拟器），导出面共用 ohosMain。
+//
+// 产物：build/bin/{ohosArm64,ohosX64}/releaseShared/libhmpmain.so
+//   → 复制到 ../HMP/entry/libs/{arm64-v8a,x86_64}/（见 prepareOhos 任务）
+
+plugins {
+    alias(libs.plugins.kotlin.multiplatform)
+}
+
+kotlin {
+    val commonLinkerOpts = listOf(
+        // Kotlin/Native 共享库不需要 main 入口；不给会报 main 未定义
+        "--entry=0",
+        "-lace_napi.z",
+        "-luv",
+        "-lhilog_ndk.z",
+    )
+    // 只导出 hmpHello，其余全部隐藏 —— 避免 Kotlin 内部符号变成不受控的 ABI
+    val versionScript = "--version-script=${project.file("src/ohosMain/linker/shared-library.map")}"
+
+    ohosArm64 {
+        binaries.sharedLib {
+            baseName = "hmpmain"
+            linkerOpts(commonLinkerOpts + versionScript)
+        }
+    }
+    ohosX64 {
+        binaries.sharedLib {
+            baseName = "hmpmain"
+            linkerOpts(commonLinkerOpts + versionScript)
+        }
+    }
+
+    sourceSets {
+        // ohos 不是标准 family，ohosMain 需手动创建并接线（practice.md Phase 1 坑 6）
+        val ohosMain by creating {
+            dependsOn(commonMain.get())
+            // Phase 2：挂 :shared-ohos —— DbSelfTest 要真的建库跑 DAO。
+            // 链接 .so 时会带上 shared-ohos 的全部依赖，含 sqlite-bundled 的 native 代码
+            // 与 :room-runtime-ohos（shared-ohos 的 substitution 已指向它）。
+            dependencies {
+                implementation(project(":shared-ohos"))
+            }
+        }
+        val ohosArm64Main by getting { dependsOn(ohosMain) }
+        val ohosX64Main by getting { dependsOn(ohosMain) }
+    }
+}
+
+// 方案 ⑤' 的 substitution —— 与 :shared-ohos 同款。
+//
+// ⚠ 为什么这里也要写一遍：Gradle 的 `dependencySubstitution` **不跨项目传播**。
+// :shared-ohos 自己解析时替换生效，但 :hmp-native 依赖 :shared-ohos 后，
+// 传递进来的 `androidx.room:room-runtime:2.8.5` 会在 **本项目**的 configuration
+// （`ohosArm64CompileKlibraries`）里重新解析 —— 那时 :shared-ohos 的替换规则不适用，
+// 而 room-runtime 无 ohos 变体，于是报 `No matching variant`。
+configurations.configureEach {
+    if (name.startsWith("ohosArm64") || name.startsWith("ohosX64")) {
+        resolutionStrategy.dependencySubstitution {
+            substitute(module("androidx.room:room-runtime"))
+                .using(project(":room-runtime-ohos"))
+        }
+    }
+}
+
+// 把 .so 复制进 DevEco 工程的 libs —— hvigor 打包时会自动带上 libs/<abi>/
+// 只复制 .so，不要 libhmpmain_api.h（那是 Kotlin 生成的符号表头文件）
+val prepareOhos by tasks.registering {
+    dependsOn("linkReleaseSharedOhosArm64", "linkReleaseSharedOhosX64")
+    doLast {
+        mapOf(
+            "ohosArm64" to "arm64-v8a",
+            "ohosX64" to "x86_64",
+        ).forEach { (target, abi) ->
+            project.copy {
+                from(layout.buildDirectory.dir("bin/$target/releaseShared"))
+                include("*.so")
+                into(layout.projectDirectory.dir("../HMP/entry/libs/$abi"))
+            }
+        }
+    }
+}

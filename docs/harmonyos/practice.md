@@ -1,0 +1,378 @@
+# HMP 鸿蒙适配实践记录
+
+> 实测方法、证据与踩坑。**计划与决策见 [plan.md](plan.md)**。
+>
+> 约定：每完成一个 Phase 追加一节；已记录的坑**不删**——它们是后续判据的来源。
+
+---
+
+## Phase 0 — 依赖制品核查（2026-12-05）
+
+### 核查方法（可复跑）
+
+eazytec 私仓 `maven-public` 的三个入口：
+
+| 入口 | 用途 |
+|---|---|
+| Nexus search API `/service/rest/v1/search?repository=maven-public&group=…&name=…` | 查某 group 下有哪些 artifact / 某 artifact 有哪些版本。**分页每页 50**，需 `continuationToken` 翻页 |
+| `…/<group>/<artifact>/maven-metadata.xml` | 该 artifact 的全量版本列表 |
+| `…/<group>/<artifact>/<version>/<artifact>-<version>.module` | **Gradle Module Metadata 的 variants** —— 判据的核心 |
+
+### 判据修正（Phase 0 最重要的一条）
+
+**新线制品不发布独立的 `<artifact>-ohosarm64` artifact，而是主 artifact + `.module` 里的 ohos variants。**
+
+第一轮按 artifact 名搜 `-ohosarm64`，得出「Compose 全家无 ohos」的**错误结论**。实际：
+
+```
+老线（Compose 1.9.2 / nav3 1.9.2）：独立 artifact，如 runtime-ohosarm64
+新线（Compose 1.12.x / nav3 1.12.x）：主 artifact + .module variants
+  ohosArm64ApiElements-published, ohosArm64SourcesElements-published
+  ohosX64ApiElements-published,   ohosX64SourcesElements-published
+```
+
+**只搜 artifact 名会系统性漏判。** 这条已写进 plan.md §2.3 的钉版说明。
+
+### 三态结论
+
+| 状态 | 项 | 证据 |
+|---|---|---|
+| **不能过** | `androidx.room` | `room-runtime-ohosarm64` artifact **0 个**；`room-runtime-2.8.5.module` variants 只有 android / ios* / jvm / linux* / macos* / tvos* / watchos*，**无 ohosArm64 / ohosX64** |
+| 能过（零升级） | Koin core / compose / compose-viewmodel | `4.2.2-0.1.0-01`，与主构建 4.2.2 完全匹配 |
+| 能过 | Compose runtime / foundation / ui / animation / material3 | `1.12.2-0.2.0-07.module` 含 ohosArm64/ohosX64 ApiElements |
+| 能过 | compose `components-resources` | 同上，且含 `ohosArm64ResourcesElements` / `ohosX64ResourcesElements` |
+| 能过（换 groupId） | nav3-ui / nav3-runtime | `org.jetbrains.androidx.navigation3` `1.12.0-0.1.0-27` 有 ohos variants；**`androidx.navigation3` 无 ohos 变体** |
+| 能过 | lifecycle-viewmodel-compose / -navigation3 | `2.11.0-0.1.0-27` / `2.11.0-0.2.0-07` |
+| 能过 | Ktor（curl engine） | `3.5.1-0.1.0-01`；默认引擎无 ohos |
+| 能过 | kotlinx-coroutines / serialization-json | `1.11.0-0.1.0-07` |
+| 能过 | Coil3 | `3.5.0-0.1.0-01` |
+| 能过 | Haze | `2.0.0-alpha03-0.1.0-01`（或钉 `1.7.2-1.1.0-01`） |
+| 能过 | Kermit | `2.1.0-1.2.0-01`（**唯一双 ABI 齐全的版本**，见 Phase 1 坑 7） |
+| 能过 | androidx.sqlite-bundled | `2.7.0-0.1.0-03` |
+| 能过 | androidx.datastore-preferences-core | `1.3.0-0.1.0-02` |
+| 待核实 | material3-adaptive | 仅见 A 线 `1.9.2-OH.0.1.2-37` —— **后来实测 HMP 0 处使用，已排除** |
+| 待核实 | KSP | 未见 ohos 专用制品；方案 ⑤ 下 ohos 端不跑注解处理，**已不需要** |
+
+### 修正的旧判断
+
+| 项 | 调查初期的判断 | Phase 0 实测 |
+|---|---|---|
+| nav3 | 致命（无 ohos 变体证据） | **能过**（需换 groupId + 升版本） |
+| Coil3 | 证据冲突 / 可能无制品 | **能过**——社区「coil3 无 ohos 制品」仅对上游 Maven Central 成立 |
+| Haze | 无 ohos 制品 | **能过**——同上 |
+| DataStore | 无证据 | **能过** |
+| composeResources | 待核实（社区有 404 记录） | **能过**（含 `ohosArm64ResourcesElements`） |
+| Room | 无证据 | **确证无**（唯一致命阻塞） |
+| Kotlin 基线 | `2.4.20-0.1.0-07` | 已推进到 **`2.4.21-0.2.0-03`**（社区文章过期） |
+| androidx.annotation | 无 ohos 制品（引自 FileKit 案例） | **有**：`1.10.0-dev22-0.1.0`（Phase 1 依赖树实测） |
+
+### 意外发现
+
+**Room 是「上层未跟进」，底层已就绪**：`androidx.sqlite-bundled` 的 ohos 变体已存在，而 Room 建立在 androidx.sqlite 之上。这让方案 ⑤ 的可行性显著高于调查初期的估计——不是从零适配 SQLite，只是 Room 自身缺 ohos。
+
+---
+
+## Phase 1 — 工具链 spike（2026-12-05）
+
+### 环境
+
+| 项 | 值 |
+|---|---|
+| JDK | 21.0.11（Homebrew）。**JDK 25 不行**——Kotlin 在 `JavaVersion.parse` 处抛 `IllegalArgumentException`。DevEco 自带的 JBR 就是 JDK 25，必须用 `JAVA_HOME` 显式指向 21 |
+| Gradle | 9.3.1（与主构建同版本） |
+| DevEco Studio | **26.0.0**，装在外部磁盘 `/Volumes/F/Applications/DevEco-Studio.app` |
+| HarmonyOS SDK | **26.0.1 Release**（`26.0.1.130`，API 26），同上外部磁盘。环境变量见 [ohos/env-deveco.sh](../../ohos/env-deveco.sh) |
+| 私仓 | `https://maven.eazytec-cloud.com/nexus/repository/maven-public/`（HTTP 200） |
+
+**编 klib / 链接 `.so` 都不需要本地装 DevEco / OHOS NDK**：Kotlin/Native 自动下载 `sysroot-ohos-26.0.0.38-01`、`sysroot-hms-26.0.0.38-01`、`cpf-llvm-19-aarch64-macos-dev-27`、`llvm-21-aarch64-macos-essentials-97`。
+
+**只有 HAP 打包与装机需要 DevEco**（`hvigorw` / `hdc`）。两者分工明确：Kotlin 侧完全自给，原生构建与打包才落到 DevEco。
+
+### 验证结果
+
+| 判据 | 结果 |
+|---|---|
+| 1. `ohos/` 配置通过 | ✅ Kotlin `2.4.21-0.2.0-03` + `ohosArm64()` / `ohosX64()` DSL 存在 |
+| 2. commonMain 编译（风险 1+2） | ✅ **双 ABI**，全部 `shared` commonMain（197 文件，含 Agent 19.5k 行） |
+| 3. nav3 双工具链（风险 3） | ✅ **排除**——HMP 用法与 1.12.0 兼容，同一份源码两边可用 |
+| 4. stub + substitution（方案 ⑤ 地基） | ✅ 真依赖 + substitution + 真实代码 |
+| 5. `.so` → N-API → HAP → `hdc` | ✅ **安装 + 运行验证通过**（双 ABI） |
+
+**风险 2（ohos variants 缺 `MetadataElements`）不成立**：`exportCrossCompilationMetadataForOhosArm64ApiElements` 正常，依赖解析无问题。
+
+**风险 3 的真相**：我最初报错是因为样例用了 `rememberNavBackStack(HomeKey())`（无 configuration 的 vararg 重载）。但 HMP 早就不用它——[HmpNavBackStack.kt](../../shared-ui/src/commonMain/kotlin/com/hearablemusic/player/ui/common/navigation/HmpNavBackStack.kt) 注释写明该重载是 **Android 专属反射实现**，非 Android 平台必须走显式注册版。HMP 用的 `rememberNavBackStack(configuration, *initialStack)` **正是 1.12.0 的签名**，所以天然兼容。
+
+**Compose 工具链自动接线**：
+```
+ComposePlugin: OHOS rendererBackend=fusion-renderer, skikoVersion=0.150.2-0.2.0-03, skikoOverlay=true
+ComposePlugin: skikoOverlay — wired api+overlay into ohosArm64 (skiko-ohosarm64-api + skiko-ohosarm64-fusionrenderer)
+```
+
+**substitution 生效证据**（`ohosArm64MainResolvableDependenciesMetadata` 依赖树）：
+```
++--- androidx.room:room-runtime:2.8.5 -> project :room-api-stub
+|    \--- androidx.sqlite:sqlite:2.7.0-0.1.0-03
+|         \--- androidx.annotation:annotation:1.10.0-dev22-0.1.0
++--- org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0-0.1.0-07
+|    \--- org.jetbrains.kotlinx:atomicfu:0.33.0-0.1.0-07
+```
+
+### 第 5 项：`.so` → N-API → HAP → `hdc`（双 ABI）
+
+**工程结构**（DevEco 26.0.0 向导建，Native C++ 模板）：
+
+```
+ohos/
+├── HMP/                          # DevEco 工程（Bundle: com.hearablemusic.hmp）
+│   ├── AppScope/app.json5
+│   ├── build-profile.json5       # targetSdkVersion 26.0.1 / compatibleSdkVersion 6.1.1(24)
+│   └── entry/
+│       ├── src/main/cpp/napi_init.cpp      # N-API 壳，dlopen Kotlin .so
+│       ├── src/main/cpp/CMakeLists.txt     # 只编 N-API 壳，不链 Kotlin
+│       ├── src/main/ets/pages/Index.ets
+│       └── libs/{arm64-v8a,x86_64}/libhmpmain.so
+├── hmp-native/                   # Kotlin/Native 导出模块
+├── shared-ohos/  room-api-stub/  stub-smoke/  shared-ui-smoke/
+└── settings.gradle.kts  build.gradle.kts  gradle/  env-deveco.sh
+```
+
+⚠ 上图是 **Phase 1 当时**的结构。Phase 2 引入 `:room-runtime-ohos` 后，`:room-api-stub` / `:stub-smoke` 已被取代并于 2026-12-05 删除 —— 现存 4 个模块：`:shared-ohos` / `:shared-ui-smoke` / `:hmp-native` / `:room-runtime-ohos`。
+
+**关键设计：Kotlin `.so` 不进 CMake 链接，由 `napi_init.cpp` 运行时 `dlopen`。**
+
+这样 Kotlin/Native 的链接参数与 HAP 的原生构建完全解耦——CMake 不需要知道 Kotlin 的存在，`build-profile.json5` 也不用配 Kotlin 产物。反过来，`hmp-native` 也不需要知道 DevEco 的存在。
+
+```
+Kotlin .so（独立共享库） --dlopen/dlsym--> napi_init.cpp --N-API--> ArkTS --> 界面
+```
+
+**导出面控制**（version-script）：
+
+```
+# hmp-native/src/ohosMain/linker/shared-library.map
+{
+  global:
+    hmpHello;
+  local:
+    *;
+};
+```
+
+配合 `linkerOpts("--entry=0", "-lace_napi.z", "-luv", "-lhilog_ndk.z", "--version-script=…", "-Wl,--gc-sections")`。实测导出符号只有 `hmpHello` 一个（`llvm-nm -D --defined-only` 验证）。
+
+**产物**：
+
+```
+libhmpmain.so:  ELF 64-bit LSB shared object, ARM aarch64   ← 真机
+libhmpmain.so:  ELF 64-bit LSB shared object, x86-64         ← 模拟器
+arm64 2.04 MB / x86_64 1.82 MB（strip 前）
+```
+
+**HAP 内容验证**：
+
+```
+entry-default-unsigned.hap
+├── module.json
+├── libs/arm64-v8a/libentry.so       ← N-API 壳
+├── libs/arm64-v8a/libhmpmain.so     ← Kotlin/Native，1.79 MB（strip 后）
+├── libs/arm64-v8a/libc++_shared.so
+├── libs/x86_64/libentry.so
+├── libs/x86_64/libhmpmain.so
+├── libs/x86_64/libc++_shared.so
+└── ets/modules.abc
+```
+
+**运行验证**（`hdc shell hilog -x | grep HmpNative`）：
+
+```
+12-05 21:34:53.535  I A03200/com.hearablemusic.hmp/HmpNative: libhmpmain.so loaded, hmpHello resolved
+12-05 21:34:53.536  I A00000/com.hearablemusic.hmp/HmpNative: got: Hello from Kotlin/Native on ohosArm64
+```
+
+全链路通：`Kotlin/Native .so` → `dlopen` → `dlsym` → `N-API` → `ArkTS` → 界面。
+
+### 12 个坑
+
+| # | 现象 | 根因 | 修正 |
+|---|---|---|---|
+| 1 | `Initializer type mismatch: expected 'Int', actual 'OnConflictStrategy'` | Room 的 `OnConflictStrategy` 是 `@IntDef` 注解 + 伴生常量，**不是 enum** | 改成 `annotation class` + `companion object { const val … }` |
+| 2 | `Argument type mismatch: actual type is 'String', but 'Array<String>' was expected` | `Index.value` 是 **vararg**，不是 `Array<String>`。两种调用形式都要支持：`Index("a","b")` 与 `Index(value = ["name"], unique = true)` | `vararg val value: String` |
+| 3 | stub 的 `Migration` 签名 | Room 2.8 已改为 `migrate(connection: SQLiteConnection)`，**不是** `migrate(db: SupportSQLiteDatabase)` | 照 commonMain 的 10 个 `MIGRATION_x_y` 实际签名写 |
+| 4 | 24 处 `Unresolved reference 'serializer'` | 漏了 `kotlinx-serialization` 编译器插件（`serializer()` 由它为 `@Serializable` 生成） | `alias(libs.plugins.kotlin.serialization)` |
+| 5 | `Cannot set the value of task … property 'kotlinNativeBundleBuildService'` | KMP 插件在两个 sibling 项目各自 apply，build service 落在不同 classloader | 根 `build.gradle.kts` 用 `apply false` 声明一次 |
+| 6 | `KotlinSourceSet with name 'ohosMain' not found` + 层级模板警告 | ohos 不是标准 family，**不在 KMP 默认层级模板**里，`ohosMain` 不会自动创建 | `val ohosMain by creating { dependsOn(commonMain.get()) }` + `ohosArm64Main/ohosX64Main dependsOn(ohosMain)` + `kotlin.mpp.applyDefaultHierarchyTemplate=false` |
+| 7 | `Unresolved platforms: [ohosX64]`（kermit） | `2.1.0-0.5.0-07` 只有 arm64 | 钉 `2.1.0-1.2.0-01`（**唯一双 ABI 齐全的版本**） |
+| 8 | `The 'expect' declaration 'databaseFileExists' has no 'actual'` | 我的 `^expect ` 正则漏了 `internal expect fun` | 重新清点：**14 个宿主文件 / 26 处声明**（不是 13 / 24） |
+| 9 | 编译 `UP-TO-DATE` 造成「假绿」 | 改依赖后 Gradle 认为 classpath 等价（substitution 生效）而跳过 | 验证必须用 `--rerun-tasks`，并用 `dependencies --configuration` 看解析结果 |
+| 10 | 样例用 `rememberNavBackStack(HomeKey())` 报错 | 该重载在 1.12.0 不存在（Android 专属反射实现） | 照 HMP 真实形态用 `rememberNavBackStack(configuration, *initialStack)` |
+| 11 | `Unresolved reference 'ExperimentalNativeApi'` | 包名是 **`kotlin.experimental`**，不是 `kotlin.native`（`CName` 才在 `kotlin.native`） | `import kotlin.experimental.ExperimentalNativeApi` + `import kotlin.native.CName` |
+| 12 | `entry/libs/arm64-v8a/` 多出 `libhmpmain_api.h` | `prepareOhos` 用 `Copy` 任务会连带复制 Kotlin/Native 生成的 `.h` | `include("*.so")` 限定；多余的 `.h` 手动删掉（留着不影响打包，但会污染 libs） |
+
+### 2 个 deprecation（版本升级暴露，非 ohos 特有）
+
+```
+SseParser.kt:24    ByteReadChannel.readUTF8Line 已 deprecated → 用 readLineStrict / readLine
+HmpLog.kt:13,14    Kermit d(withTag)/i(withTag) 已 deprecated → 用 throwable-first 重载
+```
+
+**Ktor SSE 底层 API 风险可控**：`readUTF8Line` 在 3.5.1 仍可用，只是 deprecated。Phase 2 迁移即可。
+
+### 2 个被修正的推断
+
+| 推断 | 实测 |
+|---|---|
+| 「模拟器也要签名」 | **不需要**。未签名 `entry-default-unsigned.hap` 直接 `hdc install` → `install bundle successfully`。**真机仍需签名**（DevEco 自动签名，登录华为账号） |
+| 「sysroot `26.0.0.38` 与 SDK `26.0.1.130` 小版本差异可能不匹配」 | **不阻塞**。链接、打包、运行全通过，plan.md §7 该条已降级 |
+
+### 可复现命令
+
+```bash
+cd ohos
+export JAVA_HOME=/opt/homebrew/Cellar/openjdk@21/21.0.11/libexec/openjdk.jdk/Contents/Home
+
+# 配置期
+./gradlew projects --no-daemon
+
+# 全部 shared commonMain 双 ABI（注意 --rerun-tasks，避免 UP-TO-DATE 假绿）
+./gradlew :shared-ohos:compileKotlinOhosArm64 :shared-ohos:compileKotlinOhosX64 --rerun-tasks --no-daemon
+
+# nav3 兼容性
+./gradlew :shared-ui-smoke:compileKotlinOhosArm64 --no-daemon
+
+# 看 substitution 是否真生效（configuration 名不是 ohosArm64CompileClasspath）
+./gradlew :shared-ohos:dependencies --configuration ohosArm64MainResolvableDependenciesMetadata --no-daemon
+
+# 双 ABI 链接 .so 并复制进 DevEco 工程
+./gradlew :hmp-native:prepareOhos --no-daemon
+
+# 打包 HAP（需 source ~/.zshrc 拿 hvigorw / hdc）
+cd HMP && source ~/.zshrc && hvigorw assembleHap --mode module -p productName=default
+
+# 装机 + 运行 + 抓日志
+hdc list targets
+hdc install entry/build/default/outputs/default/entry-default-unsigned.hap
+hdc shell aa start -a EntryAbility -b com.hearablemusic.hmp
+hdc shell hilog -x | grep -i HmpNative
+```
+
+### DevEco 工程的坑
+
+- **`compileSdkVersion` 未显式声明是正常的** —— hvigor 按已装 SDK（26.0.1）编译，只有 `targetSdkVersion` / `compatibleSdkVersion` 写在 `build-profile.json5` 里。
+- **`signingConfig: "default"` 被引用但无 `signingConfigs` 定义** —— 打包会跳过签名产出 `-unsigned.hap`，模拟器可装，真机不可。
+- **DevEco 自带 JBR 是 JDK 25** —— 不能拿它跑 ohos 的 Gradle 构建（Kotlin 抛 `IllegalArgumentException`），必须显式 `JAVA_HOME` 指向 21。
+
+### ohos 工程的 configuration 命名（易踩）
+
+`ohosArm64CompileClasspath` **不存在**。实际承载依赖的是 `ohosArm64MainResolvableDependenciesMetadata`；`resolvableOhosArm64CompilationApi` 只有 kotlin-stdlib。substitution 条件用 `name.startsWith("ohosArm64")` 能覆盖实际编译路径。
+
+---
+
+## Phase 2 — 数据层（方案 ⑤'，2026-12-05）
+
+### 开工前的关键发现：不用手写 220 个 DAO 方法
+
+原方案 ⑤ 计划在 ohosMain 手写 19 个 DAO / 220 个方法（估 3–6 周），最大风险是「编译能过但行为不一致」。
+
+调查推翻了「必须手写」这个前提：
+
+| 事实 | 证据 |
+|---|---|
+| Room 自己生成的实现就在 `shared/build/generated/ksp/` | 19 个 `*_Impl.kt`，**10,392 行** |
+| 它们只依赖 ~14 个 Room 运行时符号 | 探针编译的 unresolved 列表（`performSuspending` / `EntityInsertAdapter` / `getColumnIndexOrThrow` / `createFlow` / …） |
+| `androidx.sqlite` 侧全部有真 ohos 变体 | `SQLiteStatement`(19) / `SQLiteConnection`(3) / `execSQL`(1) |
+| Room runtime 源码总量很小 | **7,351 行**（commonMain 5,618 / jvmNativeMain 1,328 / nativeMain 405） |
+| **Flow invalidation 不需要 native hook** | `InvalidationTracker` 用 `TriggerBasedInvalidationTracker`（SQL trigger + 临时表） |
+| 生成代码不直接调 `RoomDatabase` 成员 | `__db.xxx` 命中 **0 处**；`_connection.prepare` 189 处（对应 185 处 `@Query`） |
+
+**结论**：把 Room runtime 源码搬到 ohos target 编译，直接复用生成代码 —— SQL / 绑定 / 映射 / `INSERT OR REPLACE` / 主键回填 / trigger invalidation 全部与三端**同源**，原方案的最大风险直接消失。
+
+### 移植范围
+
+源码来自 Gradle 缓存的 `room-runtime-*-sources.jar` / `room-common-*-sources.jar` / `collection-*-sources.jar`（Apache 2.0，文件头保留）。
+
+| 来源 | 文件 | 去向 |
+|---|---|---|
+| room-common `commonMain`（纯注解） | 41 | `commonMain` |
+| room-common `nativeMain` | 1 | `ohosMain` |
+| room-runtime `commonMain` | 37 | `commonMain` |
+| room-runtime `jvmNativeMain`（iOS/Desktop 共用的 `actual`） | 11 | `ohosMain` |
+| room-runtime `nativeMain` | 8 | `ohosMain` |
+| androidx.collection | 12 | `commonMain` 6 / `ohosMain` 6 |
+| **合计** | **110** | **11,262 行** |
+
+**为什么搬 `androidx.collection`**：Room 的 `RelationUtil.recursiveFetchLongSparseArray` 与 `ConnectionPoolImpl` 用 `LongSparseArray` / `CircularArray`，且**生成代码会传 `LongSparseArray`**（签名不能改）。私仓的 `collection-ohosarm64` 依赖 `kotlin-stdlib 2.2.21-1.0.0`（**A 线**），与 B 线 2.4.21 混用有 klib ABI 风险。
+
+**`androidx.annotation` 用真 ohos 变体**（`1.10.0-0.1.0-03`）：它的 `ohosArm64Api` variant **无依赖**（纯注解元数据），不存在 ABI 风险 —— 与 collection 的情况相反。
+
+### 运行期验证（模拟器）
+
+`hmpDbSelfTest` 端到端跑 Room 的关键语义，**不是只编译**：
+
+```
+12-05 21:58:26.718 I A03200/.../HmpNative: libhmpmain.so loaded, hmpHello + hmpDbSelfTest resolved
+12-05 21:58:26.718 I A03200/.../HmpNative: dbSelfTest start, dir=/data/storage/el2/base/haps/entry/files
+12-05 21:58:27.356 I A03200/.../HmpNative: dbSelfTest result: open=ok; insert1=1; query=ok(id=1,pinned=false,cover=null); flow0=1; flowSizes=[1, 2]; update=ok; ALL-OK
+```
+
+| 验证项 | 结果 |
+|---|---|
+| 建库（18 表 + 17 索引，`RoomOpenDelegate` 自动创建） | ✅ `open=ok` |
+| `@Insert` + `autoGenerate` 主键回填 | ✅ `insert1=1` |
+| 类型映射（`Long` / `Boolean` / 可空 `String`） | ✅ `pinned=false, cover=null` |
+| **Flow invalidation**（trigger-based） | ✅ `flowSizes=[1, 2]` —— 写入后第二次发射 |
+| `UPDATE` 语义 | ✅ `update=ok` |
+
+`.so` 从 2.04 MB 涨到 **14.9 MB**（带上 shared-ohos + Room + sqlite-bundled 的 native 代码）。
+
+### Phase 2 的 8 个坑
+
+| # | 现象 | 根因 | 修正 |
+|---|---|---|---|
+| 1 | `Unresolved reference 'requirePrecondition'`（7 处） | 它在 `internal/RuntimeHelpers.kt`，**不在** `ContainerHelpers.kt` | 补搬 `RuntimeHelpers.kt` |
+| 2 | `'expect' and corresponding 'actual' are declared in the same module`（`PTHREAD_MUTEX_RECURSIVE` / `LockImpl`） | 上游是 `nativeMain`(expect) → `linuxMain`/`unixMain`(actual) **两级**；ohos 只有 `ohosMain` **一层**，压平后 expect 与 actual 同源集 | 删掉 `Lock.native.kt` 里的两个 `expect` 声明，actual 去掉 `actual` 修饰符 |
+| 3 | `This declaration needs opt-in … ExperimentalContracts` | collection 的 `RuntimeHelpers` / `LockExt` / `Lock.native.kt` 用 `contract {}` | 加 `-opt-in=kotlin.contracts.ExperimentalContracts` |
+| 4 | `AppDatabaseConstructor: 'expect' and corresponding 'actual' are declared in the same module` | Room **生成的** `AppDatabaseConstructor.kt` 是 commonMain `expect object` 的 actual，我把它加进了 `commonMain` 的 srcDir | 生成代码的 srcDir 挂 **`ohosMain`**（`*_Impl.kt` 放哪都行，但 actual 必须在平台源集） |
+| 5 | `Could not resolve all dependencies for ':hmp-native:ohosArm64CompileKlibraries'` / `No matching variant` | **`dependencySubstitution` 不跨项目传播** —— `hmp-native` 依赖 `shared-ohos` 后，传递的 `room-runtime` 在 `hmp-native` 自己的 configuration 里重新解析，那时 `shared-ohos` 的替换规则不适用 | 每个消费方都要写一遍 substitution |
+| 6 | `Unresolved reference 'Volatile'` | K/N 上要 `kotlin.concurrent.Volatile`；HMP 自己的 `com.hmp.platform.Volatile` 是 JVM 语义的空注解 | 显式写全限定名 |
+| 7 | `Return type mismatch: expected 'String', actual 'CharSequence'` | `runBlocking { … log.append("ALL-OK") }` —— 块末表达式是 `StringBuilder` | 块末显式 `log.toString()` |
+| 8 | 自测断言 `flow0=1` 失败（如果重装不卸载） | `hdc install` 覆盖安装**不清沙箱**，旧库残留 | 装机前先 `hdc uninstall com.hearablemusic.hmp` |
+
+**顺带修正一条 Phase 0 的判据**：Phase 0 定的「核查制品必须看 `.module` variants」对**老线不适用** —— `androidx.collection` / `androidx.annotation` 的 ohos 变体是**独立 artifact**（`collection-ohosarm64`），主 artifact 的 `.module` 里没有 ohos variants。**两种发布方式并存，两种都要查。**
+
+### 可复现命令
+
+```bash
+# ⚠ 前置：ohos 构建依赖主构建的 KSP 产物（不在 git 里）
+cd /Users/xi/Repos/HMP && ./gradlew :shared:kspIosSimulatorArm64Kotlin
+
+cd /Users/xi/Repos/HMP/ohos
+export JAVA_HOME=/opt/homebrew/Cellar/openjdk@21/21.0.11/libexec/openjdk.jdk/Contents/Home
+
+# Room runtime 移植模块（双 ABI）
+./gradlew :room-runtime-ohos:compileKotlinOhosArm64 :room-runtime-ohos:compileKotlinOhosX64 --no-daemon
+
+# shared-ohos（commonMain + 19 个生成 _Impl.kt）
+./gradlew :shared-ohos:compileKotlinOhosArm64 --no-daemon
+
+# 链接 .so 并复制进 DevEco 工程
+./gradlew :hmp-native:prepareOhos --no-daemon
+
+# 打包 + 装机 + 运行（⚠ 必须先卸载，否则旧库残留会让自测断言失败）
+cd HMP && source ~/.zshrc
+hvigorw assembleHap --mode module -p productName=default
+hdc uninstall com.hearablemusic.hmp
+hdc install entry/build/default/outputs/default/entry-default-unsigned.hap
+hdc shell hilog -r && hdc shell aa start -a EntryAbility -b com.hearablemusic.hmp
+sleep 6 && hdc shell hilog -x | grep -i HmpNative
+```
+
+---
+
+## 变更记录
+
+| 日期 | 变更 |
+|---|---|
+| 2026-12-05 | Phase 0 依赖制品核查完成；判据修正（新线看 `.module` variants） |
+| 2026-12-05 | Phase 1 工具链 spike 完成 4/5；三个架构级风险（stub+substitution / MetadataElements / nav3 双工具链）全部排除；记录 10 个坑与 2 个 deprecation |
+| 2026-12-05 | **Phase 1 全部 5/5 完成**。DevEco 26.0.0 + SDK 26.0.1 装于外部磁盘并配环境变量；搭 `ohos/HMP/` 宿主工程（`hmpHello` 导出 + `dlopen` N-API 桥 + ArkTS 页面）；双 ABI `.so` 链接、签名未配的 HAP 打包、`hdc install` + 运行日志全部验证通过。修正两条推断（模拟器不需签名、sysroot/SDK 小版本差异不阻塞），新增坑 11、12。 |
+| 2026-12-05 | **Phase 2 数据层机制跑通（方案 ⑤'）**。开工前发现 Room 生成的 19 个 `*_Impl.kt` 只依赖 ~14 个运行时符号、Room runtime 源码仅 7,351 行、`InvalidationTracker` 是 trigger-based —— 改为**移植 runtime 源码 + 复用生成代码**（110 文件 / 11,262 行），不再手写 220 个 DAO 方法。`hmpDbSelfTest` 在模拟器端到端验证通过（`flowSizes=[1, 2]` 证明 Flow invalidation 生效）。记录 8 个坑，并修正 Phase 0 判据（老线用独立 ohos artifact，两种发布方式并存）。 |

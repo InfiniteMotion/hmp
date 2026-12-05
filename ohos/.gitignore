@@ -1,0 +1,11 @@
+# ohos 独立构建根的忽略规则
+#
+# 根 .gitignore 的 `build/` 规则（无前导斜杠）已覆盖 ohos/**/build/ ——
+# 各模块的 klib、ohos 根的产物、以及 Phase 1 已删模块残留的 build/ 都不会被跟踪。
+# 这里只补 DevEco 工程自带 .gitignore 漏掉的：
+
+# Kotlin/Native 共享库 —— 由 `:hmp-native:prepareOhos` 从 hmp-native/build/bin/
+# 复制到 entry/libs/<abi>/。双 ABI 共约 29 MB，且每次构建内容都会变
+# （带上 shared-ohos + Room runtime + sqlite-bundled 的 native 代码）。
+# 不进版本库：打包 HAP 前跑一次 `./gradlew :hmp-native:prepareOhos` 即可。
+/HMP/entry/libs/
