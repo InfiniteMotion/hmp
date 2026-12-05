@@ -64,6 +64,18 @@ interface FilePickerService {
 
     /** 选择目录（绝对路径）。仅 [DirectorySelectionMode.ARBITRARY_PATH] 下有效，其余回调 null。 */
     fun pickDirectory(onResult: (String?) -> Unit)
+
+    /**
+     * 是否提供「添加音乐文件」入口（仅 iOS —— 沙箱音乐来自 Documents，用户需选文件导入）。
+     * Android 走 MediaStore、Desktop 走扫描目录，均不需要此入口。
+     */
+    val supportsMusicFileImport: Boolean get() = false
+
+    /**
+     * 选择音乐文件并导入到本端曲库（iOS：UIDocumentPicker → 复制进 Documents → 触发扫描）。
+     * 回调参数为成功导入的文件路径列表；仅 [supportsMusicFileImport] 为 true 时有意义。
+     */
+    fun pickMusicFiles(onResult: (List<String>) -> Unit) = onResult(emptyList())
 }
 
 /** 权限请求。 */

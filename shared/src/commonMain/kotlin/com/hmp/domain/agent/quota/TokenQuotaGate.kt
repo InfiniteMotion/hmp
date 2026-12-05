@@ -64,8 +64,9 @@ data class QuotaSnapshot(
  * Token 配额闸门（免费体验 / 自定义限额共用）。
  *
  * 口径（用户 2026-10-28 定）：
- * - **免费**：每台设备一次性 **100,000,000 token**，四个 Agent 按 **40 / 25 / 25 / 10** 分桶；
- *   **硬顶、不互相挪用** —— 任一分桶用完停该 Agent，总池用完四者全停。
+ * - **免费**：每台设备一次性 **10,000,000 token**，四个 Agent 按 **40 / 25 / 25 / 10** 分桶
+ *   （4M / 2.5M / 2.5M / 1M）；**硬顶、不互相挪用** —— 任一分桶用完停该 Agent，总池用完四者全停。
+ *   v11 迁移会清空历史账本，升级用户与全新安装都从完整额度重新起算。
  * - **自定义**：用户开关是否限额；开启后可选全局每日上限 + 每个 Agent 独立每日上限，空 = 不限。
  * - `PAID` 是预留模式，不设限。
  *
@@ -261,15 +262,15 @@ class TokenQuotaGate(
     }
 
     companion object {
-        /** 免费体验总额（用户 2026-10-28 定：100M token，一次性、用完即止）。 */
-        const val FREE_TOTAL_TOKENS: Long = 100_000_000L
+        /** 免费体验总额（2026-12-03 从 100M 下调至 10M，一次性、用完即止）。 */
+        const val FREE_TOTAL_TOKENS: Long = 10_000_000L
 
         /** 四桶比例：Master 40% / Radio 25% / Enrich 25% / Hello 10%（硬顶，不互相挪用）。 */
         val FREE_BUCKET_CAPS: Map<QuotaBucket, Long> = mapOf(
-            QuotaBucket.MASTER to 40_000_000L,
-            QuotaBucket.RADIO to 25_000_000L,
-            QuotaBucket.ENRICH to 25_000_000L,
-            QuotaBucket.HELLO to 10_000_000L,
+            QuotaBucket.MASTER to 4_000_000L,
+            QuotaBucket.RADIO to 2_500_000L,
+            QuotaBucket.ENRICH to 2_500_000L,
+            QuotaBucket.HELLO to 1_000_000L,
         )
 
         const val MODE_FREE: String = "FREE"

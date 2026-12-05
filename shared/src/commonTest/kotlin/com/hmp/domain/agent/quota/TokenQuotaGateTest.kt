@@ -14,7 +14,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 
 /**
- * T2 判据：免费 100M 总额 + 四桶硬顶（40/25/25/10）、自定义日限额、重启不归零。
+ * T2 判据：免费 10M 总额 + 四桶硬顶（4M/2.5M/2.5M/1M）、自定义日限额、重启不归零。
  *
  * 种子数据直接喂聚合行（不可能真插 4000 万行），闸门只看 `SUM` 结果。
  */
@@ -54,7 +54,7 @@ class TokenQuotaGateTest {
 
     @Test
     fun free_bucketCap_blocksOnlyThatBucket_andProfileCountsAsMaster() = runTest {
-        val gate = gate(listOf(row("master", 40_000_000L)))
+        val gate = gate(listOf(row("master", 4_000_000L)))
 
         assertIs<QuotaDecision.Denied>(gate.check("master"))
         assertIs<QuotaDecision.Denied>(gate.check("profile"), "画像记进 master 桶")
@@ -65,13 +65,13 @@ class TokenQuotaGateTest {
 
     @Test
     fun free_totalCap_blocksEveryBucket() = runTest {
-        // 四桶都未到各自上限，但总和已经到 100M —— 总池优先
+        // 四桶都未到各自上限，但总和已经到 10M —— 总池优先
         val gate = gate(
             listOf(
-                row("master", 39_000_000L),
-                row("radio", 24_000_000L),
-                row("enrich", 24_000_000L),
-                row("hello", 13_000_000L),
+                row("master", 3_900_000L),
+                row("radio", 2_400_000L),
+                row("enrich", 2_400_000L),
+                row("hello", 1_300_000L),
             ),
         )
 
@@ -85,7 +85,7 @@ class TokenQuotaGateTest {
     @Test
     fun free_usageIsSeededFromLedger_newInstanceStillSeesIt() = runTest {
         // "重启"：新实例不共享内存，只能靠账本回填
-        val rows = listOf(row("master", 40_000_000L))
+        val rows = listOf(row("master", 4_000_000L))
 
         assertIs<QuotaDecision.Denied>(gate(rows).check("master"))
         assertIs<QuotaDecision.Denied>(gate(rows).check("master"))

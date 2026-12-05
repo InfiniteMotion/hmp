@@ -23,7 +23,6 @@ import com.hmp.data.database.currentTimeMillis
 import com.hmp.data.network.OpenAiCompatibleAdapter
 import com.hmp.domain.backup.TransactionRunner
 import com.hmp.domain.music.AudioFormats
-import com.hmp.domain.setting.SettingsRepository
 import com.hmp.log.HmpLog
 import com.hmp.log.LogTag
 import kotlinx.coroutines.Dispatchers
@@ -58,7 +57,6 @@ class MusicRepositoryImpl(
     agentAuditLogDao: AgentAuditLogDao,
     forgottenDeliveryDao: ForgottenDeliveryDao,
     transactionRunner: TransactionRunner,
-    private val settingsRepository: SettingsRepository,
     private val context: Context,
 ) : MusicRepositoryBase(
     musicDao = musicDao,
@@ -164,17 +162,6 @@ class MusicRepositoryImpl(
         return FileExtra(lyrics, bitRate, sampleRate)
     }
 
-    /**
-     * 目录路径 → MediaStore `LIKE` 模式（前缀匹配该目录下的文件）。
-     *
-     * 转义 LIKE 元字符（`\` / `%` / `_`），避免路径中的下划线被当作单字符通配符
-     * （如 `My_Music` 会误匹配 `MyXMusic`）。配合 SQL 侧的 `ESCAPE '\'` 使用。
-     */
-    private fun String.toMediaStoreLikePattern(): String {
-        val escaped = replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-        return "$escaped/%"
-    }
-
     override suspend fun performMusicScan(): Triple<List<Music>, List<MusicExtra>, List<UserInfo>> = withContext(Dispatchers.IO) {
         val projection = arrayOf(
             MediaStore.Audio.Media._ID,
@@ -196,30 +183,11 @@ class MusicRepositoryImpl(
         // 于是 40 秒的前奏 / 音效 / 采样片段在 Android 上根本看不见，而 Desktop / iOS 那时毫无下限。
         // 现在三端统一走 `AudioFormats.isIncludedInLibrary`（白名单 + 5 秒），
         // `IS_MUSIC` 仍是第一道，白名单是第二道。
-        val dirConfig = settingsRepository.scanDirectoryConfig.first()
-        val selectionBuilder = StringBuilder("${MediaStore.Audio.Media.IS_MUSIC} != 0")
-        val selectionArgs = mutableListOf<String>()
-        if (dirConfig.scanDirectories.isNotEmpty()) {
-            selectionBuilder.append(" AND (")
-            dirConfig.scanDirectories.forEachIndexed { index, dir ->
-                if (index > 0) selectionBuilder.append(" OR ")
-                selectionBuilder.append("${MediaStore.Audio.Media.DATA} LIKE ? ESCAPE '\\'")
-                selectionArgs.add(dir.toMediaStoreLikePattern())
-            }
-            selectionBuilder.append(")")
-        }
-        if (dirConfig.blockedDirectories.isNotEmpty()) {
-            dirConfig.blockedDirectories.forEach { dir ->
-                selectionBuilder.append(" AND ${MediaStore.Audio.Media.DATA} NOT LIKE ? ESCAPE '\\'")
-                selectionArgs.add(dir.toMediaStoreLikePattern())
-            }
-        }
-        if (dirConfig.scanDirectories.isNotEmpty() || dirConfig.blockedDirectories.isNotEmpty()) {
-            HmpLog.d(LogTag.DataMusicRepo) {
-                "🎵 目录过滤生效 | include=${dirConfig.scanDirectories.size} | exclude=${dirConfig.blockedDirectories.size}"
-            }
-        }
-        val selection = selectionBuilder.toString()
+        // Android 用 MediaStore 全量索引，不再做路径级 include/exclude 过滤：
+        // 目录级管理由曲库设置页的「隐藏 / 恢复文件夹」承担（isDeleted 语义）。
+        // 老版本存量的 ScanDirectoryConfig 若继续参与 SQL 会静默限制曲库，故完全不读取。
+        val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0"
+        val selectionArgs = emptyList<String>()
         val sortOrder = MediaStore.Audio.Media.TITLE + " ASC"
 
         // ── 第一步：MediaStore 查询（纯元数据，单线程，毫秒级）──

@@ -12,6 +12,7 @@ import com.hmp.domain.agent.runtime.AgentRunState
 import com.hmp.domain.agent.runtime.SchedulerStopSignal
 import com.hmp.domain.agent.runtime.ToolRegistryView
 import com.hmp.domain.agent.runtime.sub.shared.SubAgent
+import com.hmp.domain.agent.tool.labelAliasesFor
 import com.hmp.domain.enum.LabelCategory
 import com.hmp.domain.enum.LabelName
 import com.hmp.domain.music.MusicInfo
@@ -123,6 +124,12 @@ internal class EnrichSubAgent(
     private val accessModeProvider: suspend () -> com.hmp.domain.setting.model.AiAccessMode = {
         com.hmp.domain.setting.model.AiAccessMode.CUSTOM
     },
+    /**
+     * 提示词流程三态开关（用户可配）：FOLLOW_ACCESS = 沿用凭据模式分流，
+     * COMPACT / FULL = 强制走精简 / 完整。实例常驻，故用 provider 实时读最新配置。
+     * 默认 FOLLOW_ACCESS：老装配 / 测试不传时行为不变。
+     */
+    private val promptModeProvider: suspend () -> EnrichPromptMode = { EnrichPromptMode.FOLLOW_ACCESS },
     /** 停止/暂停信号（类型收紧：只接受 SchedulerStopSignal） */
     private val stopSignal: SchedulerStopSignal? = null,
 ) : SubAgent(agentId, contextBudget, toolRegistryView),
@@ -236,15 +243,21 @@ internal class EnrichSubAgent(
         try {
             isActive = true
             transition(AgentRunState.RUNNING)
-            val mode = runCatching { accessModeProvider() }
+            val accessMode = runCatching { accessModeProvider() }
                 .getOrDefault(com.hmp.domain.setting.model.AiAccessMode.CUSTOM)
-            if (mode == com.hmp.domain.setting.model.AiAccessMode.CUSTOM) {
-                HmpLog.i(LogTag.AgentEnrich) { "📚 [$agentId] mode=CUSTOM → batch(6-round) pipeline" }
-                runBatchLoop()
-            } else {
-                HmpLog.i(LogTag.AgentEnrich) { "📚 [$agentId] mode=$mode → single-song compact pipeline" }
-                runSingleSongLoop()
+            val promptMode = runCatching { promptModeProvider() }
+                .getOrDefault(EnrichPromptMode.FOLLOW_ACCESS)
+            // 三态解析：COMPACT/FULL 强制覆盖凭据模式；FOLLOW_ACCESS 沿用 T5 老行为。
+            val useCompact = when (promptMode) {
+                EnrichPromptMode.COMPACT -> true
+                EnrichPromptMode.FULL -> false
+                EnrichPromptMode.FOLLOW_ACCESS -> accessMode != com.hmp.domain.setting.model.AiAccessMode.CUSTOM
             }
+            HmpLog.i(LogTag.AgentEnrich) {
+                "📚 [$agentId] promptMode=$promptMode accessMode=$accessMode → " +
+                    if (useCompact) "single-song compact pipeline" else "batch(6-round) pipeline"
+            }
+            if (useCompact) runSingleSongLoop() else runBatchLoop()
         } catch (ce: CancellationException) {
             outcome = EnrichOutcome.CANCELLED
             throw ce
@@ -726,7 +739,10 @@ internal class EnrichSubAgent(
     }
 
     private suspend fun addLabelSafe(musicId: Long, category: LabelCategory, rawLabel: String) {
+        // 主路径：英文枚举名（精简提示词已要求）。兜底：中文别名——模型偶尔漏出中文时
+        // 不能静默丢光整批标签，否则 coverage 恒 0、富化循环永不达标。
         val name = LabelName.Companion.match(rawLabel)
+            ?: labelAliasesFor(rawLabel).firstOrNull()
         if (name == null || name == LabelName.UNKNOWN) return
         musicRepository.addMusicLabel(MusicLabel(musicId, category, name))
     }

@@ -13,6 +13,7 @@
 		028D6B165343163EEC73864A /* indie.png in Resources */ = {isa = PBXBuildFile; fileRef = FBEF40B073AEB3C658A50794 /* indie.png */; };
 		0437FC95B49AE89986E06979 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD877C5D86A59246E799E1F3 /* ContentView.swift */; };
 		0671B0C2BA01EE5F5E242AF7 /* sleep.png in Resources */ = {isa = PBXBuildFile; fileRef = 15B421A7175DF07D0029AE46 /* sleep.png */; };
+		07FE4E523C3733B1C1F2B4BF /* HmpLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0AD8EF29E0C7C9269E87DE71 /* HmpLog.swift */; };
 		11200C4F8A2C0C79B8B350EC /* ArtworkLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = E11503FA85AFB6BE4280C47B /* ArtworkLoader.swift */; };
 		159CBE95B04C19838F753D25 /* two_thousands.png in Resources */ = {isa = PBXBuildFile; fileRef = 3DF476B5110B90C8DD1D3E63 /* two_thousands.png */; };
 		1E537689885571091D8DD49B /* energetic.png in Resources */ = {isa = PBXBuildFile; fileRef = EE03BFC6EDC42E0E8C255054 /* energetic.png */; };
@@ -30,6 +31,7 @@
 		507A36E4A6F7586AC75CB72E /* HMPApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E2EC68F4F285D9130641138 /* HMPApp.swift */; };
 		50F8AA27F4816E3B029FE494 /* hindi.png in Resources */ = {isa = PBXBuildFile; fileRef = 86C8D49F8C1EA43FDD868CA9 /* hindi.png */; };
 		529255630025D17B7663BD15 /* relax.png in Resources */ = {isa = PBXBuildFile; fileRef = 910BF62F0ECF69E1A6BC108C /* relax.png */; };
+		5620372A4E209302CF09FFA0 /* Pods_HMP.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 1BE4F891610A950261CC5010 /* Pods_HMP.framework */; };
 		5AC7E8F13269CC347558444A /* study.png in Resources */ = {isa = PBXBuildFile; fileRef = 20750A861FD5862B6D600737 /* study.png */; };
 		5AE63ACA9D32FCE86DE277E9 /* LiveActivityManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7998419AA20EAE75EBC9B16F /* LiveActivityManager.swift */; };
 		5D77EF558E543127497E9763 /* blues.png in Resources */ = {isa = PBXBuildFile; fileRef = 75EF90DB5727636500B31A96 /* blues.png */; };
@@ -43,7 +45,6 @@
 		750EA4C189DC061C1A1710D8 /* workout.png in Resources */ = {isa = PBXBuildFile; fileRef = C023471F57D282288D03BAD4 /* workout.png */; };
 		752B08C0A01296BA2E37F26E /* electronic.png in Resources */ = {isa = PBXBuildFile; fileRef = 724010F07D57AE8642F1B76E /* electronic.png */; };
 		757D26D3215C3022E7D1259C /* korean.png in Resources */ = {isa = PBXBuildFile; fileRef = 27DC788348A9FF8E36CBAC16 /* korean.png */; };
-		75CD96C346E7949C57326A0B /* Pods_HMP.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E26C430E1D31D2D090C04D8A /* Pods_HMP.framework */; };
 		7CA4320A3C5CB2E8D45F7B4E /* MusicMetadataParserBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4679E019D746B24542EE7361 /* MusicMetadataParserBridge.swift */; };
 		809E0FA57DA0C7D2592315DA /* chinese.png in Resources */ = {isa = PBXBuildFile; fileRef = 4F6C988ED506D474F8D237BD /* chinese.png */; };
 		8251D7D283D1C40F272B20B0 /* pop.png in Resources */ = {isa = PBXBuildFile; fileRef = 6A83C30870213413CA5FF464 /* pop.png */; };
@@ -82,16 +83,17 @@
 		D9896B70D4E85FF2BFF3E616 /* ArtworkExtractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93E07828C0698B068224ACCF /* ArtworkExtractor.swift */; };
 		EA4D80DBCA2361A7CA911A0C /* PlatformServicesBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = F46D2D257DBCB53B63A0D004 /* PlatformServicesBridge.swift */; };
 		EADF0E32E9ECB688F04119D1 /* sixties.png in Resources */ = {isa = PBXBuildFile; fileRef = 5EC210E80647C29091C5099B /* sixties.png */; };
-		EED5F9AFCB9C487CC46125A5 /* HmpLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = A85CFDBFB502FA32DB646944 /* HmpLog.swift */; };
 		F00E5D123EE0920A609FDC69 /* seventies.png in Resources */ = {isa = PBXBuildFile; fileRef = 973E05FEBDC3D588E43ED81E /* seventies.png */; };
 		FC95A98BB6CDA2B515CCE2D3 /* travel.png in Resources */ = {isa = PBXBuildFile; fileRef = 2B36420392A91D583E5431D8 /* travel.png */; };
 		FFD3CC292C263D517E3D8245 /* english.png in Resources */ = {isa = PBXBuildFile; fileRef = 8130BD644FAD2A7C8657AFAB /* english.png */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		0AD8EF29E0C7C9269E87DE71 /* HmpLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HmpLog.swift; sourceTree = "<group>"; };
 		0CB32ED40FC1C91BCC6F7FAA /* romantic.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = romantic.png; sourceTree = "<group>"; };
 		0F12054DD877E480A0E6FE01 /* uplifting.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = uplifting.png; sourceTree = "<group>"; };
 		15B421A7175DF07D0029AE46 /* sleep.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = sleep.png; sourceTree = "<group>"; };
+		1BE4F891610A950261CC5010 /* Pods_HMP.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_HMP.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		1FFBF3478EE514EFD4299872 /* hiphop.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = hiphop.png; sourceTree = "<group>"; };
 		20750A861FD5862B6D600737 /* study.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = study.png; sourceTree = "<group>"; };
 		224BF1642BC1AFD8681162A8 /* punk.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = punk.png; sourceTree = "<group>"; };
@@ -114,6 +116,7 @@
 		59C099F4628458F7D91CF2EF /* HMPMediaSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HMPMediaSession.swift; sourceTree = "<group>"; };
 		5EC210E80647C29091C5099B /* sixties.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = sixties.png; sourceTree = "<group>"; };
 		632BCBFDEF8D43F25B2F2B5D /* focus.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = focus.png; sourceTree = "<group>"; };
+		63B27E38DF60628818FAADCA /* Pods-HMP.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-HMP.debug.xcconfig"; path = "Target Support Files/Pods-HMP/Pods-HMP.debug.xcconfig"; sourceTree = "<group>"; };
 		67408640D59D79EEE8286B30 /* CoverCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoverCache.swift; sourceTree = "<group>"; };
 		6902C0777E7E8890A43AA0E1 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		6A83C30870213413CA5FF464 /* pop.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = pop.png; sourceTree = "<group>"; };
@@ -141,7 +144,6 @@
 		985BA5C8223AC3CF5A52C4D3 /* night.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = night.png; sourceTree = "<group>"; };
 		9EC5FD4AED35ED40AA769501 /* PlayerEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerEngine.swift; sourceTree = "<group>"; };
 		A21F8B87FD4E62138F6A50EB /* funk.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = funk.png; sourceTree = "<group>"; };
-		A85CFDBFB502FA32DB646944 /* HmpLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HmpLog.swift; sourceTree = "<group>"; };
 		AAB0B4A7AE6622A14C313BAC /* meditation.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = meditation.png; sourceTree = "<group>"; };
 		ABA0405BF4D3AFA836980C04 /* dinner.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = dinner.png; sourceTree = "<group>"; };
 		B69DD4757B4795E8776E3F32 /* dark.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = dark.png; sourceTree = "<group>"; };
@@ -155,12 +157,11 @@
 		C8F1198FA0766ED1DD0E5EBB /* sad.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = sad.png; sourceTree = "<group>"; };
 		CD410F58EB5105B8D735E885 /* french.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = french.png; sourceTree = "<group>"; };
 		CF7B767A3E6727EE27BCEDDE /* twenty_tens.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = twenty_tens.png; sourceTree = "<group>"; };
-		DA9E1D18B52FE674F99EF44F /* Pods-HMP.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-HMP.debug.xcconfig"; path = "Target Support Files/Pods-HMP/Pods-HMP.debug.xcconfig"; sourceTree = "<group>"; };
 		DD9D85A71B0E1CAF84A3260F /* MusicPlayerController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicPlayerController.swift; sourceTree = "<group>"; };
 		DFA63CB64A00B237D5381E4E /* HMP.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = HMP.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		E00949575992714FE864975C /* HMPLiveActivityAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HMPLiveActivityAttributes.swift; sourceTree = "<group>"; };
 		E11503FA85AFB6BE4280C47B /* ArtworkLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArtworkLoader.swift; sourceTree = "<group>"; };
-		E26C430E1D31D2D090C04D8A /* Pods_HMP.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_HMP.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+		E57CF3480C5DD879FE7FCDAF /* Pods-HMP.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-HMP.release.xcconfig"; path = "Target Support Files/Pods-HMP/Pods-HMP.release.xcconfig"; sourceTree = "<group>"; };
 		EBE0865F40F51E42795879F8 /* angry.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = angry.png; sourceTree = "<group>"; };
 		EE03BFC6EDC42E0E8C255054 /* energetic.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = energetic.png; sourceTree = "<group>"; };
 		F133FDBA1A96023BFFD39A69 /* soul.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = soul.png; sourceTree = "<group>"; };
@@ -171,15 +172,14 @@
 		FBF4BA1759E4162BB21DFF3B /* japanese.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = japanese.png; sourceTree = "<group>"; };
 		FD877C5D86A59246E799E1F3 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		FF856C097AF8CD253DD9CA58 /* unknown.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = unknown.png; sourceTree = "<group>"; };
-		FFCEC3EE56FE21719380611D /* Pods-HMP.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-HMP.release.xcconfig"; path = "Target Support Files/Pods-HMP/Pods-HMP.release.xcconfig"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
-		240043DA3A596BC504CD24EF /* Frameworks */ = {
+		FC4FFA659D0F52780DFE44D5 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				75CD96C346E7949C57326A0B /* Pods_HMP.framework in Frameworks */,
+				5620372A4E209302CF09FFA0 /* Pods_HMP.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -190,7 +190,6 @@
 			isa = PBXGroup;
 			children = (
 				5E4F900BBD0EBCA536A3DC0C /* Util */,
-				A85CFDBFB502FA32DB646944 /* HmpLog.swift */,
 			);
 			path = Common;
 			sourceTree = "<group>";
@@ -261,6 +260,16 @@
 			path = icons;
 			sourceTree = "<group>";
 		};
+		3DF9BBA0F77075334AA1D833 /* Pods */ = {
+			isa = PBXGroup;
+			children = (
+				63B27E38DF60628818FAADCA /* Pods-HMP.debug.xcconfig */,
+				E57CF3480C5DD879FE7FCDAF /* Pods-HMP.release.xcconfig */,
+			);
+			name = Pods;
+			path = ../Pods;
+			sourceTree = "<group>";
+		};
 		5B7FA5F889E26E67103EB3AF /* Products */ = {
 			isa = PBXGroup;
 			children = (
@@ -277,14 +286,6 @@
 			path = Util;
 			sourceTree = "<group>";
 		};
-		6DC8DC912AD7141CE15D7BA1 /* Frameworks */ = {
-			isa = PBXGroup;
-			children = (
-				E26C430E1D31D2D090C04D8A /* Pods_HMP.framework */,
-			);
-			name = Frameworks;
-			sourceTree = "<group>";
-		};
 		9446DE09162CFFA65A80724F /* HMP */ = {
 			isa = PBXGroup;
 			children = (
@@ -293,10 +294,19 @@
 				FD877C5D86A59246E799E1F3 /* ContentView.swift */,
 				2E2EC68F4F285D9130641138 /* HMPApp.swift */,
 				6902C0777E7E8890A43AA0E1 /* Info.plist */,
+				A28E1E534C741F65E5C5D709 /* Common */,
 				C00366BDFFB5E33AB5E217C4 /* Features */,
 				30CDC2FBF0D09932E96D3C66 /* icons */,
 			);
 			path = HMP;
+			sourceTree = "<group>";
+		};
+		A28E1E534C741F65E5C5D709 /* Common */ = {
+			isa = PBXGroup;
+			children = (
+				0AD8EF29E0C7C9269E87DE71 /* HmpLog.swift */,
+			);
+			path = Common;
 			sourceTree = "<group>";
 		};
 		B2BE45F939F2A60052838BBA = {
@@ -304,19 +314,9 @@
 			children = (
 				9446DE09162CFFA65A80724F /* HMP */,
 				5B7FA5F889E26E67103EB3AF /* Products */,
-				BF049240F047DD6EBF9E5F1C /* Pods */,
-				6DC8DC912AD7141CE15D7BA1 /* Frameworks */,
+				3DF9BBA0F77075334AA1D833 /* Pods */,
+				C31781C55382DAB84D9C5F1E /* Frameworks */,
 			);
-			sourceTree = "<group>";
-		};
-		BF049240F047DD6EBF9E5F1C /* Pods */ = {
-			isa = PBXGroup;
-			children = (
-				DA9E1D18B52FE674F99EF44F /* Pods-HMP.debug.xcconfig */,
-				FFCEC3EE56FE21719380611D /* Pods-HMP.release.xcconfig */,
-			);
-			name = Pods;
-			path = ../Pods;
 			sourceTree = "<group>";
 		};
 		C00366BDFFB5E33AB5E217C4 /* Features */ = {
@@ -327,6 +327,14 @@
 				FF66A5FDA2733F8DC91AE674 /* Player */,
 			);
 			path = Features;
+			sourceTree = "<group>";
+		};
+		C31781C55382DAB84D9C5F1E /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				1BE4F891610A950261CC5010 /* Pods_HMP.framework */,
+			);
+			name = Frameworks;
 			sourceTree = "<group>";
 		};
 		C64F5C916EAF71F3EABE73D5 /* MediaSession */ = {
@@ -371,12 +379,12 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = DC0812BB2293095F16A73D13 /* Build configuration list for PBXNativeTarget "HMP" */;
 			buildPhases = (
-				008F58CA55C2E661EBD8D93D /* [CP] Check Pods Manifest.lock */,
+				EAAD9E7872F8CF683722A8A5 /* [CP] Check Pods Manifest.lock */,
 				DCE5C8BA6DBC2EA1B7510DD3 /* Sources */,
 				E434ED0C7A2D72CE960C3C18 /* Resources */,
-				1F1FA1C670D325CF1B2C0E09 /* Copy KMP Compose Resources */,
-				240043DA3A596BC504CD24EF /* Frameworks */,
-				B402EFA7882F5A57C2F98DF7 /* [CP] Copy Pods Resources */,
+				983AF44432E616DAF12ECDB1 /* Copy KMP Compose Resources */,
+				FC4FFA659D0F52780DFE44D5 /* Frameworks */,
+				59306EBC23C6FD956B4B0A12 /* [CP] Copy Pods Resources */,
 			);
 			buildRules = (
 			);
@@ -492,7 +500,42 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
-		008F58CA55C2E661EBD8D93D /* [CP] Check Pods Manifest.lock */ = {
+		59306EBC23C6FD956B4B0A12 /* [CP] Copy Pods Resources */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+				"${PODS_ROOT}/Target Support Files/Pods-HMP/Pods-HMP-resources-${CONFIGURATION}-input-files.xcfilelist",
+			);
+			name = "[CP] Copy Pods Resources";
+			outputFileListPaths = (
+				"${PODS_ROOT}/Target Support Files/Pods-HMP/Pods-HMP-resources-${CONFIGURATION}-output-files.xcfilelist",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "\"${PODS_ROOT}/Target Support Files/Pods-HMP/Pods-HMP-resources.sh\"\n";
+			showEnvVarsInLog = 0;
+		};
+		983AF44432E616DAF12ECDB1 /* Copy KMP Compose Resources */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Copy KMP Compose Resources";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -e\nSRC=\"$PODS_ROOT/../shared-ios/build/compose/cocoapods/compose-resources/composeResources\"\nDEST=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/compose-resources/composeResources\"\nif [ -d \"$SRC\" ]; then\n  rm -rf \"$DEST\"\n  mkdir -p \"$(dirname \"$DEST\")\"\n  cp -R \"$SRC\" \"$(dirname \"$DEST\")/\"\nfi\n";
+		};
+		EAAD9E7872F8CF683722A8A5 /* [CP] Check Pods Manifest.lock */ = {
 			isa = PBXShellScriptBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -514,41 +557,6 @@
 			shellScript = "diff \"${PODS_PODFILE_DIR_PATH}/Podfile.lock\" \"${PODS_ROOT}/Manifest.lock\" > /dev/null\nif [ $? != 0 ] ; then\n    # print error to STDERR\n    echo \"error: The sandbox is not in sync with the Podfile.lock. Run 'pod install' or update your CocoaPods installation.\" >&2\n    exit 1\nfi\n# This output is used by Xcode 'outputs' to avoid re-running this script phase.\necho \"SUCCESS\" > \"${SCRIPT_OUTPUT_FILE_0}\"\n";
 			showEnvVarsInLog = 0;
 		};
-		1F1FA1C670D325CF1B2C0E09 /* Copy KMP Compose Resources */ = {
-			isa = PBXShellScriptBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			inputFileListPaths = (
-			);
-			inputPaths = (
-			);
-			name = "Copy KMP Compose Resources";
-			outputFileListPaths = (
-			);
-			outputPaths = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-			shellPath = /bin/sh;
-			shellScript = "set -e\nSRC=\"$PODS_ROOT/../shared-ios/build/compose/cocoapods/compose-resources/composeResources\"\nDEST=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/compose-resources/composeResources\"\nif [ -d \"$SRC\" ]; then\n  rm -rf \"$DEST\"\n  mkdir -p \"$(dirname \"$DEST\")\"\n  cp -R \"$SRC\" \"$(dirname \"$DEST\")/\"\nfi\n";
-		};
-		B402EFA7882F5A57C2F98DF7 /* [CP] Copy Pods Resources */ = {
-			isa = PBXShellScriptBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			inputFileListPaths = (
-				"${PODS_ROOT}/Target Support Files/Pods-HMP/Pods-HMP-resources-${CONFIGURATION}-input-files.xcfilelist",
-			);
-			name = "[CP] Copy Pods Resources";
-			outputFileListPaths = (
-				"${PODS_ROOT}/Target Support Files/Pods-HMP/Pods-HMP-resources-${CONFIGURATION}-output-files.xcfilelist",
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-			shellPath = /bin/sh;
-			shellScript = "\"${PODS_ROOT}/Target Support Files/Pods-HMP/Pods-HMP-resources.sh\"\n";
-			showEnvVarsInLog = 0;
-		};
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -557,7 +565,6 @@
 			buildActionMask = 2147483647;
 			files = (
 				859A160103C810876D675882 /* AppDelegate.swift in Sources */,
-				EED5F9AFCB9C487CC46125A5 /* HmpLog.swift in Sources */,
 				D9896B70D4E85FF2BFF3E616 /* ArtworkExtractor.swift in Sources */,
 				11200C4F8A2C0C79B8B350EC /* ArtworkLoader.swift in Sources */,
 				734CE123F065BD63D5CB4DD1 /* AudioSessionManager.swift in Sources */,
@@ -566,6 +573,7 @@
 				507A36E4A6F7586AC75CB72E /* HMPApp.swift in Sources */,
 				4672E6FE30D6559D195F36FF /* HMPLiveActivityAttributes.swift in Sources */,
 				A10636597C760F1012FFF7BE /* HMPMediaSession.swift in Sources */,
+				07FE4E523C3733B1C1F2B4BF /* HmpLog.swift in Sources */,
 				5AE63ACA9D32FCE86DE277E9 /* LiveActivityManager.swift in Sources */,
 				7CA4320A3C5CB2E8D45F7B4E /* MusicMetadataParserBridge.swift in Sources */,
 				635744FAC435564DD4A72C7B /* MusicPlayerController.swift in Sources */,
@@ -639,7 +647,7 @@
 		};
 		A427C2FE2ADE62371A3E3B11 /* Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = FFCEC3EE56FE21719380611D /* Pods-HMP.release.xcconfig */;
+			baseConfigurationReference = E57CF3480C5DD879FE7FCDAF /* Pods-HMP.release.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
@@ -660,7 +668,7 @@
 		};
 		C5E4130003EF0BEC5783AD16 /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = DA9E1D18B52FE674F99EF44F /* Pods-HMP.debug.xcconfig */;
+			baseConfigurationReference = 63B27E38DF60628818FAADCA /* Pods-HMP.debug.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";

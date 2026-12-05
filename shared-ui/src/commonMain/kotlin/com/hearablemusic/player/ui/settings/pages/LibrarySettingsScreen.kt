@@ -49,6 +49,8 @@ import com.hearablemusic.player.ui.common.layout.ProportionalSteps
 import com.hearablemusic.player.ui.common.pages.base.ScrollableSubScreen
 import com.hearablemusic.player.ui.generated.resources.Res
 import com.hearablemusic.player.ui.generated.resources.add_directory
+import com.hearablemusic.player.ui.generated.resources.add_music_files
+import com.hearablemusic.player.ui.generated.resources.add_music_files_hint
 import com.hearablemusic.player.ui.generated.resources.analyzed_songs
 import com.hearablemusic.player.ui.generated.resources.blocked_directories
 import com.hearablemusic.player.ui.generated.resources.cancel
@@ -139,6 +141,12 @@ fun LibrarySettingsScreen(
                         picked?.let { settingsViewModel.onDirectoryPicked(effect.target, it) }
                     }
                 }
+
+                LibrarySettingsEffect.PickMusicFiles -> {
+                    platformServices.filePicker.pickMusicFiles { paths ->
+                        settingsViewModel.onMusicFilesPicked(paths)
+                    }
+                }
             }
         }
     }
@@ -201,6 +209,7 @@ fun LibrarySettingsScreen(
                             onFolderPicked = settingsViewModel::onDirectoryPicked,
                             onPickerDismiss = settingsViewModel::onKnownFolderDismissed,
                         )
+                        MusicFileImportSection(onImport = settingsViewModel::onImportMusicFilesRequested)
                     }
                 }
             } else {
@@ -234,6 +243,7 @@ fun LibrarySettingsScreen(
                     onFolderPicked = settingsViewModel::onDirectoryPicked,
                     onPickerDismiss = settingsViewModel::onKnownFolderDismissed,
                 )
+                MusicFileImportSection(onImport = settingsViewModel::onImportMusicFilesRequested)
             }
         }
     }
@@ -657,6 +667,44 @@ private fun ScanOptionCard(
 // 见 docs/archive/7_x/7_1/UI层统一-能力搬迁点检.md R3。
 
 /**
+ * 添加音乐文件区块 —— 仅 iOS 渲染。
+ *
+ * iOS 沙箱不能像桌面那样选任意扫描目录，用户需先把文件导入 Documents。
+ * 该区块与 [DirectoryManagementSections] 互补：后者在 iOS 上整块不渲染，
+ * 这里给出 iOS 专属入口。Android（MediaStore）/ Desktop（扫描目录）不需要，故不显示。
+ */
+@Composable
+private fun MusicFileImportSection(onImport: () -> Unit) {
+    val platformServices: PlatformServices = koinInject()
+    if (!platformServices.filePicker.supportsMusicFileImport) return
+
+    val metrics = LocalHmpMetrics.current
+    val proportional = LocalProportionalScope.current
+    val pCozy = proportional?.em(ProportionalSteps.COZY) ?: metrics.cozy
+    val pBase = proportional?.em(ProportionalSteps.BASE) ?: metrics.base
+    val typo = LocalHmpTypo.current
+
+    TitleWidget(title = stringResource(Res.string.add_music_files)) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(pCozy),
+            verticalArrangement = Arrangement.spacedBy(pBase),
+        ) {
+            Text(
+                text = stringResource(Res.string.add_music_files_hint),
+                style = typo.caption,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            TextButton(
+                onClick = onImport,
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.primary),
+            ) {
+                Text(stringResource(Res.string.add_music_files))
+            }
+        }
+    }
+}
+
+/**
  * 扫描目录 / 屏蔽目录两个区块。
  *
  * 平台差异由 [DirectorySelectionMode] 决定：iOS 为 `UNSUPPORTED` → **整块不渲染**
@@ -678,17 +726,21 @@ private fun DirectoryManagementSections(
     val platformServices: PlatformServices = koinInject()
     if (platformServices.filePicker.directorySelectionMode == DirectorySelectionMode.UNSUPPORTED) return
 
-    DirectorySection(
-        title = stringResource(Res.string.scan_directories),
-        emptyText = stringResource(Res.string.no_scan_directories),
-        directories = scanDirectories,
-        knownFolders = knownFolders,
-        showPicker = knownFolderPicker == KnownFolderPickerTarget.SCAN,
-        onAddRequested = onAddScanRequested,
-        onRemove = onRemoveScan,
-        onFolderPicked = { path -> onFolderPicked(KnownFolderPickerTarget.SCAN, path) },
-        onPickerDismiss = onPickerDismiss,
-    )
+    // 扫描目录（include）入口：只有 Desktop 支持任意扫描根；Android 用 MediaStore 全量索引，
+    // iOS 走 Documents 导入，两者都不需要 include 目录（整块在 UNSUPPORTED 时已 return）。
+    if (platformServices.filePicker.directorySelectionMode == DirectorySelectionMode.ARBITRARY_PATH) {
+        DirectorySection(
+            title = stringResource(Res.string.scan_directories),
+            emptyText = stringResource(Res.string.no_scan_directories),
+            directories = scanDirectories,
+            knownFolders = knownFolders,
+            showPicker = knownFolderPicker == KnownFolderPickerTarget.SCAN,
+            onAddRequested = onAddScanRequested,
+            onRemove = onRemoveScan,
+            onFolderPicked = { path -> onFolderPicked(KnownFolderPickerTarget.SCAN, path) },
+            onPickerDismiss = onPickerDismiss,
+        )
+    }
     DirectorySection(
         title = stringResource(Res.string.blocked_directories),
         emptyText = stringResource(Res.string.no_blocked_directories),

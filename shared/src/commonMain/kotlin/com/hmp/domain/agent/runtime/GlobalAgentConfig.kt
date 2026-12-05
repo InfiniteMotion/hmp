@@ -15,7 +15,7 @@ data class GlobalAgentConfig(
     /**
      * 自定义模式是否启用限额（默认关 = 不限）。
      *
-     * 免费体验模式不走这里 —— 它有独立的 100M 总额与四桶比例，见
+     * 免费体验模式不走这里 —— 它有独立的 10M 总额与四桶比例，见
      * [com.hmp.domain.agent.quota.TokenQuotaGate]。
      */
     val tokenLimitsEnabled: Boolean = false,

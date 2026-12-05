@@ -138,7 +138,7 @@ class AgentHealthCheckerTest {
         val music = FakeMusicRepository()
         music.addMusic(song(1))
         val gate = TokenQuotaGate(
-            ledgerDao = bucketDao("hello", 10_000_000L),
+            ledgerDao = bucketDao("hello", 1_000_000L),
             settingsRepository = settings,
             timeProvider = { 0L },
         )
@@ -157,7 +157,7 @@ class AgentHealthCheckerTest {
         val music = FakeMusicRepository()
         music.addMusic(song(1))
         val gate = TokenQuotaGate(
-            ledgerDao = bucketDao("enrich", 25_000_000L),
+            ledgerDao = bucketDao("enrich", 2_500_000L),
             settingsRepository = settings,
             timeProvider = { 0L },
         )

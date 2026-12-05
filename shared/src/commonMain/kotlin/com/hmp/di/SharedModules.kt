@@ -85,7 +85,7 @@ val sharedModule = module {
     // 唯一记账口：一次 LLM 调用写三处 —— 当日累加（GlobalTokenCounter）·
     // 窗口占用（各 AgentContextBudget 自行更新）· 明细账本（token_ledger）。
     // ledgerDao 由平台模块提供（Room），跨模块解析。
-    // 配额闸门：免费体验 100M 总额 + 四桶硬顶（40/25/25/10）；自定义模式按用户日限额。
+    // 配额闸门：免费体验 10M 总额 + 四桶硬顶（4M/2.5M/2.5M/1M）；自定义模式按用户日限额。
     // 状态从账本回填，不依赖进程内计数 —— 重启不会把已用额度清零。
     single {
         TokenQuotaGate(

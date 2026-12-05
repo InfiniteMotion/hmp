@@ -41,6 +41,9 @@ data class RuntimeParams(
     val recommendListSize: Int = 8,
     // Enrich
     val targetCoverage: Float = 0.9f,
+    /** Enrich 提示词流程三态的原始存储值（FOLLOW_ACCESS / COMPACT / FULL）。
+     *  用 String 而非枚举：config 层不反向依赖 runtime.sub.enrich；由装配处转枚举。 */
+    val enrichPromptMode: String = "FOLLOW_ACCESS",
     // Radio
     val targetCount: Int = 12,
     val autoRenew: Boolean = true,
@@ -58,6 +61,7 @@ data class RuntimeParams(
 
             "enrich" -> RuntimeParams(
                 targetCoverage = overrides["targetCoverage"]?.toFloatOrNull()?.coerceIn(0.5f, 1.0f) ?: EngineDefaults.ENRICH_TARGET_COVERAGE,
+                enrichPromptMode = overrides["promptMode"] ?: "FOLLOW_ACCESS",
             )
 
             "radio" -> RuntimeParams(

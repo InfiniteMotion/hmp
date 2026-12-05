@@ -1,4 +1,5 @@
 import Foundation
+import sharedIos
 
 /// 统一日志 tag 常量（Swift 侧）—— 与 Kotlin `com.hmp.log.LogTag` 枚举对应。
 ///
@@ -68,18 +69,18 @@ enum HmpLevel {
 /// `[域Token] 事件名 | key=value | key=value`
 enum HmpLog {
     static func d(_ tag: String, _ message: @autoclosure () -> String) {
-        PlatformLogKt.platformLog(severity: Int32(HmpLevel.debug), tag: tag, message: message())
+        PlatformLog_iosKt.platformLog(severity: Int32(HmpLevel.debug), tag: tag, message: message())
     }
 
     static func i(_ tag: String, _ message: @autoclosure () -> String) {
-        PlatformLogKt.platformLog(severity: Int32(HmpLevel.info), tag: tag, message: message())
+        PlatformLog_iosKt.platformLog(severity: Int32(HmpLevel.info), tag: tag, message: message())
     }
 
     static func w(_ tag: String, _ message: @autoclosure () -> String) {
-        PlatformLogKt.platformLog(severity: Int32(HmpLevel.warn), tag: tag, message: message())
+        PlatformLog_iosKt.platformLog(severity: Int32(HmpLevel.warn), tag: tag, message: message())
     }
 
     static func e(_ tag: String, _ message: @autoclosure () -> String) {
-        PlatformLogKt.platformLog(severity: Int32(HmpLevel.error), tag: tag, message: message())
+        PlatformLog_iosKt.platformLog(severity: Int32(HmpLevel.error), tag: tag, message: message())
     }
 }

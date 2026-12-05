@@ -492,22 +492,47 @@ class AppDatabaseMigrationTest {
     }
 
     /**
-     * 1 → 10 全链：一次跑完 `ALL_MIGRATIONS` 并对照 KSP 导出的 `10.json` 校验。
-     *
-     * 单环各自绿不等于连起来对：环与环的相互影响（同名表、索引顺序、列累积）只有全链跑起来才暴露。
-     * 新增一环后这条会自动多跑一环 —— v10 加进来时，它就顺带验了"1→10 中途不卡"。
+     * v10 → v11：清空 token_ledger（免费额度 100M→10M 后"安装即重置"），表结构不动。
+     * 其它表的数据必须原样保留 —— 迁移只针对账本，不能误伤曲库。
      */
     @Test
-    fun migrate_1_to_10_fullChain_validatesSchema10_andPreservesData() {
+    fun migrate_10_to_11_clearsTokenLedger_andKeepsOtherData() {
+        val v10 = helper.createDatabase(10)
+        insertMusic(v10, 77)
+        v10.execSQL("INSERT INTO `musicLabel` (musicId, type, label, source) VALUES (77, 'GENRE', 'ROCK', 'LLM')")
+        v10.execSQL(
+            "INSERT INTO `token_ledger` (created_at, agent_id, endpoint_host, model, prompt_tokens, completion_tokens, cached_tokens, measured, access_mode) " +
+                "VALUES (1000, 'master', 'api.deepseek.com', 'm', 40_000_000, 0, 0, 1, 'FREE')",
+        )
+        assertEquals(1L, countRows(v10, "`token_ledger`"), "前置条件：v10 有账本行")
+        v10.close()
+
+        val v11 = helper.runMigrationsAndValidate(11, listOf(AppDatabase.MIGRATION_10_11))
+
+        assertEquals(0L, countRows(v11, "`token_ledger`"), "v11 应清空账本，让免费额度重新起算")
+        assertTrue(columnNames(v11, "token_ledger").contains("access_mode"), "只删行，表结构不动")
+        assertEquals(1L, countRows(v11, "`music` WHERE id = 77"), "迁移不得误伤曲库")
+        assertEquals(1L, countRows(v11, "`musicLabel` WHERE musicId = 77"), "迁移不得误伤标签")
+        v11.close()
+    }
+
+    /**
+     * 1 → 11 全链：一次跑完 `ALL_MIGRATIONS` 并对照 KSP 导出的 `11.json` 校验。
+     *
+     * 单环各自绿不等于连起来对：环与环的相互影响（同名表、索引顺序、列累积）只有全链跑起来才暴露。
+     * 新增一环后这条会自动多跑一环 —— v11 加进来时，它就顺带验了"1→11 中途不卡"。
+     */
+    @Test
+    fun migrate_1_to_11_fullChain_validatesSchema11_andPreservesData() {
         val v1 = helper.createDatabase(1)
         insertMusic(v1, 91)
         v1.execSQL("INSERT INTO `musicLabel` (musicId, type, label) VALUES (91, 'GENRE', 'ROCK')")
         v1.close()
 
-        val v10 = helper.runMigrationsAndValidate(10, AppDatabase.ALL_MIGRATIONS.toList())
+        val v11 = helper.runMigrationsAndValidate(11, AppDatabase.ALL_MIGRATIONS.toList())
 
-        assertEquals(1L, countRows(v10, "`music` WHERE id = 91"), "跨 9 环后存量曲目应保留")
-        assertEquals(1L, countRows(v10, "`musicLabel` WHERE musicId = 91"), "跨 9 环后存量认识应保留")
+        assertEquals(1L, countRows(v11, "`music` WHERE id = 91"), "跨 10 环后存量曲目应保留")
+        assertEquals(1L, countRows(v11, "`musicLabel` WHERE musicId = 91"), "跨 10 环后存量认识应保留")
 
         // 各环新增的表逐张在场（缺任何一张，runMigrationsAndValidate 已先红；这里给可读的失败点名）
         val introducedByRing = listOf(
@@ -523,17 +548,17 @@ class AppDatabaseMigrationTest {
             "token_ledger" to 9,
         )
         introducedByRing.forEach { (table, ring) ->
-            assertTableExists(v10, table, "v$ring 引入的表")
+            assertTableExists(v11, table, "v$ring 引入的表")
         }
 
         // v10 的两处结构性变化：songUrl 列消失、13 条索引到位
         assertEquals(
             listOf("songId", "playlistId", "itemOrder"),
-            columnNames(v10, "playlist_item"),
+            columnNames(v11, "playlist_item"),
             "v10 应删掉 playlist_item.songUrl（D3-15）",
         )
-        assertIndexes(v10, EXPECTED_V10_INDEXES)
-        v10.close()
+        assertIndexes(v11, EXPECTED_V10_INDEXES)
+        v11.close()
     }
 
     /**
@@ -580,8 +605,8 @@ class AppDatabaseMigrationTest {
         }
     }
 
-    /** `latestSchemaVersion` 与 `AppDatabase` 的 `@Database(version = …)` 手工同步（v10 / 2026-10-08）。 */
-    private val latestSchemaVersion = 10
+    /** `latestSchemaVersion` 与 `AppDatabase` 的 `@Database(version = …)` 手工同步（v11 / 2026-12-03）。 */
+    private val latestSchemaVersion = 11
 
     private fun insertMusic(connection: SQLiteConnection, id: Long) {
         connection.execSQL(

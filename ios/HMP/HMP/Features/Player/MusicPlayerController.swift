@@ -130,7 +130,7 @@ class MusicPlayerController {
             HMPMediaSession.shared.onPlaybackStateChanged(isPlaying: playing)
             self?.saveCurrentPosition()
         }
-        engine.onError = { [weak self] msg in
+        engine.onError = { msg in
             HmpLog.e(HmpTag.playerIos, "▶️ error: \(msg)")
         }
         engine.onReady = { [weak self] in
@@ -590,7 +590,7 @@ class MusicPlayerController {
                 try await settingsRepository.saveCurrentMusicId(id: musicInfo.music.id)
                 try await settingsRepository.saveCurrentPosition(position: currentPosition)
                 if let playlistId = try await settingsRepository.getCurrentPlaylistId() {
-                    try await persistCurrentPlaylistToDatabase(playlistId: playlistId.int64Value)
+                    await persistCurrentPlaylistToDatabase(playlistId: playlistId.int64Value)
                 }
             } catch {
                 HmpLog.e(HmpTag.playerIos, "▶️ persistPlaybackState failed: \(error)")
@@ -610,10 +610,19 @@ class MusicPlayerController {
         do {
             let playlistId = try await settingsRepository.getCurrentPlaylistId()
             guard let pid = playlistId else { return }
-            try await persistCurrentPlaylistToDatabase(playlistId: pid.int64Value)
+            await persistCurrentPlaylistToDatabase(playlistId: pid.int64Value)
         } catch {
             HmpLog.e(HmpTag.playerIos, "▶️ persistCurrentPlaylistToDatabaseWithCurrentId failed: \(error)")
         }
+    }
+
+    /// 系统歌单 id 兜底：按名接管已有行，没有才创建。
+    /// 名字自 v10 有唯一索引，禁止「删同名行再建空的」（D3-05）。
+    private func ensureSystemPlaylist(named name: String) async throws -> Int64 {
+        if let existing = try await managePlaylistUseCase.findPlaylistByName(name: name) {
+            return existing.id
+        }
+        return try await managePlaylistUseCase.createPlaylist(name: name).int64Value
     }
 
     func initializeDefaultPlaylists() async {
@@ -624,28 +633,25 @@ class MusicPlayerController {
         isInitializing = true
         
         do {
-            // 检查并创建默认播放列表
+            // 系统歌单的存在性与自愈由 Compose AppRoot.ensureDefaultPlaylists() 负责（D3-05）。
+            // 这里只做 Swift 侧 id 兜底：settings 里缺哪个 id，就按名接管已有行；
+            // 名字带唯一索引，绝不能再「删同名行再建空的」——那会清空用户的心动/最近播放。
             if try await settingsRepository.getCurrentPlaylistId() == nil {
-                try? await managePlaylistUseCase.removePlaylist(name: "默认播放列表")
-                let defaultId = try await managePlaylistUseCase.createPlaylist(name: "默认播放列表")
-                try await settingsRepository.saveCurrentPlaylistId(playlistId: defaultId.int64Value)
-                HmpLog.i(HmpTag.playerIos, "▶️ Created default playlist with id: \(defaultId)")
+                let id = try await ensureSystemPlaylist(named: "默认播放列表")
+                try await settingsRepository.saveCurrentPlaylistId(playlistId: id)
+                HmpLog.i(HmpTag.playerIos, "▶️ Bound default playlist id: \(id)")
             }
 
-            // 检查并创建红心播放列表
             if try await settingsRepository.getLikedPlaylistId() == nil {
-                try? await managePlaylistUseCase.removePlaylist(name: "红心")
-                let likedId = try await managePlaylistUseCase.createPlaylist(name: "红心")
-                try await settingsRepository.saveLikedPlaylistId(playlistId: likedId.int64Value)
-                HmpLog.i(HmpTag.playerIos, "▶️ Created liked playlist with id: \(likedId)")
+                let id = try await ensureSystemPlaylist(named: "红心")
+                try await settingsRepository.saveLikedPlaylistId(playlistId: id)
+                HmpLog.i(HmpTag.playerIos, "▶️ Bound liked playlist id: \(id)")
             }
 
-            // 检查并创建最近播放列表
             if try await settingsRepository.getRecentPlaylistId() == nil {
-                try? await managePlaylistUseCase.removePlaylist(name: "最近播放")
-                let recentId = try await managePlaylistUseCase.createPlaylist(name: "最近播放")
-                try await settingsRepository.saveRecentPlaylistId(playlistId: recentId.int64Value)
-                HmpLog.i(HmpTag.playerIos, "▶️ Created recent playlist with id: \(recentId)")
+                let id = try await ensureSystemPlaylist(named: "最近播放")
+                try await settingsRepository.saveRecentPlaylistId(playlistId: id)
+                HmpLog.i(HmpTag.playerIos, "▶️ Bound recent playlist id: \(id)")
             }
 
             // 初始化完成后，恢复播放状态

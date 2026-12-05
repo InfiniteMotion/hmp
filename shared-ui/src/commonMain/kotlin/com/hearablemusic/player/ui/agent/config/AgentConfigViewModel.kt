@@ -8,9 +8,14 @@ import com.hmp.domain.agent.policy.AgentPolicyConfig
 import com.hmp.domain.agent.runtime.MasterAgent
 import com.hmp.domain.setting.SettingsRepository
 import com.hmp.domain.setting.model.AiEndpointConfig
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -35,6 +40,8 @@ data class AgentConfigUiState(
     val dailyRecommendCount: Int = 1,
     val recommendListSize: Int = 8,
     val targetCoverage: Float = 0f,
+    /** Enrich 提示词流程三态：FOLLOW_ACCESS / COMPACT / FULL。 */
+    val enrichPromptMode: String = "FOLLOW_ACCESS",
     val targetCount: Int = 0,
     val autoRenew: Boolean = false,
     val preferredLang: String = "global",
@@ -65,6 +72,7 @@ data class PlaceholderCheck(
     val missing: List<String>,
 )
 
+@OptIn(kotlinx.coroutines.FlowPreview::class)
 class AgentConfigViewModel(
     private val masterAgent: MasterAgent,
     private val settingsRepo: SettingsRepository,
@@ -72,6 +80,19 @@ class AgentConfigViewModel(
 
     private val _uiState = MutableStateFlow(AgentConfigUiState())
     val uiState: StateFlow<AgentConfigUiState> = _uiState.asStateFlow()
+
+    /**
+     * 修改即保存的信号：每次表单变更发一次，200ms 防抖后落库。
+     * 防抖是为了滑块拖动 / 文本逐字输入时不在每一帧写 DataStore。
+     * 退出页面时 [onExit] 会绕过防抖立即 flush，兜住最后 200ms 的改动。
+     */
+    private val saveRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    init {
+        viewModelScope.launch {
+            saveRequests.debounce(200L).collect { persistCurrent() }
+        }
+    }
 
     /** 导航参数由 Screen 在 `LaunchedEffect(agentRole)` 里上送（同 RecommendListViewModel 口径）。 */
     fun onRoleChanged(role: String) {
@@ -87,6 +108,7 @@ class AgentConfigViewModel(
                 dailyRecommendCount = resolved.runtimeParams.dailyRecommendCount,
                 recommendListSize = resolved.runtimeParams.recommendListSize,
                 targetCoverage = resolved.runtimeParams.targetCoverage,
+                enrichPromptMode = resolved.runtimeParams.enrichPromptMode,
                 targetCount = resolved.runtimeParams.targetCount,
                 autoRenew = resolved.runtimeParams.autoRenew,
                 preferredLang = resolved.preferredLang,
@@ -178,6 +200,8 @@ class AgentConfigViewModel(
 
     fun onTargetCoverageChange(value: Float) = update { it.copy(targetCoverage = (value * 100).toInt() / 100f) }
 
+    fun onEnrichPromptModeChange(value: String) = update { it.copy(enrichPromptMode = value) }
+
     fun onTargetCountChange(value: Int) = update { it.copy(targetCount = value) }
 
     fun onAutoRenewChange(value: Boolean) = update { it.copy(autoRenew = value) }
@@ -213,9 +237,13 @@ class AgentConfigViewModel(
         )
     }
 
-    /** 每次状态变更后重算派生值：出厂 prompt、多卡型出厂值、覆盖位与占位符校验。 */
+    /**
+     * 每次状态变更后重算派生值（出厂 prompt、覆盖位、占位符校验），并排入防抖保存。
+     * 落库路径 [persistCurrent] 直接写 `_uiState`，不走这里，避免保存动作自己再触发保存。
+     */
     private fun update(transform: (AgentConfigUiState) -> AgentConfigUiState) {
         _uiState.update { derive(transform(it)) }
+        saveRequests.tryEmit(Unit)
     }
 
     private fun derive(s: AgentConfigUiState): AgentConfigUiState {
@@ -252,9 +280,18 @@ class AgentConfigViewModel(
     }
 
     // ── 保存 / 重置 ──
-    fun onSave() {
+
+    /**
+     * 把当前草稿落库并让 MasterAgent 立即生效。
+     *
+     * 与 [onSave] 的差别：不重载表单 —— 退出页面时调用，重载会打断正在编辑的输入，
+     * 而且退出后根本没有 UI 需要刷新。落盘结果只回写 config 快照，供派生值（覆盖位 /
+     * 占位符检查）保持正确，不改用户的草稿字段。
+     */
+    private suspend fun persistCurrent() {
         val s = _uiState.value
         val role = s.role
+        if (role.isBlank()) return
         val cfg = s.config.snapshot()
         cfg.temperature = s.temperature
         cfg.preferredLang = s.preferredLang
@@ -268,7 +305,10 @@ class AgentConfigViewModel(
                 cfg.runtimeParams["recommendListSize"] = s.recommendListSize.toString()
             }
 
-            "enrich" -> cfg.runtimeParams["targetCoverage"] = s.targetCoverage.toString()
+            "enrich" -> {
+                cfg.runtimeParams["targetCoverage"] = s.targetCoverage.toString()
+                cfg.runtimeParams["promptMode"] = s.enrichPromptMode
+            }
 
             "radio" -> {
                 cfg.runtimeParams["targetCount"] = s.targetCount.toString()
@@ -299,25 +339,43 @@ class AgentConfigViewModel(
                 else -> cfg.promptOverrides[promptKey] = s.systemPrompt
             }
         }
+        masterAgent.saveAgentPolicyConfig(role, cfg)
+        if (s.useCustomEndpoint && s.customEndpoint.isNotBlank()) {
+            settingsRepo.saveAgentEndpointConfig(
+                role,
+                AiEndpointConfig(
+                    endpoint = s.customEndpoint.trim(),
+                    apiKey = s.customApiKey,
+                    selectedModel = s.customModel.trim(),
+                    isConfigured = s.customEndpoint.isNotBlank() && s.customApiKey.isNotBlank(),
+                ),
+            )
+        } else {
+            settingsRepo.saveAgentEndpointConfig(role, null)
+        }
+        masterAgent.updateAiConfig()
+        // 只回写快照与脏标记：派生值（覆盖位 / 出厂模板 / 占位符检查）会由 derive 重算，
+        // 但 systemPrompt / multiPromptTexts 等草稿原样保留。
+        _uiState.update { derive(it.copy(config = cfg, promptDirty = false, multiPromptDirty = emptySet())) }
+    }
+
+    /**
+     * 退出配置页时由 UI 调用：落库并生效。重复调用幂等（写同一份草稿）。
+     *
+     * 用独立 scope 而非 [viewModelScope]：Navigation3 移除页面 entry 时会清理 ViewModel
+     * 并取消其 scope，退出瞬间发起的保存会被一起取消，最后一批改动就丢了。
+     */
+    private val exitScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    fun onExit() {
+        exitScope.launch { persistCurrent() }
+    }
+
+    /** 显式保存（底部按钮已移除；保留给可能的外部调用 / 兼容）。 */
+    fun onSave() {
         viewModelScope.launch {
-            masterAgent.saveAgentPolicyConfig(role, cfg)
-            if (s.useCustomEndpoint && s.customEndpoint.isNotBlank()) {
-                settingsRepo.saveAgentEndpointConfig(
-                    role,
-                    AiEndpointConfig(
-                        endpoint = s.customEndpoint.trim(),
-                        apiKey = s.customApiKey,
-                        selectedModel = s.customModel.trim(),
-                        isConfigured = s.customEndpoint.isNotBlank() && s.customApiKey.isNotBlank(),
-                    ),
-                )
-            } else {
-                settingsRepo.saveAgentEndpointConfig(role, null)
-            }
-            masterAgent.updateAiConfig()
-            // 保存后按落盘结果重载整份表单：promptDirty / multiPromptDirty 复位，
-            // 出厂模板、覆盖位与占位符检查一并重算 —— 否则「未保存」徽标在保存成功后继续挂着。
-            onRoleChanged(role)
+            persistCurrent()
+            onRoleChanged(_uiState.value.role)
         }
     }
 

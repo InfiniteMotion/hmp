@@ -617,6 +617,10 @@
     <string name="agent_cfg_playlist_len">歌单长度</string>
     <string name="agent_cfg_count_tracks">%1$d 首</string>
     <string name="agent_cfg_target_cov">目标覆盖率</string>
+    <string name="agent_cfg_prompt_mode">提示词流程</string>
+    <string name="agent_cfg_prompt_mode_follow">跟随套餐</string>
+    <string name="agent_cfg_prompt_mode_compact">精简（单次请求）</string>
+    <string name="agent_cfg_prompt_mode_full">完整（6 轮）</string>
     <string name="agent_cfg_radio_params">电台参数</string>
     <string name="agent_cfg_target_count">目标曲目数</string>
     <string name="agent_cfg_auto_renew">自动续歌</string>
@@ -821,6 +825,8 @@
     <string name="no_scan_directories">未指定目录，将扫描默认位置</string>
     <string name="no_blocked_directories">未屏蔽任何目录</string>
     <string name="add_directory">添加目录</string>
+    <string name="add_music_files">添加音乐文件</string>
+    <string name="add_music_files_hint">选择音频文件导入曲库</string>
     <string name="pick_folder_from_library">从媒体库中选择文件夹</string>
     <string name="directory_rescan_hint">改动后会自动重新扫描</string>
     <string name="intro_skip_permission">稍后再说</string>

@@ -27,6 +27,7 @@ object IosPlatformServicesBridge {
 
     var pickImage: ((onResult: (String?) -> Unit) -> Unit)? = null
     var openBackupFile: ((onResult: (String?) -> Unit) -> Unit)? = null
+    var pickMusicFiles: ((onResult: (List<String>) -> Unit) -> Unit)? = null
 
     // ── MusicTagEditService 选图 ──
 
@@ -64,6 +65,12 @@ internal class IosFilePickerService : FilePickerService {
     override val directorySelectionMode: DirectorySelectionMode = DirectorySelectionMode.UNSUPPORTED
 
     override fun pickDirectory(onResult: (String?) -> Unit) = onResult(null)
+
+    // iOS 沙箱音乐来自 Documents，用户可以导入文件；Android/Desktop 不需要此入口。
+    override val supportsMusicFileImport: Boolean = true
+
+    override fun pickMusicFiles(onResult: (List<String>) -> Unit) =
+        IosPlatformServicesBridge.pickMusicFiles?.invoke(onResult) ?: onResult(emptyList())
 }
 
 /**

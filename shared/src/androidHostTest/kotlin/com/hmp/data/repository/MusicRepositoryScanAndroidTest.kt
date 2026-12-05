@@ -129,7 +129,6 @@ class MusicRepositoryScanAndroidTest {
             agentAuditLogDao = db.agentAuditLogDao(),
             forgottenDeliveryDao = db.forgottenDeliveryDao(),
             transactionRunner = RoomTransactionRunner(db),
-            settingsRepository = SettingsRepositoryImpl(app),
             context = app,
         )
     }

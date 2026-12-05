@@ -37,7 +37,7 @@ expect object AppDatabaseConstructor : RoomDatabaseConstructor<AppDatabase> {
         ForgottenDeliveryEntity::class,
         TokenLedgerEntry::class,
     ],
-    version = 10,
+    version = 11,
     exportSchema = true,
 )
 @TypeConverters(LabelConverters::class, HelloCardConverters::class)
@@ -70,7 +70,7 @@ abstract class AppDatabase : RoomDatabase() {
          *（注解 == 本常量 == 迁移链末端），少一处同步就红。
          * bump 版本时改 `@Database.version` 与本行两处。
          */
-        const val CODE_SCHEMA_VERSION = 10
+        const val CODE_SCHEMA_VERSION = 11
 
         /**
          * v1 → v2（设计总纲 7.3）：
@@ -439,6 +439,19 @@ abstract class AppDatabase : RoomDatabase() {
         }
 
         /**
+         * v10 → v11：清空 token_ledger，让免费额度下调（100M → 10M）后所有设备从完整额度重新起算。
+         *
+         * 只删账本行、不动表结构 —— 全新安装本来就是空表，升级用户等价于"安装即重置"。
+         * 账本只用于本地诊断与配额分账（不喂 LLM、不是记忆），清空不丢用户内容；
+         * 用户手动清空的入口本就存在（TokenLedgerMaintenance.clearAll）。
+         */
+        val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(connection: SQLiteConnection) {
+                connection.execSQL("DELETE FROM `token_ledger`")
+            }
+        }
+
+        /**
          * 迁移链的唯一真源：三端 `addMigrations(*ALL_MIGRATIONS)` 与迁移测试引用同一份，
          * 结构上消灭「漏注册某一端」（漏一端 = 该端升级硬失败，因三端均已去掉 destructive 兜底）。
          * 顺序敏感，逐环相邻衔接。新增版本必须在此追加，否则链连续性断言即红。
@@ -453,6 +466,7 @@ abstract class AppDatabase : RoomDatabase() {
             MIGRATION_7_8,
             MIGRATION_8_9,
             MIGRATION_9_10,
+            MIGRATION_10_11,
         )
     }
 }
