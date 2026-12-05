@@ -5,7 +5,7 @@
 | 开发线 | `feature/harmonyos`（本地分支，未 push） |
 | base | `b9e2b764` — `Merge pull request #49 from InfiniteMotion/release/7.7.1` |
 | 路线 | **B 线**（HarmonyOS Kotlin `2.4.21-0.2.0-03` + Compose `1.12.2-0.2.0-07`） |
-| 进度 | Phase 0 ✅ · Phase 1 ✅ · **Phase 2 进行中**（数据层机制已跑通，DI 与业务覆盖待补） |
+| 进度 | Phase 0 ✅ · Phase 1 ✅ · Phase 2 ✅（DI + 18 DAO 业务验证全绿）· **Phase 3 待开工** |
 | 实践记录 | [practice.md](practice.md) |
 | 关联 | [AGENTS.md](../../AGENTS.md) §九分支策略、[docs/README.md](../README.md) 文档约定 |
 
@@ -236,24 +236,26 @@ Room 出 ohos 变体后：**删 `:room-runtime-ohos` 模块 → 删 substitution
 
 **证据与 12 个坑**：[practice.md](practice.md) Phase 1。
 
-### Phase 2 — 数据层落地（进行中）
+### Phase 2 — 数据层落地（✅ 完成，2026-12-06）
 
 **已完成**（方案 ⑤'，见 §4）：
 
 - Room runtime + room-common + androidx.collection 源码移植到 ohos（`:room-runtime-ohos`，110 个文件 / 11,262 行）
 - 复用 Room 生成的 19 个 `*_Impl.kt`（10,392 行，**零改动**）
 - `DatabaseBuilder.ohos.kt`（`getDatabaseBuilder` / `getRoomDatabase`，与三端逐行对齐）+ `databaseFileExists`（posix `access`）
-- **运行期验证通过**：建库 / `autoGenerate` 主键回填 / 类型映射 / **trigger-based Flow invalidation** / `UPDATE`
+- **DataStore 真实现**（`createWithPath` + okio ohos 变体）+ `PlatformTime`（POSIX `gettimeofday`）+ `DeviceMusicScanner`（POSIX 遍历 + `AudioFormats` 白名单；`MusicTagParser` 仍是 Phase 3 桩）
+- **Repository 第 4 份镜像**：`MusicRepositoryImpl` / `SettingsRepositoryImpl` / `BackupFileRepositoryImpl`（R47 风险 +1，逐文件标注）
+- **Koin DI**：`OhosModules.kt`（`ohosPlatformModule` + 幂等 `initKoinOhos`，Koin 4 无 `GlobalContext`，实例由模块持有）
+- **`hmpStart`（`@CName`）**：沙箱目录 → Koin 装配 → DataStore roundtrip → AppDatabase + 3 仓库解析
+- **运行期验证全绿**：`hmpDbSelfTest`（机制级）+ `hmpDaoSelfTest`（**18 DAO 业务级**，独立 `dao_selftest.db`）+ `hmpStart` 三段模拟器端到端 ALL-OK
 
-**剩余**：
-
-- Koin DI 的 ohos 模块（对标 [IosModules.kt](../../shared/src/iosMain/kotlin/com/hmp/di/IosModules.kt)）+ Repository 实现的 ohos 镜像
-- 其余 18 个 DAO 的业务级验证（目前只端到端验了 `PlaylistDao`）
-- 两个 deprecation 迁移（`readUTF8Line` → `readLineStrict`、Kermit `withTag` → throwable-first）
+**deprecation 处置（修正原计划）**：`readUTF8Line` / Kermit `withTag` **不迁移** —— ohos fork 的 API 新于主构建（ktor 3.1.1 / kermit 2.1.0 无 `readLine` 与 throwable-first overload），commonMain 迁移会弄断三端；留编译警告，主构建升级时一并做。
 
 （`:room-api-stub` / `:stub-smoke` 已于 2026-12-05 删除——被 `:room-runtime-ohos` 取代。）
 
-**判据**：18 张表可建库（**已达成**）；DAO 行为与 Room 一致（**机制已验证**，业务覆盖待补）。
+**判据**：18 张表可建库（✅）；DAO 行为与 Room 一致（✅ 机制 + 18 DAO 业务级验证 ALL-OK）。
+
+**证据与坑**：[practice.md](practice.md) Phase 2 两节。
 
 ### Phase 3 — `shared` 平台层
 
@@ -291,7 +293,7 @@ Room 出 ohos 变体后：**删 `:room-runtime-ohos` 模块 → 删 substitution
 |---|---|---|
 | Phase 0 制品核查 | 1–2 周 | **1 天**（脚本化核查） |
 | Phase 1 工具链 spike | 1–2 周 | **1 天**（5/5 完成） |
-| Phase 2 数据层 | 3–6 周+ | **1 天**（方案 ⑤' 取代手写，机制已跑通；DI 与业务覆盖待补） |
+| Phase 2 数据层 | 3–6 周+ | **2 天**（完成：机制 + DI + 18 DAO 业务验证全绿） |
 | Phase 3 `shared` 平台层 | 2–3 周 | — |
 | Phase 4 `shared-ui` 平台层 | 2–3 周 | — |
 | Phase 5 ArkTS 壳与桥接 | 3–4 周 | — |
@@ -307,7 +309,7 @@ Phase 0/1 远快于估算，因为核查与 spike 都是脚本化 + 最小样例
 | ~~Flow invalidation~~ | ~~16 处，需复刻 `InvalidationTracker`~~ | ✅ **已消除**——`TriggerBasedInvalidationTracker` 是纯 SQL trigger，实测 `flowSizes=[1, 2]` |
 | **Room 版本同步** | `:room-runtime-ohos` 是 Room 2.8.3 源码快照；主构建升 Room 时要重新搬 | Phase 6 脚本化 |
 | **生成代码依赖主构建** | ohos 构建依赖 `shared/build/generated/ksp/`（不在 git 里），需先跑主构建的 KSP 任务 | 写进 ohos 构建前置步骤 |
-| **2 个 deprecation** | `readUTF8Line`（Ktor 3.5.1）、Kermit `withTag` | Phase 2 迁移 |
+| ~~2 个 deprecation~~ | ~~`readUTF8Line`（Ktor 3.5.1）、Kermit `withTag`~~ | ✅ **结论：不迁移** —— ohos fork 新于主构建（ktor 3.1.1 / kermit 2.1.0 无新 API），commonMain 迁移会弄断三端；留警告，主构建升级时一并做 |
 | **交付链路** | ~~`.so` → C ABI / N-API → ArkTS → HAP 签名 → `hdc`~~ | ✅ **Phase 1 已跑通**（双 ABI，含装机与运行日志） |
 | **沙箱语义** | 无 `/usr/share/zoneinfo`，时区须走 `@ohos.i18n` + 内置 TZDB；路径必须应用层传 | Phase 3 |
 | **CI** | 现有两个 workflow 均不跑单测、不编译 iOS（[TODO.md](../../TODO.md) R44），鸿蒙会重演同一处境 | Phase 6 |
@@ -334,3 +336,4 @@ Phase 0/1 远快于估算，因为核查与 spike 都是脚本化 + 最小样例
 | 2026-12-05 | **方案 ⑤ → ⑤'（重大变更）**。Phase 2 开工前发现 Room 生成的 19 个 `*_Impl.kt`（10,392 行）只依赖 ~14 个 Room 运行时符号，且 `InvalidationTracker` 是 trigger-based（不需 native hook）、Room runtime 源码仅 7,351 行 —— 于是**改为移植 runtime 源码 + 复用生成代码**，不再手写 220 个 DAO 方法。§4 整节重写。 |
 | 2026-12-05 | **Phase 2 数据层机制跑通**。`:room-runtime-ohos`（110 文件 / 11,262 行，含 room-common / room-runtime / androidx.collection）双 ABI 编译通过；`shared-ohos` 接入生成代码；`hmpDbSelfTest` 在模拟器端到端验证通过（建库 / 主键回填 / 类型映射 / **Flow invalidation `flowSizes=[1, 2]`** / UPDATE）。风险表：Room 语义复刻与 Flow invalidation 两条**已消除**，新增「Room 版本同步」「生成代码依赖主构建」。 |
 | 2026-12-05 | 删除已被取代的 `:room-api-stub` / `:stub-smoke`（Phase 1 产物）。`ohos/` 现存 4 个模块：`:shared-ohos` / `:shared-ui-smoke` / `:hmp-native` / `:room-runtime-ohos`；删除后重新编译验证通过。未决问题删去「清理已被取代的模块」。 |
+| 2026-12-06 | **Phase 2 收口**。`hmpStart`（Koin DI + DataStore roundtrip + AppDatabase + 3 仓库解析）、`hmpDbSelfTest`、`hmpDaoSelfTest`（18 DAO 业务级）三段模拟器端到端全绿。新交付：DataStore / PlatformTime / DeviceMusicScanner 真实现、Repository 第 4 份镜像、`OhosModules`（Koin 4 无 `GlobalContext`，实例由模块持有）、`HmpStart`。风险表：deprecation 条目收口为「不迁移」（主构建版本更旧，commonMain 迁不动）。 |

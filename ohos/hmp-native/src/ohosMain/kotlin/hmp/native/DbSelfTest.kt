@@ -1,6 +1,6 @@
 package hmp.native
 
-import com.hmp.data.database.OhosDatabasePath
+import com.hmp.data.database.OhosAppPaths
 import com.hmp.data.database.Playlist
 import com.hmp.data.database.getDatabaseBuilder
 import com.hmp.data.database.getRoomDatabase
@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import platform.posix.remove
 
 /**
  * Phase 2 数据层自测 —— 验证方案 ⑤' 在**运行期**真的可用。
@@ -30,8 +31,15 @@ fun hmpDbSelfTest(dbDir: String): String {
     val log = StringBuilder()
     return try {
         runBlocking {
-            OhosDatabasePath.directory = dbDir
-            val db = getRoomDatabase(getDatabaseBuilder())
+            OhosAppPaths.filesDir = dbDir
+            // 独立自测库 + 先删旧文件（含 WAL/SHM）：`hdc install -r` 保留应用数据，
+            // 用无参 getDatabaseBuilder() 会开应用真库 music_database.db，
+            // 既有污染应用库的问题，也有跨装机残留导致断言错乱的问题（insert1=3 即此因）
+            val dbPath = "$dbDir/db_selftest.db"
+            remove(dbPath)
+            remove("$dbPath-wal")
+            remove("$dbPath-shm")
+            val db = getRoomDatabase(getDatabaseBuilder(dbPath))
             log.append("open=ok; ")
 
             val dao = db.playlistDao()

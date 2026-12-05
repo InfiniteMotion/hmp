@@ -19,8 +19,13 @@ struct Index {
   aboutToAppear(): void {
     try {
       const ctx = getContext(this) as common.UIAbilityContext;
-      this.message = testNapi.dbSelfTest(ctx.filesDir);
-      hilog.info(DOMAIN, 'HmpNative', 'selfTest: %{public}s', this.message);
+      const startResult = testNapi.hmpStart(ctx.filesDir);
+      const dbResult = testNapi.dbSelfTest(ctx.filesDir);
+      const daoResult = testNapi.daoSelfTest(ctx.filesDir);
+      this.message = startResult + '\n' + dbResult + '\n' + daoResult;
+      hilog.info(DOMAIN, 'HmpNative', 'hmpStart: %{public}s', startResult);
+      hilog.info(DOMAIN, 'HmpNative', 'dbSelfTest: %{public}s', dbResult);
+      hilog.info(DOMAIN, 'HmpNative', 'daoSelfTest: %{public}s', daoResult);
     } catch (e) {
       this.message = 'failed: ' + JSON.stringify(e);
       hilog.error(DOMAIN, 'HmpNative', 'failed: %{public}s', this.message);

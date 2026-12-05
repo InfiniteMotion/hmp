@@ -1,7 +1,9 @@
 {
   global:
     hmpHello;
+    hmpStart;
     hmpDbSelfTest;
+    hmpDaoSelfTest;
   local:
     *;
 };

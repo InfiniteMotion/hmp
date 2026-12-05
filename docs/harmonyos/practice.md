@@ -368,6 +368,72 @@ sleep 6 && hdc shell hilog -x | grep -i HmpNative
 
 ---
 
+## Phase 2 收口 — DI 与 18 DAO 业务覆盖（2026-12-06）
+
+`hmpStart`（DI 入口）+ `hmpDbSelfTest`（机制级）+ `hmpDaoSelfTest`（18 DAO 业务级）三段在模拟器端到端全绿：
+
+```
+12-06 00:08:05.813 I A03200/.../HmpNative: hmpStart result: DI OK: koin started, dataStore roundtrip OK, appDatabase + 3 repos resolved
+12-06 00:08:06.099 I A03200/.../HmpNative: dbSelfTest result: open=ok; insert1=1; query=ok(id=1,pinned=false,cover=null); flow0=1; flowSizes=[1, 2]; update=ok; ALL-OK
+12-06 00:08:06.232 I A03200/.../HmpNative: daoSelfTest result: music=ok; musicExtra=ok; userInfo=ok; musicAll=ok; musicLabel=ok; playlistItem=ok;
+  playbackHistory=ok; agentTask=ok; agentMessage=ok; agentAuditLog=ok; listeningDuration=ok; helloCard=ok; helloReport=ok; forgotten=ok;
+  tokenLedger=ok; profileEvidence=ok; profilePortrait=ok; profileNarrative=ok; 18/18 ALL-OK
+```
+
+| 交付物 | 说明 |
+|---|---|
+| `DataStore.ohos.kt` 真实现 | `PreferenceDataStoreFactory.createWithPath` + okio；`hmpStart` 的 roundtrip 证明运行期可用 |
+| `PlatformTime.ohos.kt` | POSIX `gettimeofday` |
+| `DeviceMusicScanner.ohos.kt` | POSIX `opendir/readdir/stat` + `AudioFormats` 白名单（`MusicTagParser` 仍是 Phase 3 桩） |
+| Repository 第 4 份镜像 | `MusicRepositoryImpl` / `SettingsRepositoryImpl` / `BackupFileRepositoryImpl`（R47 风险 +1，逐文件标注） |
+| `OhosModules.kt` | `ohosPlatformModule`（DataStore + AppDatabase + 19 DAO + 4 仓库）+ `initKoinOhos`（幂等） |
+| `HmpStart.kt`（`@CName("hmpStart")`） | 沙箱目录 → Koin 装配 → DataStore roundtrip → 关键 bean 解析冒烟 |
+
+**两个 deprecation 的结论（修正 Phase 1 的判断）**：`readUTF8Line` / Kermit `withTag` **迁不动** —— ohos fork 的 ktor/kermit 新于主构建，commonMain 若迁到新 API，主构建（ktor 3.1.1 / kermit 2.1.0）没有 `readLine` 与 throwable-first overload，会直接弄断三端。留着编译警告，等主构建升级时一并做。
+
+### Phase 2 收口的 10 个坑
+
+| # | 现象 | 根因 | 修正 |
+|---|---|---|---|
+| 1 | `Unresolved reference 'value' on receiver of type 'LongVarOf<Long>'` / `'pointed'` 等 | ohos target **不默认导入 `kotlinx.cinterop.*`**；eazytec fork 把 `ptr`/`pointed`/`value`/`toKString` 做成扩展属性 | 用到哪个 import 哪个（`import kotlinx.cinterop.pointed` 等）；先前 PlatformTime 能编译只因恰好 import 了 `ptr` |
+| 2 | `tmv.pointed` 报 "None of the following candidates is applicable" | `alloc<T>()` 在此工具链返回 **T 本体**（struct 值视图），不是 `CPointer` | struct 字段**直访**（`tmv.tm_year`、`tv.tv_sec`）；`.pointed` 只用于真指针（函数返回值如 `readdir`） |
+| 3 | C 侧 free K/N 字符串崩溃风险 | `@CName` 返回的 `const char*` 归 K/N 运行时所有 | `napi_init.cpp` 的 `StringResult` 不 `delete[] result` |
+| 4 | `GlobalContext` Unresolved | Koin 4 已删 `GlobalContext` | `initKoinOhos` 用模块级 var 持有 `startKoin{...}.koin` 并返回，调用方经它解析 |
+| 5 | `@CName` 编译报 needs opt-in | `ExperimentalNativeApi` 未声明 | `@OptIn(ExperimentalNativeApi::class)`（与 DbSelfTest 同款） |
+| 6 | ArkTS 编译 `arkts-no-any-unknown` + "Property 'hmpStart' does not exist" | `types/libentry/Index.d.ts` 没声明新导出 | 每加一个 `@CName` 入口，同步补 `.d.ts` 声明 |
+| 7 | 模拟器 `dlsym hmpStart failed: Symbol not found` | 只跑了 `compileKotlinOhos*`，**没有重链** —— `entry/libs/*/libhmpmain.so` 还是旧的 | 改 ohosMain 源码后必须 `:hmp-native:prepareOhos`（link + copy），hvigor 再打包 |
+| 8 | `insert1=3`、`flow0=3` 断言错乱 | DbSelfTest 用无参 `getDatabaseBuilder()` 开的是**应用真库** `music_database.db`；`hdc install -r` 不清沙箱，跨装机残留 | 自测一律独立库（`db_selftest.db`）+ 跑前删（含 WAL/SHM）；修好后装机前不再需要 uninstall |
+| 9 | `searchMusic("%B%")` 期望 1 实际 2 | SQLite `LIKE` 对 ASCII **大小写不敏感**，"Al(b)um" 也命中 `%B%` | 写 DAO 断言按 SQL 语义算期望值；同因修正 `getTopArtistSummary`（count 并列时 `ORDER BY name ASC`） |
+| 10 | 18 处 "overrides a deprecated member" 警告 | eazytec fork 的 `SettingsRepository` 把 R42 歌词遗留成员标 `@Deprecated` 但仍要求实现 | 类级 `@Suppress("OVERRIDE_DEPRECATION")`，fork 真删成员时同步删实现 |
+
+**自测断言自身的 3 个 bug 也值得记**：`updateExtraFieldsById` 后 `isGetExtraInfo` 断言写反（SQL 本就置 true）、`getIdsWithExtraInfo` 漏算被 update 置位的行、`getPlaylistByIdList` 名字像查 playlist 实际按 music id 批取 —— 都不是引擎问题。**先读生成代码与 DAO SQL 再写期望值，别信方法名直觉。**
+
+### 可复现命令（收口后最终版）
+
+```bash
+# ⚠ 前置：ohos 构建依赖主构建的 KSP 产物（不在 git 里）
+cd /Users/xi/Repos/HMP && ./gradlew :shared:kspIosSimulatorArm64Kotlin
+
+cd /Users/xi/Repos/HMP/ohos
+export JAVA_HOME=/opt/homebrew/Cellar/openjdk@21/21.0.11/libexec/openjdk.jdk/Contents/Home
+
+# 全量编译（双 ABI）
+./gradlew :shared-ohos:compileKotlinOhosArm64 :shared-ohos:compileKotlinOhosX64 \
+  :hmp-native:compileKotlinOhosArm64 :hmp-native:compileKotlinOhosX64 --no-daemon
+
+# 改过 ohosMain 源码后：重链 .so 并复制进 DevEco 工程（--rerun-tasks 保证不拿旧链接产物）
+./gradlew :hmp-native:prepareOhos --no-daemon --rerun-tasks
+
+# 打包 + 装机 + 运行（自测库独立且跑前自删，install -r 即可，无需 uninstall）
+cd HMP && source ~/.zshrc
+hvigorw assembleHap --mode module -p productName=default
+hdc install -r entry/build/default/outputs/default/entry-default-unsigned.hap
+hdc shell hilog -r && hdc shell aa start -a EntryAbility -b com.hearablemusic.hmp
+sleep 15 && hdc shell hilog -x | grep HmpNative
+```
+
+---
+
 ## 变更记录
 
 | 日期 | 变更 |
@@ -376,3 +442,4 @@ sleep 6 && hdc shell hilog -x | grep -i HmpNative
 | 2026-12-05 | Phase 1 工具链 spike 完成 4/5；三个架构级风险（stub+substitution / MetadataElements / nav3 双工具链）全部排除；记录 10 个坑与 2 个 deprecation |
 | 2026-12-05 | **Phase 1 全部 5/5 完成**。DevEco 26.0.0 + SDK 26.0.1 装于外部磁盘并配环境变量；搭 `ohos/HMP/` 宿主工程（`hmpHello` 导出 + `dlopen` N-API 桥 + ArkTS 页面）；双 ABI `.so` 链接、签名未配的 HAP 打包、`hdc install` + 运行日志全部验证通过。修正两条推断（模拟器不需签名、sysroot/SDK 小版本差异不阻塞），新增坑 11、12。 |
 | 2026-12-05 | **Phase 2 数据层机制跑通（方案 ⑤'）**。开工前发现 Room 生成的 19 个 `*_Impl.kt` 只依赖 ~14 个运行时符号、Room runtime 源码仅 7,351 行、`InvalidationTracker` 是 trigger-based —— 改为**移植 runtime 源码 + 复用生成代码**（110 文件 / 11,262 行），不再手写 220 个 DAO 方法。`hmpDbSelfTest` 在模拟器端到端验证通过（`flowSizes=[1, 2]` 证明 Flow invalidation 生效）。记录 8 个坑，并修正 Phase 0 判据（老线用独立 ohos artifact，两种发布方式并存）。 |
+| 2026-12-06 | **Phase 2 收口**。`hmpStart`（Koin DI + DataStore roundtrip + AppDatabase + 3 仓库解析）与 `hmpDaoSelfTest`（18 DAO 业务级，独立 `dao_selftest.db`）模拟器端到端 **18/18 ALL-OK**。新交付：`DataStore`/`PlatformTime`/`DeviceMusicScanner` 真实现、Repository 第 4 份镜像、`OhosModules`、`HmpStart`。修正 deprecation 结论（commonMain 迁不动，主构建版本更旧）；DbSelfTest 改独立库后装机前不再需要 uninstall。记录收口 10 坑（cinterop 显式 import / `alloc<T>()` 返回本体 / `.d.ts` 同步 / `prepareOhos` 才重链 为最关键四条）。 |

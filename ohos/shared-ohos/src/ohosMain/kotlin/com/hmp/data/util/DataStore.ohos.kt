@@ -1,18 +1,20 @@
 package com.hmp.data.util
 
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
+import com.hmp.data.database.OhosAppPaths
+import okio.Path.Companion.toPath
 
 /**
- * Phase 1 桩。
+ * 与 iOS（`PreferenceDataStoreFactory.createWithPath` + okio `Path`）同构。
  *
- * Phase 3 实现要点：
- * - **沙箱没有"默认目录"可猜**：路径必须由应用层（ArkTS 侧 `context.filesDir`）
- *   经 N-API 桥传入，不能照 iOS 的 `NSDocumentDirectory` 写法。
- * - iOS 侧用 `PreferenceDataStoreFactory.createWithPath` + okio `Path`；
- *   ohos 侧需确认 okio 的 ohos 变体（`okio 3.17.0-0.1.0-07`）可用，否则改用平台文件 API。
+ * 沙箱无「默认目录」可猜：路径来自 [OhosAppPaths]（应用层经 N-API 桥传入的
+ * `context.filesDir`）。okio 走 B 线 ohos 变体（`3.17.0-0.1.0-07`，依赖树已核实）。
  */
 actual object DataStoreFactory {
     actual fun create(): DataStore<Preferences> =
-        error("Phase 3: 需应用层传入沙箱路径（ohos 无默认目录可猜）")
+        PreferenceDataStoreFactory.createWithPath(
+            produceFile = { OhosAppPaths.require().toPath() / "player_preferences.preferences_pb" },
+        )
 }
