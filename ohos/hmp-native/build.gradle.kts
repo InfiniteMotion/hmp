@@ -48,6 +48,9 @@ kotlin {
             // 与 :room-runtime-ohos（shared-ohos 的 substitution 已指向它）。
             dependencies {
                 implementation(project(":shared-ohos"))
+                // Phase 4 的 UI DI 自检放独立模块（:ui-di-selftest），不进本 .so ——
+                // Compose 栈与 :room-runtime-ohos 搬的 androidx.collection 同包冲突，
+                // 混链会让 KLIB loader 报 duplicate unique_name / 后端 inline class lowering 崩。
             }
         }
         val ohosArm64Main by getting { dependsOn(ohosMain) }

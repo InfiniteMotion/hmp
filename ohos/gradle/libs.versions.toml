@@ -68,6 +68,14 @@ compose-ui = { module = "org.jetbrains.compose.ui:ui", version.ref = "composeMul
 compose-animation = { module = "org.jetbrains.compose.animation:animation", version.ref = "composeMultiplatform" }
 compose-material3 = { module = "org.jetbrains.compose.material3:material3", version.ref = "composeMultiplatform" }
 compose-components-resources = { module = "org.jetbrains.compose.components:components-resources", version.ref = "composeMultiplatform" }
+# ── shared-ui 依赖（Phase 4；全部已核 .module 含 ohosArm64/ohosX64 variants）──
+coil-compose-kmp = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
+haze = { module = "dev.chrisbanes.haze:haze", version.ref = "haze" }
+haze-materials = { module = "dev.chrisbanes.haze:haze-materials", version.ref = "haze" }
+koin-compose-multiplatform = { module = "io.insert-koin:koin-compose", version.ref = "koin" }
+koin-compose-viewmodel = { module = "io.insert-koin:koin-compose-viewmodel", version.ref = "koin" }
+# Phase 4 DI 图静态校验（koin-test 有双 ohos variants，已核 .module）
+koin-test = { module = "io.insert-koin:koin-test", version.ref = "koin" }
 
 # ── nav3：groupId 必须是 org.jetbrains.androidx.navigation3 ──
 # `androidx.navigation3` 无 ohos 变体；但**包名相同**（androidx.navigation3.runtime），

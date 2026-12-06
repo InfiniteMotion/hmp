@@ -44,3 +44,6 @@ include(":room-runtime-ohos")
 // commonMain 带 14 个 expect 宿主文件 —— 给它加 macosArm64 宿主测试 target
 // 会因 expect 无 actual 编不过。独立模块 + macosArm64() 后单测本机秒级跑。
 include(":tag-parser")
+
+// Phase 4：shared-ui 的 ohos 源集（真实 commonMain 源码只读引用 + 9 个 expect actual）
+include(":shared-ui-ohos")

@@ -5,7 +5,7 @@
 | 开发线 | `feature/harmonyos`（本地分支，未 push） |
 | base | `b9e2b764` — `Merge pull request #49 from InfiniteMotion/release/7.7.1` |
 | 路线 | **B 线**（HarmonyOS Kotlin `2.4.21-0.2.0-03` + Compose `1.12.2-0.2.0-07`） |
-| 进度 | Phase 0 ✅ · Phase 1 ✅ · Phase 2 ✅（DI + 18 DAO 业务验证全绿）· **Phase 3 ✅ 完成**（P3-0 双探针 · P3-1 hmpStart · P3-2 时区/语言 `PLATFORM-SELFTEST-OK` · P3-3 HUKS 跨进程解密 · P3-4 标签解析器 `SCAN-SELFTEST-OK` · P3-5 导入 + `hmpScanLibrary` 真实链路装机 `SCAN-OK ... importedPath=1 tags=[...]` · P3-6 `MusicTagEditor` iOS 同策略 + `PlatformLog` hilog） |
+| 进度 | Phase 0 ✅ · Phase 1 ✅ · Phase 2 ✅ · **Phase 3 ✅ 完成**（P3-0~P3-6 全绿，详见 §5）· **Phase 4 主体完成**（`shared-ui` 193 文件 + 9 expect 宿主/12 声明 ohos actual + 三件接口实现 + DI 模块双 ABI 编译通过；**判据「DI 图可启动」运行期校验被工具链冲突阻塞**，见 §7「Compose/Room 包冲突」） |
 | 实践记录 | [practice.md](practice.md) |
 | 关联 | [AGENTS.md](../../AGENTS.md) §九分支策略、[docs/README.md](../README.md) 文档约定 |
 
@@ -267,11 +267,12 @@ Room 出 ohos 变体后：**删 `:room-runtime-ohos` 模块 → 删 substitution
 
 **注意**：R47（三端整文件镜像零防护）会从 3 份变 4 份，本阶段未做 commonMain 下沉（硬约束：不动主构建）；列为后续债。
 
-### Phase 4 — `shared-ui` 平台层
+### Phase 4 — `shared-ui` 平台层（主体完成，判据运行期受限）
 
-**动作**：`ui/platform/` 的鸿蒙实现（`PlaybackController` / `AlbumArtPixelsLoader` / `PlatformServices`）；9 个 expect 宿主文件 / 12 处声明的 ohos actual。
+**动作**：`:shared-ui-ohos` 只读引用 193 个 commonMain 文件 + composeResources 软链；9 宿主 / 12 声明的 ohos actual（时区/文件/路径/图片/触觉/底栏/状态栏/ScrimDialog）；三件平台接口实现（`OhosPlaybackController` 空桩 / `OhosAlbumArtPixelsLoader` skiko / `OhosPlatformServices` 闭包桥）；`ohosUiModule` DI 装配。
 
-**判据**：DI 图在鸿蒙端可启动（对标现有 `KoinGraphVerificationTest`）。
+**判据**：DI 图在鸿蒙端可启动（对标 `KoinGraphVerificationTest`）。
+**状态**：编译期 ✅（双 ABI 编译通过；`OhosKoinGraphVerificationTest` 源码编译通过）；运行期 ⚠ 阻塞——test 二进制链接缺 full skiko native 符号（见 §7）。Phase 3 的 .so/HAP 全判据回归无回退。
 
 ### Phase 5 — ArkTS 壳与桥接
 
@@ -297,7 +298,7 @@ Room 出 ohos 变体后：**删 `:room-runtime-ohos` 模块 → 删 substitution
 | Phase 1 工具链 spike | 1–2 周 | **1 天**（5/5 完成） |
 | Phase 2 数据层 | 3–6 周+ | **2 天**（完成：机制 + DI + 18 DAO 业务验证全绿） |
 | Phase 3 `shared` 平台层 | 2–3 周 | **2 天完成**（P3-0 ~ P3-6 全绿：双探针 / hmpStart / 时区语言 / HUKS 跨进程 / 标签解析器 / 导入 + 扫描真实链路 / 收尾） |
-| Phase 4 `shared-ui` 平台层 | 2–3 周 | — |
+| Phase 4 `shared-ui` 平台层 | 2–3 周 | **主体 1 天完成**（193 文件 + 12 actual + 三接口 + DI 双 ABI 编译通过；运行期 DI 图判据受 skiko test 链接阻塞，见 §7） |
 | Phase 5 ArkTS 壳与桥接 | 3–4 周 | — |
 | Phase 6 资源与发版链 | 1–2 周 | — |
 
@@ -318,6 +319,8 @@ Phase 0/1 远快于估算，因为核查与 spike 都是脚本化 + 最小样例
 | ~~sysroot 与 SDK 小版本差异~~ | ~~`sysroot-ohos-26.0.0.38` vs SDK `26.0.1.130`~~ | ✅ **已降级**——链接、打包、运行全通过，无需指定 DevEco NDK |
 | **真机签名** | 模拟器不需签名（已实测）；真机需 DevEco 自动签名（登录华为账号） | Phase 6 |
 | **供应链单点** | 见 §2.4 | §8 未决问题 2 |
+| **Compose/Room 包冲突（Phase 4 新增）** | Compose 1.12.2 带的 `collection-internal` / `annotation-internal` 与 `:room-runtime-ohos` 源码移植的 `androidx.collection` / Room 用的 `androidx.annotation` **同包同名** → 混链报 KLIB duplicate unique_name / ld.lld duplicate symbol | 已用 `exclude` 解决编译期；两者不进同一链接产物（UI 不进 .so） |
+| **skiko fork 制品 ABI 错配（Phase 4 新增，项目侧无解）** | `shared-ui-ohos` test 二进制链接失败，**根因不是缺库而是 ABI 签名不匹配**：Compose runtime 1.12.2 要 `SkRegion::getBoundaryPath(SkPath*)`（mangled `...P6SkPath`），full skiko `0.150.2-0.2.0-03` 的 `libskia.a` 提供的是 `getBoundaryPath()`（`...Ev`）—— fork 的 runtime 与 skiko 版本错配。fusionrenderer 变体是新 ABI 但不带 Skia core 静态库 | 已证伪全部项目侧修法（详见 practice.md Phase 4 坑 6）。判据降级为编译期 DI 完整性。真要跑运行期校验需 fork 侧对齐 skiko ABI + 修 skikoOverlay。**⚠ 这意味着 UI 尚未在真机/HAP 运行过（HAP 内无 skiko 库），Phase 5 必须正面处理** |
 
 ## 8. 未决问题
 
@@ -342,3 +345,4 @@ Phase 0/1 远快于估算，因为核查与 spike 都是脚本化 + 最小样例
 | 2026-12-06 | **Phase 3 P3-0 ~ P3-4 完成**（详见 practice.md）：双探针 / `hmpStart` 注入 / 时区语言 `PLATFORM-SELFTEST-OK` / HUKS 跨进程解密 / `:tag-parser` 7 格式 28 单测 + 扫描接线 `SCAN-SELFTEST-OK 8 tracks`。 |
 | 2026-12-06 | **Phase 3 P3-5 完成**：`documentViewPicker` 多选 → `MusicImport.ets` 手工 offset 循环 + size 校验拷进 `filesDir/music/` → `@CName("hmpScanLibrary")` 走同源扫描；四处桥面同步（map / napi_init.cpp / Index.d.ts / Index.ets）；装机 `SCAN-OK: library=9 added=1 importedPath=1 tags=[t=Mp3 Title\|a=Mp3 Artist\|d=5004\|br=128\|sr=44100\|fmt=MP3\|cover=true]`（重跑时 `saved=false added=0` 验证幂等）。 |
 | 2026-12-06 | **Phase 3 P3-6 收口，Phase 3 完成**：`MusicTagEditor.ohos` 按 iOS 同策略 `Result.failure(UnsupportedOperationException)`（不提供入口后再报错）；`PlatformLog.ohos` 由 Kermit 桩改 `OH_LOG_PrintMsg` 落 hilog；双 ABI 重编译 + 重链 + 打包装机全链路复跑绿（db/dao 18/18、平台自测、扫描自测、`importResult` 均无回退）。 |
+| 2026-12-06 | **Phase 4 主体完成**。新增 `:shared-ui-ohos`：只读引用 193 个 commonMain 文件 + composeResources 软链（插件只认标准路径）；9 宿主/12 声明 ohos actual；三接口 + `ohosUiModule`；双 ABI 编译通过。发现 Compose 栈与 Room 移植栈的包冲突（`collection-internal`/`annotation-internal` 同包同名），用 exclude 解决编译期。深挖 DI 图运行期校验阻塞：**根因是 fork 的 skiko ABI 错配**（runtime 1.12.2 要带 `SkPath*` 的符号，skiko 提供无参版本），非缺库；已证伪全部项目侧修法，记为 §7 风险。**注意：HAP 内无 skiko 库，UI 代码尚未在真机运行过**，Phase 5 须正面处理。Phase 3 .so/HAP 回归全绿。 |

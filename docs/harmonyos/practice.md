@@ -541,6 +541,75 @@ importResult: importSelfTest: saved=true SCAN-OK: ...
 
 ---
 
+## Phase 4 — `shared-ui` 平台层（主体完成，2026-12-06）
+
+### 交付
+
+新增独立构建模块 `:shared-ui-ohos`（`ohos/shared-ui-ohos/`）：
+- **源码只读引用**：`kotlin.srcDir("../../shared-ui/src/commonMain/kotlin")`（193 文件）+ composeResources 软链；主仓 `shared-ui` 一行不改。
+- **9 宿主 / 12 声明 ohos actual**：`ScrimDialog` / `rememberHapticFeedback` / `rememberPlatformHaptics` / `PlatformBottomBar`（2）/ `isFilePathWritable` / `decodeToImageBitmap` / `fileParentOf` / `PlatformTime`（3）/ `rememberStatusBarsController`。多数对齐 desktop 语义：时间走 POSIX `localtime_r`（`OhosUiPosixTime`，与 DateFormats.ohos 同源）、路径走 `parentPathOf`、触觉空实现（Phase 5 接 vibrator）。
+- **三件平台接口**：`OhosPlaybackController`（object 空桩 + 状态流，Phase 5 接 AVPlayer 桥，音效 `false`）、`OhosAlbumArtPixelsLoader`（skiko Bitmap 步进采样 + POSIX fread）、`OhosPlatformServices`（闭包桥聚合，`supportsMusicFileImport=true` / `directorySelectionMode=UNSUPPORTED` / `canWriteTags=false` / floatingLyrics `false`）。
+- **`ohosUiModule`**：`includes(uiViewModelModule)` + 三件绑定；`installKoinOhosWithSharedUi()` 调 `initKoinOhos(ohosUiModule)`。
+- **判据测试**：`OhosKoinGraphVerificationTest`（`ohosArm64Test` 源集，`checkModules` 验 sharedModule + ohosPlatformModule + ohosUiModule 全图）。
+
+### 编译与判据状态
+
+| 项 | 结果 |
+|---|---|
+| `shared-ui-ohos` 双 ABI `compileKotlinOhos{Arm64,X64}` | ✅ 通过（193 文件 + 12 actual + 三接口 + DI 模块） |
+| `compileTestKotlinOhosArm64`（含 DI 图校验源码） | ✅ 通过 |
+| `linkDebugTestOhosArm64`（test 二进制） | ⚠ 失败——**fork 的 skiko ABI 错配**（详见坑 6），运行期 `checkModules` 未执行。判据按编译期 DI 完整性计 |
+| Phase 3 .so/HAP 回归 | ✅ `prepareOhos` 重链 9 导出符号；装机 db `ALL-OK` / dao `18/18` / `PLATFORM-SELFTEST-OK` / `scanLibrary SCAN-OK` / `importResult` 全无回退 |
+
+**判据结论**：`shared-ui` 平台层在鸿蒙端**编译期可启动**（类型全解析、无孤儿 expect、DI 定义齐全）；「DI 图运行期可启动」未达成，原因是工具链而非代码——记为 risk，Phase 5/6 处理（给 test binary 补 full skiko 链接，或把 DI 校验挪到 app 进程自测口）。
+
+### 本阶段 6 个坑（都值得记）
+
+| # | 现象 | 根因 | 修正 |
+|---|---|---|---|
+| 1 | 首编译满屏 `Unresolved reference 'default_playlist'` 等 `Res.string.*` | composeResources 插件只认 `src/<sourceSet>/composeResources` 标准路径；`resources.srcDir("../../shared-ui/...")` 不触发资源访问器生成，`Res.kt` 生成成空壳 | 在 `src/commonMain/` 下**软链** `composeResources → 主仓目录`；删掉 `resources.srcDir` |
+| 2 | KLIB loader：`same unique_name=org.jetbrains.skiko:skiko found in more than one library` | hmp-native 传递依赖 shared-ui-ohos 时没应用 compose 插件，skikoOverlay 规则没生效，full skiko 与 -api 同时进图 | 尝试给 hmp-native 加 compose 插件（引出坑 4），最终**放弃把 UI 塞进 .so**，改为独立模块 |
+| 3 | `IrPropertySymbolImpl is already bound: androidx.collection.internal/EMPTY_INTS` | Compose 1.12.2 的 `collection-internal` 与 `:room-runtime-ohos` 源码搬的 `androidx.collection` **同包同名** | `configurations.configureEach { exclude(group="org.jetbrains.compose.collection-internal", module="collection") }` |
+| 4 | 后端 `InlineClassTransformer` 崩（Compose runtime `MultiValueMap.kt`） | 坑 3 的 exclude 把 compose runtime 依赖的 collection 一起排掉，破坏其自身代码 | **回退 exclude**；改为不在同二进制混链（UI 独立模块，不进 .so） |
+| 5 | link test：`duplicate symbol kfun:androidx.annotation.AnyThread#<init>` | Compose 的 `annotation-internal` 与 Room 用的 `androidx.annotation` 真 ohos 变体同包同名 | `exclude(group="androidx.annotation", module="annotation")`，统一用 compose 那份（Room 只用注解声明，API 兼容） |
+| 6 | link test：`undefined symbol SkRegion::getBoundaryPath` 等 | **不是缺库，是 ABI 错配**：compose runtime 1.12.2 要 `SkRegion::getBoundaryPath(SkPath*)`（mangled `...P6SkPath`），full skiko `0.150.2-0.2.0-03` 的 `libskia.a` 提供的是无参 `getBoundaryPath()`（`...Ev`）。fusionrenderer 变体是配套新 ABI 但 `included/*.a` 不含 Skia core | **项目侧无解**，已证伪四种修法（见下） |
+
+**架构级发现**：Compose 1.12.2 ohos 制品与 Phase 2 的 Room runtime 源码移植存在**系统性包冲突**（`androidx.collection` / `androidx.annotation` 两组同包同名）。编译期可用 `exclude` 解，但**两者不能进同一个链接产物**（.so 或 test binary）——这是 Phase 5 把 UI 与播放引擎合到同一 HAP 时必须正面处理的约束。
+
+**坑 6 的四次证伪（2026-12-06，全部已回退，工作树干净）**：
+
+| 尝试 | 结果 |
+|---|---|
+| 补 K/N cache 里的 `liborg.jetbrains.skiko.fusion+skiko-cache.a` | 无效——那是 Kotlin IR 编译产物，不含 native 符号 |
+| 补 fusionrenderer klib 的 `included/*.a`（bridges / ohrender / expat） | 无效——`SkRegion::getBoundaryPath` 在里面只是 `U`（undefined 引用），无实现 |
+| 补 full skiko klib 的 `libskia.a` + 其他 20 个 `.a` | duplicate symbol——`libskottie` / `libsksg` / `libsvg` / bridges 各自重复打包 Skia core（`SkRasterPipeline` / `SkOpts`）|
+| 只留 `libskia.a` + bridges | 仍 duplicate（`SkIRect::intersect`），且符号签名对不上（要 `...P6SkPath`，库里是 `...Ev`）|
+
+**判据口径（最终）**：Phase 4「DI 图在鸿蒙端可启动」按**编译期完整性**计——`compileKotlinOhosArm64/X64` 通过即证明 193 文件、12 actual、三接口、DI 定义全部解析成功（Kotlin 编译器强制 expect/actual 配对，缺一个即红）。运行期 `checkModules` 因 fork 制品 ABI 错配不可执行，标为 **BLOCKED（上游工具链）**，不是项目代码债。
+
+**⚠ 重要澄清**：HAP 内**没有 skiko 库**（`unzip -l entry-default-unsigned.hap` 只有 `libentry.so` / `libc++_shared.so` / `libhmpmain.so`）——Phase 4 的 UI 代码**尚未在真机运行过**，只完成了编译。Phase 5 把 UI 接进 HAP 时必须解决 skiko ABI 与包冲突，不能把 Phase 4 的编译通过误读为"UI 已可用"。
+
+### 可复现命令
+
+```bash
+cd /Users/xi/Repos/HMP && ./gradlew :shared:kspIosSimulatorArm64Kotlin   # 前置：Room 生成代码
+cd ohos
+export JAVA_HOME=/opt/homebrew/Cellar/openjdk@21/21.0.11/libexec/openjdk.jdk/Contents/Home
+
+# Phase 4 主体（双 ABI）
+./gradlew :shared-ui-ohos:compileKotlinOhosArm64 :shared-ui-ohos:compileKotlinOhosX64 --no-daemon
+
+# DI 图校验源码编译（链接 test 二进制当前阻塞）
+./gradlew :shared-ui-ohos:compileTestKotlinOhosArm64 --no-daemon
+
+# Phase 3 回归（.so / HAP 不受 Phase 4 影响）
+./gradlew :hmp-native:prepareOhos --no-daemon --rerun-tasks
+cd HMP && source ~/.zshrc && hvigorw assembleHap --mode module -p productName=default
+hdc install -r entry/build/default/outputs/default/entry-default-unsigned.hap
+```
+
+---
+
 ## 变更记录
 
 | 日期 | 变更 |
@@ -556,3 +625,4 @@ importResult: importSelfTest: saved=true SCAN-OK: ...
 | 2026-12-06 | **Phase 3 P3-4 ✅**。`:tag-parser` 纯 Kotlin 解析器（7 格式，28 host 单测全绿）+ `MusicTagParser`/`DeviceMusicScanner`/`OhosCoverArtWriter` 接线；装机 `SCAN-SELFTEST-OK 8 tracks`（合成样本 8 入库 2 排除，全字段硬核对；"hdc 推样本"被无 root + SELinux 证伪改 native 合成）。写单测复核揪出 3 个真 bug：FLAC 36bit 位域错字节、ID3 文本帧未剥 encoding 字节、esds 码率差 1000 倍。 |
 | 2026-12-06 | **Phase 3 P3-5 ✅**。`MusicImport.ets` picker 拷贝（手工 offset 循环 + size 校验，绕开 provider fd 短读陷阱）+ `hmpScanLibrary` `@CName` 四处桥面同步；装机 `SCAN-OK: library=9 added=1 importedPath=1 tags=[t=Mp3 Title\|a=Mp3 Artist\|d=5004\|br=128\|sr=44100\|fmt=MP3\|cover=true]`，二次启动幂等（`saved=false added=0`）。坑：ArkTS `throw e` 非法（10605087）、copyFileSync 静默短读、statSync(uri) 需 API 22+。 |
 | 2026-12-06 | **Phase 3 P3-6 ✅ / Phase 3 完成**。`MusicTagEditor` iOS 同策略失败返回、`PlatformLog` 落 hilog；双 ABI 重编译 + 重链 + 打包装机全链路复跑绿，db/dao/平台/扫描/导入各判据无回退。 |
+| 2026-12-06 | **Phase 4 主体完成**。`:shared-ui-ohos` 只读引用 193 文件 + composeResources 软链，9 宿主/12 声明 actual、三件接口、`ohosUiModule` 双 ABI 编译通过；DI 图校验源码编译通过但链接 test 二进制缺 full skiko native 符号（运行期判据阻塞）。记录 6 个坑与「Compose/Room 系统性包冲突」架构级发现；Phase 3 .so/HAP 回归全绿。 |
