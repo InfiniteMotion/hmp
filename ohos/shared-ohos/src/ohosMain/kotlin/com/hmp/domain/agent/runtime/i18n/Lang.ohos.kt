@@ -1,9 +1,15 @@
 package com.hmp.domain.agent.runtime.i18n
 
+import com.hmp.platform.OhosPlatformContext
+
 /**
- * Phase 1 桩：返回安全默认值。
+ * Lang 的 ohos actual（P3-2）—— 系统语言经启动注入（hmpStart），holder 取值。
  *
- * Phase 3 实现要点：走 `@ohos.i18n` 取系统语言（经 N-API 桥），
- * 按 `zh*` → [Lang.ZH]、其余 → [Lang.EN] 归一，与 iOS 的 `NSLocale.preferredLanguages` 同口径。
+ * 归一规则与三端同口径（iOS `NSLocale.preferredLanguages` / Android & Desktop
+ * `Locale.getDefault().language`）：`zh*` → [Lang.ZH]、其余 → [Lang.EN]。
+ * ArkTS 侧 `i18n.getSystemLanguage()` 给的是 BCP-47 tag（如 `zh-Hans`、`en-US`）。
  */
-actual fun detectSystemLang(): Lang = Lang.EN
+actual fun detectSystemLang(): Lang {
+    val lang = OhosPlatformContext.requireLang().lowercase()
+    return if (lang.startsWith("zh")) Lang.ZH else Lang.EN
+}

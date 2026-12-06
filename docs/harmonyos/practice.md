@@ -434,6 +434,113 @@ sleep 15 && hdc shell hilog -x | grep HmpNative
 
 ---
 
+## Phase 3 — `shared` 平台层（进行中）
+
+### P3-0 尖刺探针（时区 + HUKS/hilog，双探针全绿）
+
+**时区尖刺 `TZ-PROBE-OK`**：app 进程可读 `/etc/zoneinfo/tzdata` 与 `/system/etc/zoneinfo/tzdata`（`/etc/localtime`、`/usr/share/zoneinfo` 均无）；musl `localtime_r` 与 bundled SQLite `localtime` 逐值同源（Asia/Shanghai、America/New_York 含 DST、`CST-8` POSIX 串全过，D5-01 HourBucketParity 判据成立）。**结论：无需打包 tzdata、无需 POSIX 降级**，两侧共用 musl + `setenv("TZ", ...)` 即可。
+
+**HUKS/hilog 尖刺 `HUKS-PROBE-OK`**：`OH_LOG_PrintMsg` Kotlin 直打 hilog ✓；`OH_Huks_GetSdkVersion` = 2.0.0.5 ✓；AES-256-GCM 全生命周期（gen → IsKeyItemExist → enc 40B = 24 密文 + 16 tag → dec 回环 → del → 不存在）✓。
+
+**重大发现：平台 klib 免 def**。eazytec Konan 工具链自带 180 个**预编译平台 klib**（`~/.konan/kotlin-native-prebuilt-macos-aarch64-<ver>/klib/platform/ohos_arm64/org.jetbrains.kotlin.native.platform.*`，对应 `konan/platformDef/ohos_arm64/` 同名 def），`platform.UniversalKeystoreKit.*`、`platform.PerformanceAnalysisKit.HiLog` 开箱直连 import，**不需要项目级 cinterop def**。查符号：`strings -a <klib>/default/linkdata/package_<pkg>/*.knm`。
+
+#### cinterop 与上游的关键差异（P3-0 踩坑全录）
+
+| # | 现象 | 根因 | 修正 |
+|---|---|---|---|
+| 1 | `LogType.LOG_APP` / `enum class` 访问不存在 | **C 枚举映射成整数 typedef**（knm 里是 `LogLevelVar` 这类 Var 类），枚举常量是包顶层 val | 直接用顶层常量 `LOG_APP`、`OH_HUKS_TAG_ALGORITHM` 等 |
+| 2 | `ptr[0]` / `ptr.set(i, v)` 编译错 | common cinterop knm **无 `CPointer.get/set` 下标操作符** | 字节拷贝走 `memcpy + usePinned/addressOf`；结构体数组元素走 `interpretCPointer(rawValue + i * sizeOf)` 显式算术 |
+| 3 | 结构体字段访问报错 | **按值返回的 C 结构体 = `CValue<T>`** | 字段访问必须 `useContents { }` |
+| 4 | `ref.value` / `.pointed` / `.useContents` Unresolved | 这些全是 cinterop 的**扩展**，ohos target 不默认导入 | 用到哪个显式 import 哪个（Phase 2 坑 1 的完整版） |
+| 5 | "Unclosed comment" 报在文件尾 | **Kotlin 块注释可嵌套**：KDoc 里“斜杠紧跟星号”（如通配路径 `ohos_arm64/*.def` 字面量）开一层永不闭合的嵌套注释 | KDoc 里避免裸 `/*` 序列，写成 `*.def` 前加空格或换行 |
+| 6 | 指针形参传 struct 本体编译错 | placed struct 本体不是 `CValuesRef` | 指针形参传 `.ptr` |
+| 7 | 无 `OH_Huks_ParamSetVar` 可用 | `OH_Huks_ParamSet **` 出参在此形态下用指针的指针 | `allocPointerTo<OH_Huks_ParamSet>()` + `ref.value` 取回 |
+| 8 | `OH_LOG_Print` 映射不确定 | C 变参函数 | 用非变参 `OH_LOG_PrintMsg`（since 18） |
+| 9 | `@CName` / cinterop API 报 needs opt-in | K/N 2.4 更严 | `@OptIn(ExperimentalNativeApi::class, ExperimentalForeignApi::class)` |
+| 10 | try-catch-finally 作函数结果类型错 | K/N 2.4 表达式规则 | try-finally 后显式 `return` |
+
+**新增 `@CName` 的四处同步**（漏一处即运行期失败）：`shared-library.map` 导出（漏了 dlsym 直接 Symbol not found）→ `napi_init.cpp`（typedef / dlsym / desc 表）→ `Index.d.ts` → `Index.ets`。
+
+#### HUKS GCM 解密 401 排查实录（本尖刺最贵的一课）
+
+- **现象**：enc `InitSession`/`FinishSession` 全过，dec `InitSession` 报 401 "The parameter does not exist"（`OH_HUKS_ERR_CODE_ILLEGAL_ARGUMENT`），参数集结构与 enc 完全相同（仅 purpose 1→2）。
+- **排查**：常量值运行时取证全部正确（pE=1 pD=2 aes=20 gcm=32，TAG 前缀 `UINT=2<<28`/`BYTES=5<<28` 无误）→ 排除常量映射假设。
+- **根因**（官方 `加解密(C/C++)` 文档 AES/GCM/NoPadding 案例）：**GCM 解密参数集必须带 `OH_HUKS_TAG_AE_TAG`**（16B 认证标签，`BYTES|10009`），且 `FinishSession` 的 inData **只传密文本体**（tag 已拆进参数集）；加密输出布局 = 密文 ‖ tag。enc 参数集不带 AE_TAG、dec 必带——这就是“同结构参数集 enc 过 dec 不过”的原因。
+- **文档线索原文**：“使用AES算法解密……选取的分组模式为GCM时，必须要填参数NONCE和参数AEAD”。
+
+#### P3-0 落地形态
+
+- `ProbeTimezone.kt` / `ProbeHuks.kt`（`hmp-native/src/ohosMain/kotlin/hmp/native/`），`@CName("hmpProbeTimezone"/"hmpProbeHuks")`，ArkTS `Index.ets` 依次调用、hilog 输出结果串。
+- HUKS 探针固定 alias `hmp.probe.v1`（与 P3-3 生产 `hmp.settings.v1` 区分），开头做残留清理（上次崩溃遗留密钥 `exist0=leftover` 分支）。
+- HUKS C API 形态（API 26 sysroot，9.0 扁平 API）：`OH_Huks_GenerateKeyItem(alias, paramSetIn, null)`、`OH_Huks_InitSession(alias, paramSet, handle: 8B Blob, token: 空Blob)`、`OH_Huks_IsKeyItemExist` 两参（不存在 = errorCode 12000011）、`OH_Huks_FinishSession(handle, paramSet, inData, outData)`。
+- 模拟器连接：`hdc kill; hdc start; hdc tconn 127.0.0.1:5555`；shell uid 2000 被 SELinux 挡，探系统文件只能靠 app 进程探针或宿主机镜像取证（`debugfs -R "ls -l <path>" system.img`，brew e2fsprogs）。
+
+### P3-2 时区/语言全家 + `hmpPlatformSelfTest`（装机 `PLATFORM-SELFTEST-OK`）
+
+**交付**：`OhosPosixTime.kt`（internal POSIX 助手：`localtime_r` 快照 / `mktime` isdst=-1 / 严格 `yyyy-MM-dd` 解析）→ `DateFormats.ohos.kt` 十函数、`WallClock.ohos.kt`、`Lang.ohos.kt` 全部真实现；`@CName("hmpPlatformSelfTest")` 自测（三锚点绝对期望 + bundled SQLite `strftime('localtime')` 逐值 parity + now/moment/lang/内部一致性），并入 ArkTS `Index.ets` 启动链。
+
+**教训（值回票价的三条）**：
+
+1. **锚点期望值必须用独立工具核**：上海锚点 `start` 当初凭脑算写成 1759968000（实际是本地 08:00），正确值 1759939200（本地零点 = Oct 8 16:00Z）。装机失败后用宿主机 `TZ=Asia/Shanghai date -r <epoch>` 一条命令定位 —— 代码从头就是对的，测试自身错了。
+2. **SQL `unixepoch` 吃秒不吃毫秒**：parity SQL 把 epoch 毫秒直传 `strftime(..., 'unixepoch', 'localtime')` 会得到 57000 年的日期（不报错、值全错）。
+3. **无消息 NPE 的定位法**：把可疑区段拆成命名 `step(name) { ... }` 分段兜底（每段独立 catch + 日志锚点），一次重装即可把"哪一段"钉死；顺带把绝对断言与分段日志合并成永久自测资产。P3-2 首跑的 `NullPointerException: null` 在重构 + 分段后消失且未复现，分段兜底留作保险。
+
+**其他要点**：SQLite 的 `strftime('%s', 'YYYY-MM-DD', 'utc')` 语义是"把输入当**本地**时间转 UTC epoch"，恰好等于本地零点的 epoch —— parity 断言直接可用（与 Kotlin `mktime` 结果逐值一致）。
+
+### P3-3 HUKS `SecureStorageHelper`（装机含跨进程解密 ✅）
+
+**交付**：`SecureStorageHelper.ohos.kt` 真实现 —— AES-256-GCM、密钥 `hmp.settings.v1` 懒生成且**永不离开 HUKS**（对照 iOS R10 的 XOR + 明文落盘债，ohos 从零做对）；密文格式 `Base64(iv‖cipher‖tag)`；`hmpPlatformSelfTest` 并入 roundtrip + **跨进程解密**（`filesDir/.selftest-secret` 上一进程加密落盘、本进程解开比对），装机两连跑：首跑 `cross-restart first-run` → 重启 `cross-restart decrypt=ok`。
+
+**随机 IV 来源（P3-0 未决问题的答案）**：扁平 API 26 **没有 `OH_Huks_GenerateRandom`**（HuksKeyApi knm 全函数列表核实）；解法 = `platform.posix.getentropy`（内核 CSPRNG，单次上限 256B，12B IV 一次调用，posix klib 里 `getrandom` 不存在、`getentropy` 存在）。
+
+**契约对齐**：调用方 `SecureSecrets.decryptOrNull` 已 `runCatching`（跨端恢复密文互不可解 → null → 视为未设置，与既有三端行为一致）；解密参数集带 `OH_HUKS_TAG_AE_TAG`（16B）+ FinishSession inData 只传密文本体（P3-0 实证的双料要求，enc 参数集不带）。
+
+### P3-4 纯 Kotlin 标签解析器 + 扫描接线（装机 `SCAN-SELFTEST-OK` ✅）
+
+**交付**：`ohos/tag-parser/` 独立模块（零平台依赖纯 Kotlin）——7 格式解析器（mp3 ID3v2.2/2.3/2.4 + CBR/VBR 时长 / m4a·alac MP4 atom / flac / ogg vorbis / opus / wav；wma·aac 返回 null 走 fallback），**28 个 host 单测全绿**（`macosArm64Test` 源集，单测不依赖模拟器）；`MusicTagParser.ohos.kt` 重写（POSIX `fread` 全文件读入 + 扩展名分发 + 11 字段映射）；`OhosCoverArtWriter.kt`（封面内容指纹落盘 `filesDir/covers/`）；`DeviceMusicScanner.ohos.kt` 重写（`parseMetadata` → `AudioFormats.isIncludedInLibrary` 白名单 + 5s 下限 → `CoverArtStore.store` → 全字段 `ScannedMusicFile`）。
+
+**装机验收（环境证伪后改道）**：plan 原文"hdc 推样本进沙箱"走不通——模拟器无 `su`（`/bin/sh: su: inaccessible`），shell uid 2000 被 app 目录 `drwxrwx---` 属主挡住，`hdc file send` 直接 `permission denied`。改为 **native 侧合成样本**（`hmp-native/ScanSelfTest.kt`）：字节布局与单测 fixture 同构的 10 个文件落盘 `filesDir/p3-samples/`，走真实链路 `loadMusicFromDevice()`（POSIX 扫描 → tag-parser → 封面落盘 → Room 三表 upsert），逐字段硬核对（期望值由构造参数精确推出，非模糊区间）。装机输出 `SCAN-SELFTEST-OK 8 tracks`：mp3[d=5004 br=128 sr=44100] / m4a[d=6000 br=128 sr=44100] / flac[d=6000 br=120 sr=44100] / ogg[d=6000 br=96 sr=44100] / opus[d=6000 br=120 sr=48000] / wav[d=6000 br=64 sr=8000] / aac·wma fallback，反例 1562ms 短曲与非白名单 txt 正确排除；APIC/PICTURE 封面按指纹落盘且路径与库内 `albumArtUri` 逐字一致。真实音乐端到端由 P3-5 的 picker 导入兜底。
+
+**写单测时复核揪出的 3 个真 bug（装机前已修）**：
+
+1. FLAC STREAMINFO 36bit 总样本位域取错字节：高 4 位在 `b[o+3]` 低半字节（原代码取了 `b[o+2]` 低半字节，那是通道数的高位）。
+2. ID3 文本帧解码未剥 encoding 首字节（latin1 整帧变空、UTF-8 带 `\u0001`）——加 `textOf(data)` 统一剥首字节再解码；USLT 路径本来就剥，保持不变。
+3. MP4 esds `avgBitrate` 单位是 bit/s，直接存进 `bitRateKbps` 差 1000 倍 → `/1000`（与 desktop JAudioTagger 的 kbps 约定对齐）。
+
+**单测期 fixture 自查出 4 个 fixture 算术错（解析器无罪，scratch 打印字节定位）**：ID3v1 尾应为 TAG+125=128B（写了 127）；FLAC PICTURE mime `"image/jpeg"` 是 10 字符（mimeLen 误写 9）；ogg 页 fixture 少写"分段数"字节（表长 1 段也要 nsegs=1+表项）；truncated 测试裁剪量算错（改 -8 保证 TIT2 帧完整）。
+
+**关键取舍**：bitRate 约定 = kbps（三端一致）；Opus 采样率恒报 48000（RFC 6716 解码率，不报 OpusHead 的 inputSampleRate）；ogg/opus 封面（METADATA_BLOCK_PICTURE base64）不解析（Android/iOS 同样不取）；`ParsedTags` 是 tag-parser 自有结果类（不引 shared 的 `MusicMetadata`，避免循环依赖），actual 侧做字段映射。
+
+
+### P3-5 最简导入 + `hmpScanLibrary`（装机真实链路 ✅）
+
+**交付**：
+- `ohos/HMP/entry/src/main/ets/util/MusicImport.ets`（Phase 5 真实 UI 原样复用）：`MUSIC_SUFFIX_FILTERS` 9 扩展名对齐 `AudioFormats`；`importMusicFiles` 逐文件容错；`copyUriToSandbox` 用**手工 `readSync` 显式 offset 循环 + `total !== expect` 抛错 + 落盘 size 校验**，不用 `copyFileSync` —— provider fd 短读时后者返回 void 会静默落半截文件（详见下方坑 1）。
+- `Index.ets`：「导入音乐并扫描」按钮 → `documentViewPicker.select` → `importMusicFiles` → `testNapi.hmpScanLibrary()` → 发现/拷贝/跳过/失败 + 扫描结果回显。
+- `ScanLibrary.kt`：`@CName("hmpScanLibrary")` → `MusicRepository.loadMusicFromDevice()`（同源扫描落库）→ 统计用 `musicDao.getMusicCount()` 前后差值 + 逐条读回 `filesDir/music/` 下的曲目输出 `tags=[t=..|a=..|d=..|br=..|sr=..|fmt=..|cover=true]`。
+- 四处桥面同步：`shared-library.map` / `napi_init.cpp`（typedef + dlsym + desc）/ `Index.d.ts` / `Index.ets`。
+
+**装机验收（2026-12-06，模拟器）**：启动自测把 P3-4 合成样本 `tagged.mp3` 经真实 util 拷进 `filesDir/music/` 再扫描：
+```
+scanLibrary result: SCAN-OK: library=9 added=1 (before=8) importedPath=1
+  tags=[t=Mp3 Title|a=Mp3 Artist|d=5004|br=128|sr=44100|fmt=MP3|cover=true]
+importResult: importSelfTest: saved=true SCAN-OK: ...
+```
+二次启动（文件已存在且 size 相同）：`saved=false added=0` —— 重名跳过 + 幂等均成立。**picker 交互仍需手动点按钮**：模拟器无真机文件管理器，合成样本走了 util 的同一条拷贝代码。
+
+**坑（3 条）**：
+1. **`throw e` 在 ArkTS 非法**：`arkts-limited-throw`（10605087）—— catch 变量是任意类型，必须 `throw new Error(...)`；`errText(e)` 把 BusinessError 转成消息串。
+2. **provider fd 短读**：`copyFileSync(srcFd, dstFd)` 返回 void，短读时"成功"但落盘残缺；`statSync.size` 只能当期望值不能当"可读全"的证据。用显式 offset 循环 + `total !== expect` 抛错兜住。
+3. **`fs.statSync(uri)` 需 API 22+**：低版本先 `openSync(uri)` 再 `statSync(fd)`；本实现全程用 fd，兼容低版本。
+
+### P3-6 收尾（Phase 3 完成 ✅）
+
+- `MusicTagEditor.ohos.kt`：`error()` 桩 → `Result.failure(UnsupportedOperationException(...))`，与 iOS 未注册 `TagWriterBridge` 时同策略（**不提供入口后再报错**）。
+- `PlatformLog.ohos.kt`：Kermit 桩 → `OH_LOG_PrintMsg(LOG_APP, level, 0x3200u, tag, message)`，`severityFromInt` 映射 0/1/2/3 → `LOG_DEBUG/INFO/WARN/ERROR`；平台 klib 免 def（P3-0 已证）。
+- 复跑：双 ABI `--rerun-tasks` 重编译 → `prepareOhos` 重链 → HAP 装机 → db `ALL-OK` / dao `18/18 ALL-OK` / `PLATFORM-SELFTEST-OK` / `SCAN-SELFTEST-OK 8 tracks` / `importResult` 均无回退。
+
+---
+
 ## 变更记录
 
 | 日期 | 变更 |
@@ -443,3 +550,9 @@ sleep 15 && hdc shell hilog -x | grep HmpNative
 | 2026-12-05 | **Phase 1 全部 5/5 完成**。DevEco 26.0.0 + SDK 26.0.1 装于外部磁盘并配环境变量；搭 `ohos/HMP/` 宿主工程（`hmpHello` 导出 + `dlopen` N-API 桥 + ArkTS 页面）；双 ABI `.so` 链接、签名未配的 HAP 打包、`hdc install` + 运行日志全部验证通过。修正两条推断（模拟器不需签名、sysroot/SDK 小版本差异不阻塞），新增坑 11、12。 |
 | 2026-12-05 | **Phase 2 数据层机制跑通（方案 ⑤'）**。开工前发现 Room 生成的 19 个 `*_Impl.kt` 只依赖 ~14 个运行时符号、Room runtime 源码仅 7,351 行、`InvalidationTracker` 是 trigger-based —— 改为**移植 runtime 源码 + 复用生成代码**（110 文件 / 11,262 行），不再手写 220 个 DAO 方法。`hmpDbSelfTest` 在模拟器端到端验证通过（`flowSizes=[1, 2]` 证明 Flow invalidation 生效）。记录 8 个坑，并修正 Phase 0 判据（老线用独立 ohos artifact，两种发布方式并存）。 |
 | 2026-12-06 | **Phase 2 收口**。`hmpStart`（Koin DI + DataStore roundtrip + AppDatabase + 3 仓库解析）与 `hmpDaoSelfTest`（18 DAO 业务级，独立 `dao_selftest.db`）模拟器端到端 **18/18 ALL-OK**。新交付：`DataStore`/`PlatformTime`/`DeviceMusicScanner` 真实现、Repository 第 4 份镜像、`OhosModules`、`HmpStart`。修正 deprecation 结论（commonMain 迁不动，主构建版本更旧）；DbSelfTest 改独立库后装机前不再需要 uninstall。记录收口 10 坑（cinterop 显式 import / `alloc<T>()` 返回本体 / `.d.ts` 同步 / `prepareOhos` 才重链 为最关键四条）。 |
+| 2026-12-06 | **Phase 3 P3-0 尖刺双探针全绿**。时区尖刺 `TZ-PROBE-OK`（app 可读 `/etc/zoneinfo/tzdata`，musl 与 bundled SQLite 逐值同源，无需打包 tzdata）；HUKS/hilog 尖刺 `HUKS-PROBE-OK`（AES-256-GCM 全生命周期回环）。重大发现：**平台 klib 免 def**（180 个预编译 klib 直连 import）；GCM 解密 401 根因 = dec 参数集必须带 `OH_HUKS_TAG_AE_TAG` 且 inData 去掉 tag。记录 cinterop 差异 10 坑（枚举 typedef / 无下标操作符 / `CValue`+`useContents` / 扩展显式 import / 嵌套注释 为最关键五条）。 |
+| 2026-12-06 | **Phase 3 P3-2 ✅**。时区/语言全家真实现（`OhosPosixTime` + `DateFormats` 十函数 + `WallClock` + `Lang`）装机 `PLATFORM-SELFTEST-OK`（三锚点 + SQL parity + now/moment/lang）。教训：锚点期望值用宿主机 `date -r` 独立核（脑算的上海 start 错了 8h，代码本来就对）；`unixepoch` 吃秒不吃毫秒；无消息 NPE 用命名 `step()` 分段兜底定位。 |
+| 2026-12-06 | **Phase 3 P3-3 ✅**。HUKS `SecureStorageHelper` 装机：AES-256-GCM、密钥 `hmp.settings.v1` 不出 HUKS、`getentropy` 随机 IV（扁平 API 26 无 `OH_Huks_GenerateRandom`）、`Base64(iv‖cipher‖tag)`；**跨进程解密 `cross-restart decrypt=ok`**（上一进程密文本进程解开）。 |
+| 2026-12-06 | **Phase 3 P3-4 ✅**。`:tag-parser` 纯 Kotlin 解析器（7 格式，28 host 单测全绿）+ `MusicTagParser`/`DeviceMusicScanner`/`OhosCoverArtWriter` 接线；装机 `SCAN-SELFTEST-OK 8 tracks`（合成样本 8 入库 2 排除，全字段硬核对；"hdc 推样本"被无 root + SELinux 证伪改 native 合成）。写单测复核揪出 3 个真 bug：FLAC 36bit 位域错字节、ID3 文本帧未剥 encoding 字节、esds 码率差 1000 倍。 |
+| 2026-12-06 | **Phase 3 P3-5 ✅**。`MusicImport.ets` picker 拷贝（手工 offset 循环 + size 校验，绕开 provider fd 短读陷阱）+ `hmpScanLibrary` `@CName` 四处桥面同步；装机 `SCAN-OK: library=9 added=1 importedPath=1 tags=[t=Mp3 Title\|a=Mp3 Artist\|d=5004\|br=128\|sr=44100\|fmt=MP3\|cover=true]`，二次启动幂等（`saved=false added=0`）。坑：ArkTS `throw e` 非法（10605087）、copyFileSync 静默短读、statSync(uri) 需 API 22+。 |
+| 2026-12-06 | **Phase 3 P3-6 ✅ / Phase 3 完成**。`MusicTagEditor` iOS 同策略失败返回、`PlatformLog` 落 hilog；双 ABI 重编译 + 重链 + 打包装机全链路复跑绿，db/dao/平台/扫描/导入各判据无回退。 |

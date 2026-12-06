@@ -13,15 +13,25 @@
 //
 // K/N 的 String 在 C 互操作里映射为 `const char*`（UTF-8）—— `hmpHello` 已验证过这条。
 typedef const char* (*HmpHelloFn)();
-typedef const char* (*HmpStartFn)(const char*);
+typedef const char* (*HmpStartFn)(const char*, const char*, const char*);
 typedef const char* (*HmpDbSelfTestFn)(const char*);
 typedef const char* (*HmpDaoSelfTestFn)(const char*);
+typedef const char* (*HmpProbeTimezoneFn)();
+typedef const char* (*HmpProbeHuksFn)();
+typedef const char* (*HmpPlatformSelfTestFn)();
+typedef const char* (*HmpScanSelfTestFn)();
+typedef const char* (*HmpScanLibraryFn)();
 
 static void* g_kotlinLib = nullptr;
 static HmpHelloFn g_hmpHello = nullptr;
 static HmpStartFn g_hmpStart = nullptr;
 static HmpDbSelfTestFn g_hmpDbSelfTest = nullptr;
 static HmpDaoSelfTestFn g_hmpDaoSelfTest = nullptr;
+static HmpProbeTimezoneFn g_hmpProbeTimezone = nullptr;
+static HmpProbeHuksFn g_hmpProbeHuks = nullptr;
+static HmpPlatformSelfTestFn g_hmpPlatformSelfTest = nullptr;
+static HmpScanSelfTestFn g_hmpScanSelfTest = nullptr;
+static HmpScanLibraryFn g_hmpScanLibrary = nullptr;
 
 /**
  * 加载 Kotlin/Native 共享库。
@@ -34,7 +44,8 @@ static HmpDaoSelfTestFn g_hmpDaoSelfTest = nullptr;
 static bool LoadKotlinLib() {
     if (g_kotlinLib != nullptr) {
         return g_hmpHello != nullptr && g_hmpStart != nullptr && g_hmpDbSelfTest != nullptr &&
-               g_hmpDaoSelfTest != nullptr;
+               g_hmpDaoSelfTest != nullptr && g_hmpProbeTimezone != nullptr && g_hmpProbeHuks != nullptr &&
+               g_hmpPlatformSelfTest != nullptr && g_hmpScanSelfTest != nullptr && g_hmpScanLibrary != nullptr;
     }
 
     g_kotlinLib = dlopen("libhmpmain.so", RTLD_LAZY | RTLD_LOCAL);
@@ -67,7 +78,37 @@ static bool LoadKotlinLib() {
         return false;
     }
 
-    OH_LOG_INFO(LOG_APP, "libhmpmain.so loaded, hmpHello + hmpStart + hmpDbSelfTest + hmpDaoSelfTest resolved");
+    g_hmpProbeTimezone = reinterpret_cast<HmpProbeTimezoneFn>(dlsym(g_kotlinLib, "hmpProbeTimezone"));
+    if (g_hmpProbeTimezone == nullptr) {
+        OH_LOG_ERROR(LOG_APP, "dlsym hmpProbeTimezone failed: %{public}s", dlerror());
+        return false;
+    }
+
+    g_hmpProbeHuks = reinterpret_cast<HmpProbeHuksFn>(dlsym(g_kotlinLib, "hmpProbeHuks"));
+    if (g_hmpProbeHuks == nullptr) {
+        OH_LOG_ERROR(LOG_APP, "dlsym hmpProbeHuks failed: %{public}s", dlerror());
+        return false;
+    }
+
+    g_hmpPlatformSelfTest = reinterpret_cast<HmpPlatformSelfTestFn>(dlsym(g_kotlinLib, "hmpPlatformSelfTest"));
+    if (g_hmpPlatformSelfTest == nullptr) {
+        OH_LOG_ERROR(LOG_APP, "dlsym hmpPlatformSelfTest failed: %{public}s", dlerror());
+        return false;
+    }
+
+    g_hmpScanSelfTest = reinterpret_cast<HmpScanSelfTestFn>(dlsym(g_kotlinLib, "hmpScanSelfTest"));
+    if (g_hmpScanSelfTest == nullptr) {
+        OH_LOG_ERROR(LOG_APP, "dlsym hmpScanSelfTest failed: %{public}s", dlerror());
+        return false;
+    }
+
+    g_hmpScanLibrary = reinterpret_cast<HmpScanLibraryFn>(dlsym(g_kotlinLib, "hmpScanLibrary"));
+    if (g_hmpScanLibrary == nullptr) {
+        OH_LOG_ERROR(LOG_APP, "dlsym hmpScanLibrary failed: %{public}s", dlerror());
+        return false;
+    }
+
+    OH_LOG_INFO(LOG_APP, "libhmpmain.so loaded, hmpHello + hmpStart + hmpDbSelfTest + hmpDaoSelfTest + hmpProbeTimezone + hmpProbeHuks + hmpPlatformSelfTest + hmpScanSelfTest + hmpScanLibrary resolved");
     return true;
 }
 
@@ -117,7 +158,25 @@ static napi_value StringResult(napi_env env, const char* result) {
 }
 
 /**
- * Phase 2 DI 启动入口：设置沙箱目录 + Koin 装配 + 冒烟验证。
+ * 从 napi_value 读 UTF-8 字符串（new[] 分配，调用方负责 delete[]）。
+ * 供一次读多个参数的入口用（hmpStart 的三参数）。
+ */
+static char* StringArg(napi_env env, napi_value value) {
+    size_t len = 0;
+    if (napi_get_value_string_utf8(env, value, nullptr, 0, &len) != napi_ok) {
+        return nullptr;
+    }
+    char* s = new char[len + 1];
+    size_t written = 0;
+    if (napi_get_value_string_utf8(env, value, s, len + 1, &written) != napi_ok) {
+        delete[] s;
+        return nullptr;
+    }
+    return s;
+}
+
+/**
+ * Phase 2 DI 启动入口：设置沙箱目录 + 注入平台上下文（tzId/lang）+ Koin 装配 + 冒烟验证。
  * 必须先于 dbSelfTest / daoSelfTest 调用。
  */
 static napi_value HmpStart(napi_env env, napi_callback_info info) {
@@ -126,15 +185,30 @@ static napi_value HmpStart(napi_env env, napi_callback_info info) {
         return nullptr;
     }
 
-    char* dir = RequireDirArg(env, info);
-    if (dir == nullptr) {
+    size_t argc = 3;
+    napi_value args[3] = { nullptr };
+    if (napi_get_cb_info(env, info, &argc, args, nullptr, nullptr) != napi_ok || argc < 3) {
+        napi_throw_error(env, nullptr, "hmpStart(filesDir, tzId, lang) 需要 3 个参数");
+        return nullptr;
+    }
+    char* filesDir = StringArg(env, args[0]);
+    char* tzId = StringArg(env, args[1]);
+    char* lang = StringArg(env, args[2]);
+    if (filesDir == nullptr || tzId == nullptr || lang == nullptr) {
+        delete[] filesDir;
+        delete[] tzId;
+        delete[] lang;
+        napi_throw_error(env, nullptr, "hmpStart 参数读取失败");
         return nullptr;
     }
 
-    OH_LOG_INFO(LOG_APP, "hmpStart start, dir=%{public}s", dir);
-    const char* result = g_hmpStart(dir);
+    OH_LOG_INFO(LOG_APP, "hmpStart start, dir=%{public}s tz=%{public}s lang=%{public}s", filesDir, tzId, lang);
+    const char* result = g_hmpStart(filesDir, tzId, lang);
     OH_LOG_INFO(LOG_APP, "hmpStart result: %{public}s", result);
 
+    delete[] filesDir;
+    delete[] tzId;
+    delete[] lang;
     return StringResult(env, result);
 }
 
@@ -183,13 +257,107 @@ static napi_value DaoSelfTest(napi_env env, napi_callback_info info) {
     return StringResult(env, result);
 }
 
+/**
+ * Phase 3 P3-0 时区探针：app 进程视角验证 tzdata 候选路径可读性、musl
+ * `localtime_r` 与 bundled SQLite `localtime` 的一致性（D5-01 HourBucketParity）。
+ */
+static napi_value ProbeTimezone(napi_env env, napi_callback_info info) {
+    if (!LoadKotlinLib()) {
+        napi_throw_error(env, nullptr, "libhmpmain.so load failed");
+        return nullptr;
+    }
+
+    OH_LOG_INFO(LOG_APP, "probeTimezone start");
+    const char* result = g_hmpProbeTimezone();
+    OH_LOG_INFO(LOG_APP, "probeTimezone result: %{public}s", result);
+
+    return StringResult(env, result);
+}
+
+/**
+ * Phase 3 P3-0 cinterop 尖刺 —— HUKS + hilog 探针：预编译平台 klib 直连
+ * （platform.UniversalKeystoreKit / platform.PerformanceAnalysisKit.HiLog），
+ * 覆盖 hilog 直打、HUKS AES-256-GCM 生成/存在/加解密回环/删除全生命周期。
+ */
+static napi_value ProbeHuks(napi_env env, napi_callback_info info) {
+    if (!LoadKotlinLib()) {
+        napi_throw_error(env, nullptr, "libhmpmain.so load failed");
+        return nullptr;
+    }
+
+    OH_LOG_INFO(LOG_APP, "probeHuks start");
+    const char* result = g_hmpProbeHuks();
+    OH_LOG_INFO(LOG_APP, "probeHuks result: %{public}s", result);
+
+    return StringResult(env, result);
+}
+
+/**
+ * Phase 3 P3-2 平台层自测：DateFormats 十函数时区锚点（绝对期望 + 与 SQL
+ * strftime('localtime') 逐值比对，D5-01）+ WallClock + detectSystemLang。
+ * P3-3 会并入 HUKS roundtrip。
+ */
+static napi_value PlatformSelfTest(napi_env env, napi_callback_info info) {
+    if (!LoadKotlinLib()) {
+        napi_throw_error(env, nullptr, "libhmpmain.so load failed");
+        return nullptr;
+    }
+
+    OH_LOG_INFO(LOG_APP, "platformSelfTest start");
+    const char* result = g_hmpPlatformSelfTest();
+    OH_LOG_INFO(LOG_APP, "platformSelfTest result: %{public}s", result);
+
+    return StringResult(env, result);
+}
+
+/**
+ * Phase 3 P3-4 扫描自测：native 合成样本落盘 p3-samples → 真实链路扫描入库
+ * （tag-parser 解析 + 封面落盘 + 三表 upsert）→ 逐字段硬核对。
+ * 依赖 hmpStart 已跑（Koin + filesDir）。
+ */
+static napi_value ScanSelfTest(napi_env env, napi_callback_info info) {
+    if (!LoadKotlinLib()) {
+        napi_throw_error(env, nullptr, "libhmpmain.so load failed");
+        return nullptr;
+    }
+
+    OH_LOG_INFO(LOG_APP, "scanSelfTest start");
+    const char* result = g_hmpScanSelfTest();
+    OH_LOG_INFO(LOG_APP, "scanSelfTest result: %{public}s", result);
+
+    return StringResult(env, result);
+}
+
+/**
+ * Phase 3 P3-5 曲库扫描入口：ArkTS 侧 picker 把音乐文件拷进沙箱后调用，
+ * Kotlin 侧走 MusicRepository.loadMusicFromDevice()（与三端同源的落库路径）。
+ * 依赖 hmpStart 已跑（Koin + filesDir）。
+ */
+static napi_value ScanLibrary(napi_env env, napi_callback_info info) {
+    if (!LoadKotlinLib()) {
+        napi_throw_error(env, nullptr, "libhmpmain.so load failed");
+        return nullptr;
+    }
+
+    OH_LOG_INFO(LOG_APP, "scanLibrary start");
+    const char* result = g_hmpScanLibrary();
+    OH_LOG_INFO(LOG_APP, "scanLibrary result: %{public}s", result);
+
+    return StringResult(env, result);
+}
+
 EXTERN_C_START
 static napi_value Init(napi_env env, napi_value exports) {
     napi_property_descriptor desc[] = {
         { "hello", nullptr, Hello, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "hmpStart", nullptr, HmpStart, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "dbSelfTest", nullptr, DbSelfTest, nullptr, nullptr, nullptr, napi_default, nullptr },
-        { "daoSelfTest", nullptr, DaoSelfTest, nullptr, nullptr, nullptr, napi_default, nullptr }
+        { "daoSelfTest", nullptr, DaoSelfTest, nullptr, nullptr, nullptr, napi_default, nullptr },
+        { "probeTimezone", nullptr, ProbeTimezone, nullptr, nullptr, nullptr, napi_default, nullptr },
+        { "probeHuks", nullptr, ProbeHuks, nullptr, nullptr, nullptr, napi_default, nullptr },
+        { "platformSelfTest", nullptr, PlatformSelfTest, nullptr, nullptr, nullptr, napi_default, nullptr },
+        { "scanSelfTest", nullptr, ScanSelfTest, nullptr, nullptr, nullptr, napi_default, nullptr },
+        { "hmpScanLibrary", nullptr, ScanLibrary, nullptr, nullptr, nullptr, napi_default, nullptr }
     };
     napi_define_properties(env, exports, sizeof(desc) / sizeof(desc[0]), desc);
     return exports;

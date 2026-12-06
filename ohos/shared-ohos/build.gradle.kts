@@ -47,6 +47,8 @@ kotlin {
                 implementation(libs.ktor.logging)
                 implementation(libs.kotlinx.coroutines)
                 api(libs.kermit)
+                // P3-4：纯 Kotlin 标签解析器（mp3/m4a/flac/ogg/opus/wav）
+                implementation(project(":tag-parser"))
             }
         }
 

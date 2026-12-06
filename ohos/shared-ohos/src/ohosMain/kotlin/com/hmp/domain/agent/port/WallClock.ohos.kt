@@ -1,18 +1,23 @@
 package com.hmp.domain.agent.port
 
+import com.hmp.data.util.ohosIsoWeekday
+import com.hmp.data.util.ohosLocalFields
+import com.hmp.data.util.ohosNowEpochSec
+import com.hmp.platform.OhosPlatformContext
+
 /**
- * Phase 1 桩。
+ * WallClock 的 ohos actual（P3-2）—— 复用 DateFormats 的 POSIX 口径。
  *
- * Phase 3 实现要点：
- * - `hourOfDay` 必须是**本地时区**小时（0-23）。D5-01 的教训：SQL 侧
- *   `strftime('%H', ..., 'localtime')` 与 Kotlin 侧 UTC 取值曾差一个时区偏移，
- *   判据是 `HourBucketParityTest` 要求两侧取同一值。
- * - `dayOfWeek` 是 ISO（1=周一 … 7=周日）。Foundation 的 weekday 是 1=周日，
- *   ohos 侧同样要显式换算，别照抄。
- * - OpenHarmony 沙箱**无 `/usr/share/zoneinfo`**，时区须从 `@ohos.i18n` 取 IANA ID
- *   并回退内置 TZDB（见 docs/harmonyos/plan.md §4.3）。
+ * - `hourOfDay` 是**本地时区**小时（`localtime_r`，与 SQL `localtime` 同源，
+ *   D5-01 / HourBucketParity 判据）。
+ * - `dayOfWeek` 是 ISO（1=周一…7=周日）；`tm_wday` 是 0=周日，已换算。
+ * - TZ 由 [OhosPlatformContext.inject]（hmpStart）注入，未注入即 fail fast。
  */
-actual fun currentLocalMoment(): LocalMoment = LocalMoment(
-    hourOfDay = 0,
-    dayOfWeek = 1,
-)
+actual fun currentLocalMoment(): LocalMoment {
+    OhosPlatformContext.requireTzId()
+    val f = ohosLocalFields(ohosNowEpochSec())
+    return LocalMoment(
+        hourOfDay = f.hour,
+        dayOfWeek = ohosIsoWeekday(f.wday),
+    )
+}

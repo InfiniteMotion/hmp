@@ -38,3 +38,9 @@ include(":hmp-native")
 // Phase 2 方案 ⑤'：Room runtime 源码的 ohos 移植
 // （Phase 1 的 :room-api-stub / :stub-smoke 已被它取代，2026-12-05 删除）
 include(":room-runtime-ohos")
+
+// Phase 3 P3-4：纯 Kotlin 音频标签解析器（mp3/m4a/flac/ogg/opus/wav）
+// 独立模块而不是 shared-ohos 的 srcDir：解析器零平台依赖，但 shared-ohos 的
+// commonMain 带 14 个 expect 宿主文件 —— 给它加 macosArm64 宿主测试 target
+// 会因 expect 无 actual 编不过。独立模块 + macosArm64() 后单测本机秒级跑。
+include(":tag-parser")

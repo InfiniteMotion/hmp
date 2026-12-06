@@ -3,16 +3,16 @@ package com.hmp.data.util
 import com.hmp.domain.music.EditableMusicTags
 
 /**
- * Phase 1 桩。
+ * P3-6 定策：与 iOS 同策略 —— **不提供标签写入入口**，`canWriteTags = false`。
  *
- * Phase 3 决策点：iOS 侧 `canWriteTags = false`（未注册 `TagWriterBridge`，
- * 两条保存路径都合流到 `UnsupportedOperationException`），所以 iOS **不提供保存入口**。
- * ohos 是新平台，可以选择：
- *   (a) 与 iOS 同策略 —— 入口隐藏，`canWriteTags = false`；
- *   (b) 实装写入（鸿蒙有 `AVMetadataExtractor` 读，写入需另找方案）。
- * 不要提供入口后再报错 —— 那是 iOS 明确记下的反模式。
+ * iOS 侧（`MusicTagEditor.ios.kt`）在 `TagWriterBridge` 未注册时返回
+ * `Result.failure(UnsupportedOperationException)`；ohos 没有对应的写标签桥
+ * （鸿蒙无对标的系统级标签写入 API，AVMetadataExtractor 只读取），
+ * 直接走同一条失败路径。**不提供入口后再报错** —— 那是 iOS 明确记下的反模式。
+ *
+ * 不用 `error()` 抛异常：调用方按 `Result` 契约处理，失败是可预期的分支而非崩溃。
  */
 actual object MusicTagEditor {
     actual fun writeTags(filePath: String, tags: EditableMusicTags): Result<Unit> =
-        error("Phase 3: 标签写入能力待决策（建议先按 iOS 同策略隐藏入口）")
+        Result.failure(UnsupportedOperationException("Tag editing is not supported on this platform yet"))
 }

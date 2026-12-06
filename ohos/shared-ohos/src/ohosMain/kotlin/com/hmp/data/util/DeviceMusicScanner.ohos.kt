@@ -24,15 +24,15 @@ import platform.posix.stat
  * 共享抽象在 `MusicRepositoryBase.performMusicScan()`；扫描状态由仓库侧
  * （`MusicRepository.isScanning`）负责。
  *
- * 首版边界（对标 iOS R40 的起步形态）：
- * - 只扫应用沙箱 `filesDir`（[OhosAppPaths]）—— ohos 公共目录音乐要过 FilePicker /
- *   安全组件，属于 Phase 3+ 的曲库导入课题。
- * - 标签解析（时长 / 码率 / 歌词 / 封面）依赖 `AVMetadataExtractor` 桥，Phase 3 接线
- *   （见 `MusicTagParser.ohos.kt`）—— 现在 `parseMetadata` 还是会抛错的桩，**不能调**，
- *   每个文件按 fallback 元数据入库（时长读不到的 null 一律收，白名单语义见 AGENTS.md）。
+ * P3-4 起接入纯 Kotlin 标签解析器（`MusicTagParser` → `:tag-parser`）：
+ * 标签/时长/码率/采样率/歌词/封面全量入库；封面按内容指纹落
+ * `filesDir/covers/`（[OhosCoverArtWriter]）；解析出的时长交给
+ * [AudioFormats.isIncludedInLibrary] —— 5 秒下限从此真正生效。
  */
 @OptIn(ExperimentalForeignApi::class)
 object DeviceMusicScanner {
+
+    private val coverArtWriter = OhosCoverArtWriter()
 
     suspend fun scanMusic(): List<ScannedMusicFile> = withContext(Dispatchers.Default) {
         val results = mutableListOf<ScannedMusicFile>()
@@ -40,7 +40,7 @@ object DeviceMusicScanner {
         results
     }
 
-    /** 递归遍历。`filesDir` 里的 db / preferences / backups 都会被扩展名白名单滤掉。 */
+    /** 递归遍历。`filesDir` 里的 db / preferences / backups / covers 都会被扩展名白名单滤掉。 */
     private fun scanDirectory(directory: String, results: MutableList<ScannedMusicFile>) {
         val dir = opendir(directory) ?: return
         try {
@@ -63,8 +63,7 @@ object DeviceMusicScanner {
     private fun isDirectory(path: String): Boolean = memScoped {
         val st = alloc<stat>()
         if (stat(path, st.ptr) != 0) {
-            // d_type 为 DT_UNKNOWN / DT_LNK 时的兜底走 stat；stat 仍失败（权限/竞态）按文件处理，
-            // 由扩展名白名单给出最终裁决。
+            // stat 失败（权限/竞态）按文件处理，由扩展名白名单给出最终裁决。
             false
         } else {
             (st.st_mode.toInt() and S_IFMT.toInt()) == S_IFDIR.toInt()
@@ -72,33 +71,36 @@ object DeviceMusicScanner {
     }
 
     /**
-     * 一个文件 → 一条扫描结果；不属于曲库的返回 null。
+     * 一个文件 → 一条扫描结果；不属于曲库的返回 null（D2-09）。
      *
      * 白名单与时长下限都走 commonMain 那一份谓词 [AudioFormats.isIncludedInLibrary] ——
      * 平台侧不自带清单（D2-09：iOS 曾自备 7 项、少 opus / wma，同文件夹两端扫出不同数量）。
+     * 封面名字由内容指纹决定（D2-17），与 Desktop 同构。
      */
     private fun createScannedMusicFile(path: String, filename: String): ScannedMusicFile? {
-        // duration 传 null：标签解析桥未接线前读不到时长，白名单按「null 一律收」收进来。
-        if (!AudioFormats.isIncludedInLibrary(filename, null)) return null
+        val metadata = MusicTagParser.parseMetadata(path)
+        if (!AudioFormats.isIncludedInLibrary(filename, metadata?.duration)) return null
 
         val fileSize: Long? = memScoped {
             val st = alloc<stat>()
             if (stat(path, st.ptr) == 0) st.st_size else null
         }
 
+        val albumArtUri = metadata?.albumArt?.let { CoverArtStore.store(it, coverArtWriter) } ?: ""
+
         return ScannedMusicFile(
             id = stableIdFor(path),
-            title = filename.substringBeforeLast("."),
-            artist = "Unknown Artist",
-            album = "Unknown Album",
-            duration = 0L,
+            title = metadata?.title ?: filename.substringBeforeLast("."),
+            artist = metadata?.artist ?: "Unknown Artist",
+            album = metadata?.album ?: "Unknown Album",
+            duration = metadata?.duration ?: 0L,
             path = path,
-            albumArtUri = "",
-            bitRate = null,
-            sampleRate = null,
+            albumArtUri = albumArtUri,
+            bitRate = metadata?.bitRate,
+            sampleRate = metadata?.sampleRate,
             fileSize = fileSize,
-            format = path.substringAfterLast(".").uppercase(),
-            lyrics = null,
+            format = metadata?.format ?: path.substringAfterLast(".").uppercase(),
+            lyrics = metadata?.lyrics,
         )
     }
 }

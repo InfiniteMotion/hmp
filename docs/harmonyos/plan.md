@@ -5,7 +5,7 @@
 | 开发线 | `feature/harmonyos`（本地分支，未 push） |
 | base | `b9e2b764` — `Merge pull request #49 from InfiniteMotion/release/7.7.1` |
 | 路线 | **B 线**（HarmonyOS Kotlin `2.4.21-0.2.0-03` + Compose `1.12.2-0.2.0-07`） |
-| 进度 | Phase 0 ✅ · Phase 1 ✅ · Phase 2 ✅（DI + 18 DAO 业务验证全绿）· **Phase 3 待开工** |
+| 进度 | Phase 0 ✅ · Phase 1 ✅ · Phase 2 ✅（DI + 18 DAO 业务验证全绿）· **Phase 3 ✅ 完成**（P3-0 双探针 · P3-1 hmpStart · P3-2 时区/语言 `PLATFORM-SELFTEST-OK` · P3-3 HUKS 跨进程解密 · P3-4 标签解析器 `SCAN-SELFTEST-OK` · P3-5 导入 + `hmpScanLibrary` 真实链路装机 `SCAN-OK ... importedPath=1 tags=[...]` · P3-6 `MusicTagEditor` iOS 同策略 + `PlatformLog` hilog） |
 | 实践记录 | [practice.md](practice.md) |
 | 关联 | [AGENTS.md](../../AGENTS.md) §九分支策略、[docs/README.md](../README.md) 文档约定 |
 
@@ -243,7 +243,7 @@ Room 出 ohos 变体后：**删 `:room-runtime-ohos` 模块 → 删 substitution
 - Room runtime + room-common + androidx.collection 源码移植到 ohos（`:room-runtime-ohos`，110 个文件 / 11,262 行）
 - 复用 Room 生成的 19 个 `*_Impl.kt`（10,392 行，**零改动**）
 - `DatabaseBuilder.ohos.kt`（`getDatabaseBuilder` / `getRoomDatabase`，与三端逐行对齐）+ `databaseFileExists`（posix `access`）
-- **DataStore 真实现**（`createWithPath` + okio ohos 变体）+ `PlatformTime`（POSIX `gettimeofday`）+ `DeviceMusicScanner`（POSIX 遍历 + `AudioFormats` 白名单；`MusicTagParser` 仍是 Phase 3 桩）
+- **DataStore 真实现**（`createWithPath` + okio ohos 变体）+ `PlatformTime`（POSIX `gettimeofday`）+ `DeviceMusicScanner`（POSIX 遍历 + `AudioFormats` 白名单；标签解析 P3-4 起已接 `:tag-parser` 纯 Kotlin 解析器）
 - **Repository 第 4 份镜像**：`MusicRepositoryImpl` / `SettingsRepositoryImpl` / `BackupFileRepositoryImpl`（R47 风险 +1，逐文件标注）
 - **Koin DI**：`OhosModules.kt`（`ohosPlatformModule` + 幂等 `initKoinOhos`，Koin 4 无 `GlobalContext`，实例由模块持有）
 - **`hmpStart`（`@CName`）**：沙箱目录 → Koin 装配 → DataStore roundtrip → AppDatabase + 3 仓库解析
@@ -259,11 +259,13 @@ Room 出 ohos 变体后：**删 `:room-runtime-ohos` 模块 → 删 substitution
 
 ### Phase 3 — `shared` 平台层
 
-**动作**：把 Phase 1 的 14 个 actual 桩换成真实实现（`DateFormats` 10 个本地时区函数 / `WallClock` / `MusicTagParser` 走 `AVMetadataExtractor` 桥 / `SecureStorageHelper` 走 HUKS / `DataStoreFactory` 由应用层传路径 / `currentTimeMillis` 用 Unix epoch）。
+**动作**：把 Phase 1 的 14 个 actual 桩换成真实实现（`DateFormats` 10 个本地时区函数 / `WallClock` / `MusicTagParser` 走纯 Kotlin 解析器 / `SecureStorageHelper` 走 HUKS / `DataStoreFactory` 由应用层传路径 / `currentTimeMillis` 用 Unix epoch）。
 
 **判据**：expect 四端 1:1:1:1 无孤儿（14 个宿主文件 / 26 处声明）。
 
-**注意**：R47（三端整文件镜像零防护）会从 3 份变 4 份，本阶段应顺手把可下沉的沉到 commonMain。
+**✅ 已完成（2026-12-06）**：P3-0 尖刺（时区无需打包 tzdata；HUKS 平台 klib 免 def）；P3-1 `hmpStart(filesDir, tzId, lang)` 五处同步；P3-2 时区/语言全家 + `hmpPlatformSelfTest` 装机 `PLATFORM-SELFTEST-OK`；P3-3 HUKS `SecureStorageHelper`（AES-256-GCM、密钥不出 HUKS、getentropy 随机 IV、**跨进程解密**）；P3-4 纯 Kotlin `:tag-parser`（7 格式 28 host 单测）+ 扫描接线，装机 `SCAN-SELFTEST-OK 8 tracks`；**P3-5 最简导入**：`documentViewPicker` 多选 → fs 拷进 `filesDir/music/`（手工 offset 循环 + size 校验）→ 新 `@CName("hmpScanLibrary")` 走同源扫描链路，装机 `SCAN-OK: library=9 added=1 ... importedPath=1 tags=[t=Mp3 Title|a=Mp3 Artist|d=5004|br=128|sr=44100|fmt=MP3|cover=true]`；**P3-6 收尾**：`MusicTagEditor` 按 iOS 同策略 `Result.failure` + `PlatformLog` 落 hilog。全部证据与坑见 [practice.md](practice.md) Phase 3 一节。
+
+**注意**：R47（三端整文件镜像零防护）会从 3 份变 4 份，本阶段未做 commonMain 下沉（硬约束：不动主构建）；列为后续债。
 
 ### Phase 4 — `shared-ui` 平台层
 
@@ -294,7 +296,7 @@ Room 出 ohos 变体后：**删 `:room-runtime-ohos` 模块 → 删 substitution
 | Phase 0 制品核查 | 1–2 周 | **1 天**（脚本化核查） |
 | Phase 1 工具链 spike | 1–2 周 | **1 天**（5/5 完成） |
 | Phase 2 数据层 | 3–6 周+ | **2 天**（完成：机制 + DI + 18 DAO 业务验证全绿） |
-| Phase 3 `shared` 平台层 | 2–3 周 | — |
+| Phase 3 `shared` 平台层 | 2–3 周 | **2 天完成**（P3-0 ~ P3-6 全绿：双探针 / hmpStart / 时区语言 / HUKS 跨进程 / 标签解析器 / 导入 + 扫描真实链路 / 收尾） |
 | Phase 4 `shared-ui` 平台层 | 2–3 周 | — |
 | Phase 5 ArkTS 壳与桥接 | 3–4 周 | — |
 | Phase 6 资源与发版链 | 1–2 周 | — |
@@ -337,3 +339,6 @@ Phase 0/1 远快于估算，因为核查与 spike 都是脚本化 + 最小样例
 | 2026-12-05 | **Phase 2 数据层机制跑通**。`:room-runtime-ohos`（110 文件 / 11,262 行，含 room-common / room-runtime / androidx.collection）双 ABI 编译通过；`shared-ohos` 接入生成代码；`hmpDbSelfTest` 在模拟器端到端验证通过（建库 / 主键回填 / 类型映射 / **Flow invalidation `flowSizes=[1, 2]`** / UPDATE）。风险表：Room 语义复刻与 Flow invalidation 两条**已消除**，新增「Room 版本同步」「生成代码依赖主构建」。 |
 | 2026-12-05 | 删除已被取代的 `:room-api-stub` / `:stub-smoke`（Phase 1 产物）。`ohos/` 现存 4 个模块：`:shared-ohos` / `:shared-ui-smoke` / `:hmp-native` / `:room-runtime-ohos`；删除后重新编译验证通过。未决问题删去「清理已被取代的模块」。 |
 | 2026-12-06 | **Phase 2 收口**。`hmpStart`（Koin DI + DataStore roundtrip + AppDatabase + 3 仓库解析）、`hmpDbSelfTest`、`hmpDaoSelfTest`（18 DAO 业务级）三段模拟器端到端全绿。新交付：DataStore / PlatformTime / DeviceMusicScanner 真实现、Repository 第 4 份镜像、`OhosModules`（Koin 4 无 `GlobalContext`，实例由模块持有）、`HmpStart`。风险表：deprecation 条目收口为「不迁移」（主构建版本更旧，commonMain 迁不动）。 |
+| 2026-12-06 | **Phase 3 P3-0 ~ P3-4 完成**（详见 practice.md）：双探针 / `hmpStart` 注入 / 时区语言 `PLATFORM-SELFTEST-OK` / HUKS 跨进程解密 / `:tag-parser` 7 格式 28 单测 + 扫描接线 `SCAN-SELFTEST-OK 8 tracks`。 |
+| 2026-12-06 | **Phase 3 P3-5 完成**：`documentViewPicker` 多选 → `MusicImport.ets` 手工 offset 循环 + size 校验拷进 `filesDir/music/` → `@CName("hmpScanLibrary")` 走同源扫描；四处桥面同步（map / napi_init.cpp / Index.d.ts / Index.ets）；装机 `SCAN-OK: library=9 added=1 importedPath=1 tags=[t=Mp3 Title\|a=Mp3 Artist\|d=5004\|br=128\|sr=44100\|fmt=MP3\|cover=true]`（重跑时 `saved=false added=0` 验证幂等）。 |
+| 2026-12-06 | **Phase 3 P3-6 收口，Phase 3 完成**：`MusicTagEditor.ohos` 按 iOS 同策略 `Result.failure(UnsupportedOperationException)`（不提供入口后再报错）；`PlatformLog.ohos` 由 Kermit 桩改 `OH_LOG_PrintMsg` 落 hilog；双 ABI 重编译 + 重链 + 打包装机全链路复跑绿（db/dao 18/18、平台自测、扫描自测、`importResult` 均无回退）。 |

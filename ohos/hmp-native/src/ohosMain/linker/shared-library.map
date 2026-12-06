@@ -4,6 +4,11 @@
     hmpStart;
     hmpDbSelfTest;
     hmpDaoSelfTest;
+    hmpProbeTimezone;
+    hmpProbeHuks;
+    hmpPlatformSelfTest;
+    hmpScanSelfTest;
+    hmpScanLibrary;
   local:
     *;
 };
