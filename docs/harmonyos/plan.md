@@ -5,7 +5,7 @@
 | 开发线 | `feature/harmonyos`（本地分支，未 push） |
 | base | `b9e2b764` — `Merge pull request #49 from InfiniteMotion/release/7.7.1` |
 | 路线 | **B 线**（HarmonyOS Kotlin `2.4.21-0.2.0-03` + Compose `1.12.2-0.2.0-07`） |
-| 进度 | Phase 0 ✅ · Phase 1 ✅ · Phase 2 ✅ · **Phase 3 ✅ 完成**（P3-0~P3-6 全绿，详见 §5）· **Phase 4 主体完成**（`shared-ui` 193 文件 + 9 expect 宿主/12 声明 ohos actual + 三件接口实现 + DI 模块双 ABI 编译通过；**判据「DI 图可启动」运行期校验被工具链冲突阻塞**，见 §7「Compose/Room 包冲突」） |
+| 进度 | Phase 0-4 ✅ · **Phase 5 主体打通：shared-ui 真机上屏**（Compose 渲染链路跑通，鸿蒙全屏渲染音乐库页面，数据来自 Room；ArkTS 壳 + AVPlayer/AVSession 待做） |
 | 实践记录 | [practice.md](practice.md) |
 | 关联 | [AGENTS.md](../../AGENTS.md) §九分支策略、[docs/README.md](../README.md) 文档约定 |
 
@@ -279,6 +279,9 @@ Room 出 ohos 变体后：**删 `:room-runtime-ohos` 模块 → 删 substitution
 **动作**：对标 22 个 Swift 文件 / 2,937 行，做 ArkTS 壳 + N-API 桥；播放引擎（`AVPlayer`）与媒体会话（`AVSession`）。
 
 **判据**：播放、暂停、切歌、seek、通知栏控制可用。
+
+**状态（2026-12-06）**：UI 上屏 ✅ —— `AppRoot` 在模拟器全屏渲染音乐库页（Phase 3 导入的真实曲目），
+列表滚动、底部导航、主题、字体均正常。播放引擎与 AVSession 未做。
 
 **注意**：7.7 比例布局体系与底栏恒 48dp 不依赖 Android 专有 API，对鸿蒙 UI 有利。
 

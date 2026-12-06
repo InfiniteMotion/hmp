@@ -46,6 +46,18 @@ val LocalHazeRenderSettings = staticCompositionLocalOf { HazeRenderSettings() }
 val LocalAppHazeState = staticCompositionLocalOf<HazeState?> { null }
 
 /**
+ * 平台是否支持 Skia runtime shader（haze 毛玻璃依赖 `RuntimeEffect.makeForShader`）。
+ *
+ * - Android / iOS / Desktop：true
+ * - HarmonyOS：false —— fusionrenderer 后端把绘制代理给 OH_Drawing，不带 SkSL 编译器，
+ *   `SkRuntimeEffect::MakeForShader` 返回 null，haze 未判空会直接空指针崩溃。
+ *
+ * 为 false 时 AppRoot 不创建 HazeState（保持 null），各页已就绪的 `hazeState == null` 分支
+ * 自动退化为不透明卡片底 + 细描边，即 HMPCard 的观感。
+ */
+expect val hazeBlurSupported: Boolean
+
+/**
  * 当前明暗模式，由 AppRoot 下发。
  * 中性染色不读 `colorScheme.surface`——播放态它被封彩色覆盖，取色偏差会污染大面积玻璃底色；
  * 这里只用一个稳定的明暗标志去选固定白/深灰。

@@ -318,7 +318,7 @@ fun SetHazeIntensity(
                             ),
                         ),
                     )
-                    .hazeSource(state = hazeState),
+                    .then(if (hazeState != null) Modifier.hazeSource(state = hazeState) else Modifier),
                 contentAlignment = Alignment.Center,
             ) {
                 Card(

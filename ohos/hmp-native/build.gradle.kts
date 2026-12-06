@@ -11,8 +11,16 @@
 // 产物：build/bin/{ohosArm64,ohosX64}/releaseShared/libhmpmain.so
 //   → 复制到 ../HMP/entry/libs/{arm64-v8a,x86_64}/（见 prepareOhos 任务）
 
+// Compose 的 annotation-internal 与 Room 用的 androidx.annotation 同包同名，
+// 混链时 ld.lld 报 duplicate symbol（shared-ui-ohos 里已同样处理）。
+configurations.configureEach {
+    exclude(group = "androidx.annotation", module = "annotation")
+}
+
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
+    alias(libs.plugins.compose.multiplatform)
+    alias(libs.plugins.kotlin.compose)
 }
 
 kotlin {
@@ -26,16 +34,23 @@ kotlin {
     // 只导出 hmpHello，其余全部隐藏 —— 避免 Kotlin 内部符号变成不受控的 ABI
     val versionScript = "--version-script=${project.file("src/ohosMain/linker/shared-library.map")}"
 
+    // 官方路线关键一步：C API export。没有它就没有 androidx_compose_ui_arkui_init(env, exports)，
+    // Compose 的 napi 类（ArkUIViewControllerWrapper）不会注册到 ArkTS，
+    // 于是 Compose.aboutToAppear 调 controller.getId() 时 napi_unwrap 拿到野指针 → SIGSEGV。
+    val composeExport = "org.jetbrains.compose.export:export:1.12.2-0.2.0-07"
+
     ohosArm64 {
         binaries.sharedLib {
             baseName = "hmpmain"
             linkerOpts(commonLinkerOpts + versionScript)
+            export(composeExport)
         }
     }
     ohosX64 {
         binaries.sharedLib {
             baseName = "hmpmain"
             linkerOpts(commonLinkerOpts + versionScript)
+            export(composeExport)
         }
     }
 
@@ -48,6 +63,8 @@ kotlin {
             // 与 :room-runtime-ohos（shared-ohos 的 substitution 已指向它）。
             dependencies {
                 implementation(project(":shared-ohos"))
+                implementation(project(":shared-ui-ohos"))
+                api("org.jetbrains.compose.export:export:1.12.2-0.2.0-07")
                 // Phase 4 的 UI DI 自检放独立模块（:ui-di-selftest），不进本 .so ——
                 // Compose 栈与 :room-runtime-ohos 搬的 androidx.collection 同包冲突，
                 // 混链会让 KLIB loader 报 duplicate unique_name / 后端 inline class lowering 崩。

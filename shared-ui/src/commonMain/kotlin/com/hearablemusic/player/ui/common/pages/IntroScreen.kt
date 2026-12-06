@@ -217,7 +217,7 @@ fun IntroScreen(
         Column(
             modifier = Modifier
                 .background(MaterialTheme.colorScheme.background)
-                .hazeSource(state = hazeState)
+                .then(if (hazeState != null) Modifier.hazeSource(state = hazeState) else Modifier)
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 // 桌面：CustomTitleBar 悬浮叠加在内容之上，读统一间距契约让位。

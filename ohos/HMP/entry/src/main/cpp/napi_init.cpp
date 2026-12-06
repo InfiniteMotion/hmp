@@ -1,4 +1,5 @@
 #include "napi/native_api.h"
+#include "libhmpmain_api.h"
 #include <dlfcn.h>
 #include <hilog/log.h>
 
@@ -21,6 +22,11 @@ typedef const char* (*HmpProbeHuksFn)();
 typedef const char* (*HmpPlatformSelfTestFn)();
 typedef const char* (*HmpScanSelfTestFn)();
 typedef const char* (*HmpScanLibraryFn)();
+// K/N 的 CPointer<napi_value__> 在 C ABI 就是 napi_value（napi_value = napi_value__*）
+typedef napi_value (*HmpComposeDemoFn)(napi_env);
+// Compose C API 初始化：把 ArkUIViewControllerWrapper 等 napi 类注册到 exports。
+// 官方 ovCompose-sample 在 Init 里第一句就调它；缺了它 controller.getId() 会拿到野指针。
+typedef void (*ComposeArkUIInitFn)(napi_env, napi_value);
 
 static void* g_kotlinLib = nullptr;
 static HmpHelloFn g_hmpHello = nullptr;
@@ -32,6 +38,8 @@ static HmpProbeHuksFn g_hmpProbeHuks = nullptr;
 static HmpPlatformSelfTestFn g_hmpPlatformSelfTest = nullptr;
 static HmpScanSelfTestFn g_hmpScanSelfTest = nullptr;
 static HmpScanLibraryFn g_hmpScanLibrary = nullptr;
+static HmpComposeDemoFn g_hmpComposeDemo = nullptr;
+static ComposeArkUIInitFn g_composeArkUIInit = nullptr;
 
 /**
  * 加载 Kotlin/Native 共享库。
@@ -42,73 +50,26 @@ static HmpScanLibraryFn g_hmpScanLibrary = nullptr;
  * 必须 RTLD_LAZY：社区案例踩过这个坑（RTLD_NOW 会在符号尚未就绪时失败）。
  */
 static bool LoadKotlinLib() {
-    if (g_kotlinLib != nullptr) {
-        return g_hmpHello != nullptr && g_hmpStart != nullptr && g_hmpDbSelfTest != nullptr &&
-               g_hmpDaoSelfTest != nullptr && g_hmpProbeTimezone != nullptr && g_hmpProbeHuks != nullptr &&
-               g_hmpPlatformSelfTest != nullptr && g_hmpScanSelfTest != nullptr && g_hmpScanLibrary != nullptr;
+    // 官方 ovCompose-sample 路线：libhmpmain.so / libskikobridge.so 由 CMake 直接链接
+    // （见 CMakeLists.txt），链接期就把所有符号绑定好了。不再 dlopen + dlsym ——
+    // 那条路在 skikobridge_* 上 PLT 惰性解析会跳到错误地址（实测 pc 落进 openssl 区）。
+    if (g_hmpHello != nullptr) {
+        return true;
     }
 
-    g_kotlinLib = dlopen("libhmpmain.so", RTLD_LAZY | RTLD_LOCAL);
-    if (g_kotlinLib == nullptr) {
-        OH_LOG_ERROR(LOG_APP, "dlopen libhmpmain.so failed: %{public}s", dlerror());
-        return false;
-    }
+    g_hmpHello = hmpHello;
+    g_hmpStart = hmpStart;
+    g_hmpDbSelfTest = hmpDbSelfTest;
+    g_hmpDaoSelfTest = hmpDaoSelfTest;
+    g_hmpProbeTimezone = hmpProbeTimezone;
+    g_hmpProbeHuks = hmpProbeHuks;
+    g_hmpPlatformSelfTest = hmpPlatformSelfTest;
+    g_hmpScanSelfTest = hmpScanSelfTest;
+    g_hmpScanLibrary = hmpScanLibrary;
+    g_hmpComposeDemo = reinterpret_cast<HmpComposeDemoFn>(hmpComposeDemo);
+    g_composeArkUIInit = reinterpret_cast<ComposeArkUIInitFn>(androidx_compose_ui_arkui_init);
 
-    g_hmpHello = reinterpret_cast<HmpHelloFn>(dlsym(g_kotlinLib, "hmpHello"));
-    if (g_hmpHello == nullptr) {
-        OH_LOG_ERROR(LOG_APP, "dlsym hmpHello failed: %{public}s", dlerror());
-        return false;
-    }
-
-    g_hmpStart = reinterpret_cast<HmpStartFn>(dlsym(g_kotlinLib, "hmpStart"));
-    if (g_hmpStart == nullptr) {
-        OH_LOG_ERROR(LOG_APP, "dlsym hmpStart failed: %{public}s", dlerror());
-        return false;
-    }
-
-    g_hmpDbSelfTest = reinterpret_cast<HmpDbSelfTestFn>(dlsym(g_kotlinLib, "hmpDbSelfTest"));
-    if (g_hmpDbSelfTest == nullptr) {
-        OH_LOG_ERROR(LOG_APP, "dlsym hmpDbSelfTest failed: %{public}s", dlerror());
-        return false;
-    }
-
-    g_hmpDaoSelfTest = reinterpret_cast<HmpDaoSelfTestFn>(dlsym(g_kotlinLib, "hmpDaoSelfTest"));
-    if (g_hmpDaoSelfTest == nullptr) {
-        OH_LOG_ERROR(LOG_APP, "dlsym hmpDaoSelfTest failed: %{public}s", dlerror());
-        return false;
-    }
-
-    g_hmpProbeTimezone = reinterpret_cast<HmpProbeTimezoneFn>(dlsym(g_kotlinLib, "hmpProbeTimezone"));
-    if (g_hmpProbeTimezone == nullptr) {
-        OH_LOG_ERROR(LOG_APP, "dlsym hmpProbeTimezone failed: %{public}s", dlerror());
-        return false;
-    }
-
-    g_hmpProbeHuks = reinterpret_cast<HmpProbeHuksFn>(dlsym(g_kotlinLib, "hmpProbeHuks"));
-    if (g_hmpProbeHuks == nullptr) {
-        OH_LOG_ERROR(LOG_APP, "dlsym hmpProbeHuks failed: %{public}s", dlerror());
-        return false;
-    }
-
-    g_hmpPlatformSelfTest = reinterpret_cast<HmpPlatformSelfTestFn>(dlsym(g_kotlinLib, "hmpPlatformSelfTest"));
-    if (g_hmpPlatformSelfTest == nullptr) {
-        OH_LOG_ERROR(LOG_APP, "dlsym hmpPlatformSelfTest failed: %{public}s", dlerror());
-        return false;
-    }
-
-    g_hmpScanSelfTest = reinterpret_cast<HmpScanSelfTestFn>(dlsym(g_kotlinLib, "hmpScanSelfTest"));
-    if (g_hmpScanSelfTest == nullptr) {
-        OH_LOG_ERROR(LOG_APP, "dlsym hmpScanSelfTest failed: %{public}s", dlerror());
-        return false;
-    }
-
-    g_hmpScanLibrary = reinterpret_cast<HmpScanLibraryFn>(dlsym(g_kotlinLib, "hmpScanLibrary"));
-    if (g_hmpScanLibrary == nullptr) {
-        OH_LOG_ERROR(LOG_APP, "dlsym hmpScanLibrary failed: %{public}s", dlerror());
-        return false;
-    }
-
-    OH_LOG_INFO(LOG_APP, "libhmpmain.so loaded, hmpHello + hmpStart + hmpDbSelfTest + hmpDaoSelfTest + hmpProbeTimezone + hmpProbeHuks + hmpPlatformSelfTest + hmpScanSelfTest + hmpScanLibrary resolved");
+    OH_LOG_INFO(LOG_APP, "Kotlin .so linked at build time; hmpHello..hmpComposeDemo resolved");
     return true;
 }
 
@@ -346,8 +307,24 @@ static napi_value ScanLibrary(napi_env env, napi_callback_info info) {
     return StringResult(env, result);
 }
 
+/** Phase 5 demo：创建 Compose 控制器，ArkTS 侧把它交给 @cpf-kmp-cmp/compose 的 Compose 组件挂载。 */
+static napi_value ComposeDemo(napi_env env, napi_callback_info info) {
+    if (!LoadKotlinLib()) {
+        napi_throw_error(env, nullptr, "libhmpmain.so load failed");
+        return nullptr;
+    }
+    return g_hmpComposeDemo(env);
+}
+
 EXTERN_C_START
 static napi_value Init(napi_env env, napi_value exports) {
+    // 第一步就得注册 Compose 的 napi 类（官方 ovCompose-sample 的 Init 同款）
+    if (LoadKotlinLib()) {
+        g_composeArkUIInit(env, exports);
+    } else {
+        OH_LOG_ERROR(LOG_APP, "compose arkui init skipped: libhmpmain.so not loaded");
+    }
+
     napi_property_descriptor desc[] = {
         { "hello", nullptr, Hello, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "hmpStart", nullptr, HmpStart, nullptr, nullptr, nullptr, napi_default, nullptr },
@@ -357,7 +334,8 @@ static napi_value Init(napi_env env, napi_value exports) {
         { "probeHuks", nullptr, ProbeHuks, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "platformSelfTest", nullptr, PlatformSelfTest, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "scanSelfTest", nullptr, ScanSelfTest, nullptr, nullptr, nullptr, napi_default, nullptr },
-        { "hmpScanLibrary", nullptr, ScanLibrary, nullptr, nullptr, nullptr, napi_default, nullptr }
+        { "hmpScanLibrary", nullptr, ScanLibrary, nullptr, nullptr, nullptr, napi_default, nullptr },
+        { "hmpComposeDemo", nullptr, ComposeDemo, nullptr, nullptr, nullptr, napi_default, nullptr }
     };
     napi_define_properties(env, exports, sizeof(desc) / sizeof(desc[0]), desc);
     return exports;

@@ -4,6 +4,7 @@ import { i18n } from '@kit.LocalizationKit';
 import { picker, fileIo as fs, fileUri } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import testNapi from 'libentry.so';
+import { Compose, ArkUIViewController } from '@cpf-kmp-cmp/compose';
 import { importMusicFiles, copyUriToSandbox, ensureDir, MUSIC_SUFFIX_FILTERS, ImportStats } from '../util/MusicImport';
 
 const DOMAIN = 0x0000;
@@ -22,10 +23,15 @@ const DOMAIN = 0x0000;
 @Component
 struct Index {
   @State message: string = 'running db self-test...';
+  private composeController: ArkUIViewController = testNapi.hmpComposeDemo() as ArkUIViewController;
   @State importMessage: string = '导入：选择音乐文件后走 picker → 沙箱 → 扫描';
 
   aboutToAppear(): void {
     try {
+      hilog.info(DOMAIN, 'HmpNative', 'DIAG ctrl type=%{public}s getId=%{public}s backend=%{public}s',
+        typeof this.composeController,
+        String(typeof (this.composeController as object)['getId']),
+        String(typeof (this.composeController as object)['getRenderBackendId']));
       const ctx = getContext(this) as common.UIAbilityContext;
       const tzId = i18n.getTimeZone().getID();
       const lang = i18n.getSystemLanguage();
@@ -95,14 +101,22 @@ struct Index {
 
   build() {
     Column({ space: 12 }) {
-      Button('导入音乐并扫描').onClick(() => { this.pickAndScan(); })
-      Text(this.importMessage)
-        .fontSize(14)
-        .padding(8)
-      Text(this.message)
-        .fontSize($r('app.float.page_text_font_size'))
-        .fontWeight(FontWeight.Bold)
+      // Phase 5 demo：真实 Compose UI（Skia 渲染由 @cpf-kmp-cmp/compose 提供）
+      Stack() {
+        Compose({
+          controller: this.composeController,
+          libraryName: 'hmpmain',
+          onBackPressed: () => false
+        })
+          .width('100%')
+          .height('100%')
+      }
+      .width('100%')
+      .layoutWeight(1)
+
+      // 自测逻辑仍在 aboutToAppear 里跑（hilog 输出），界面交给 Compose。
     }
     .width('100%')
+    .height('100%')
   }
 }

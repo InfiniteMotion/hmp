@@ -78,3 +78,10 @@ export const scanSelfTest: () => string;
  * @returns 成功以 `SCAN-OK` 开头（`library=N added=M (before=X)`），失败以 `SCAN-FAIL` 开头
  */
 export const hmpScanLibrary: () => string;
+
+/**
+ * Phase 5 demo：创建 Compose 控制器（ArkUIViewController），交给
+ * `@cpf-kmp-cmp/compose` 的 `Compose({ controller, libraryName: "entry" })` 挂载。
+ * Skia 渲染由该 ohpm 包内的 libskikobridge.so 提供。
+ */
+export const hmpComposeDemo: () => Object;

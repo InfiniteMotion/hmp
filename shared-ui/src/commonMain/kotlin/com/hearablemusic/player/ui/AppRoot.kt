@@ -87,6 +87,7 @@ import com.hearablemusic.player.ui.common.util.DEFAULT_HAZE_NOISE_FACTOR
 import com.hearablemusic.player.ui.common.util.DEFAULT_HAZE_TINT_ALPHA
 import com.hearablemusic.player.ui.common.util.HazeRenderSettings
 import com.hearablemusic.player.ui.common.util.LocalAppHazeState
+import com.hearablemusic.player.ui.common.util.hazeBlurSupported
 import com.hearablemusic.player.ui.common.util.LocalHazeDarkTheme
 import com.hearablemusic.player.ui.common.util.ProvideHazeRenderSettings
 import com.hearablemusic.player.ui.common.util.activityViewModel
@@ -199,7 +200,9 @@ fun AppRoot(darkTheme: Boolean) {
 
     // DialogHost 状态：一次性事件由单个 collector 分发，SharedFlow 不做状态化 ——
     // 状态化会让后到事件覆盖前一件（toast 被新事件顶掉），同值事件也会被吞。
-    val hazeState = rememberHazeState()
+    // 平台不支持 runtime shader（HarmonyOS）时不创建 HazeState，
+    // 下游所有 `hazeState == null` 分支自动退化为不透明卡片底。
+    val hazeState = if (hazeBlurSupported) rememberHazeState() else null
     // toast 队列：连续事件按序展示；原单槽会在前一条未显示完时被后一条覆盖。
     var messageQueue by remember { mutableStateOf<List<DialogEvent.Message>>(emptyList()) }
 
@@ -355,7 +358,7 @@ fun AppRoot(darkTheme: Boolean) {
                                     else -> false
                                 }
                             }
-                            .hazeSource(state = hazeState),
+                            .then(if (hazeState != null) Modifier.hazeSource(state = hazeState) else Modifier),
                     ) {
                         // 1. 静态背景层 (始终存在，确保无黑屏)
                         Box(

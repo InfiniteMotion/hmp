@@ -610,6 +610,73 @@ hdc install -r entry/build/default/outputs/default/entry-default-unsigned.hap
 
 ---
 
+## Phase 5 — UI 上屏（2026-12-06）
+
+目标：让 `shared-ui` 的真实 `AppRoot` 在鸿蒙渲染。**已达成**：模拟器全屏渲染音乐库页，曲目来自 Phase 3 导入、Room 提供数据。
+
+### 打通链路（五步，缺一不可）
+
+1. **`androidx_compose_ui_arkui_init(env, exports)`** —— Compose 的 C API 初始化，负责把
+   `ArkUIViewControllerWrapper` 等 napi 类注册给 ArkTS。需要 `org.jetbrains.compose.export:export`
+   依赖 + K/N 的 `export(...)` 才会导出该符号；在 `napi_init.cpp` 的 `Init` 首句调用。
+   缺它 → `Compose.aboutToAppear` 调 `controller.getId()` 时 `napi_unwrap` 拿到野指针（SIGSEGV）。
+2. **放弃 dlopen，CMake 直接链接**（官方 ovCompose-sample 做法）：
+   `target_link_libraries(entry PUBLIC libhmpmain.so libskikobridge.so libc++_shared.so)`。
+   之前 dlopen + `RTLD_LAZY` 时 `skikobridge_set_platform_provider@plt` 惰性解析跳错地址
+   （实测 pc 落进 OpenSSL 区）。链接期绑定后 `DT_NEEDED` 保证加载顺序。
+3. **`initMainHandler(env)`** —— coroutines 的鸿蒙主线程 handler（官方示例里的同名函数就在
+   `kotlinx.coroutines` 的 ohos 变体里，不是 compose 的 API）。
+4. **`OhosAppViewModelStoreOwner`** —— 对标 iOS `IosAppViewModelStoreOwner`；
+   `AppRoot` 里的 `activityViewModel()` 需要 `LocalAppViewModelStoreOwner`，否则
+   `IllegalStateException: LocalAppViewModelStoreOwner not provided`。
+5. **composeResources 拷进 HAP rawfile** —— `entry/src/main/resources/rawfile/composeResources/`
+   （来自 `shared-ui-ohos/build/generated/compose/resourceGenerator/assembledResources/ohosArm64Main/`）。
+   缺字体报 `Failed to open raw file: .../font/harmonyos_sans_black.ttf`。
+
+### 坑
+
+| # | 现象 | 根因 | 修正 |
+|---|---|---|---|
+| 1 | `linkReleaseSharedOhosArm64` OOM（Java heap space），堆加到 10G 仍崩 | 链入完整 AppRoot + nav3 + haze + coil 后 IR 量暴增，release 全程序优化吃掉内存 | 改用 `linkDebugSharedOhosArm64`（53s 完成，176MB .so） |
+| 2 | 全屏后 SIGSEGV @0x0，栈落在 `haze.RUNTIME_SHADER$2.invoke` | haze 的 SkSL 运行时着色器调 `SkRuntimeEffect.makeForShader` 返回 null；fusionrenderer 把绘制代理给 OH_Drawing，不带 SkSL 编译器 | 加 `expect val hazeBlurSupported`，鸿蒙 false → AppRoot 不创建 HazeState → 下游 `hazeState == null` 分支退化为不透明卡片底 |
+| 3 | 视口 240 能跑、600/全屏必崩 | haze shader 懒加载：视口小时带 `hazeEffect` 的组件未进合成区 | 同上（根因是 shader，不是尺寸） |
+| 4 | `hazeSource` 五处直接传非空 state | 签名要求 `HazeState`（`hazeEffect` 反而是 nullable） | 统一改 `if (hazeState != null) Modifier.hazeSource(...) else Modifier` |
+
+### 关于 fusionrenderer（易误判）
+
+它是 **CPF（CPF-KMP-CMP / 卓易）为 OpenHarmony 定制的 Compose 渲染后端**，不在 JetBrains 上游。
+`ComposePlugin: skikoOverlay=true` 即「标准 skiko 换成 api 壳 + fusionrenderer 实现」。
+
+技术定位（从 `libskikobridge.so` 的依赖可读）：
+```
+NEEDED: libEGL.so, libGLESv3.so      ← 有 GPU 上下文
+NEEDED: libnative_vsync.so           ← 系统 vsync 驱动
+NEEDED: libace_ndk.z.so, libace_napi.z.so
+符号:   OH_NativeVSync_RequestFrame / skikobridge_compose_request_vsync_frame
+       skikobridge_set_platform_provider / skikobridge_performance_trace_*
+日志:   FusionInteropWindow: hostOffsetPx=(0,136) controller=Compose_0
+```
+即：EGL/GLES 建 surface，Compose 绘制结果经 ArkUI RenderNode 挂进 ArkTS 渲染树，实现混排。
+
+它的 klib 里 `included/` **没有 libskia.a**（只有 `ohrender` / `skiko-native-bridges` / `libexpat`），
+说明 Skia 的绘制 API 被翻译到 OH_Drawing，Skia 的高阶能力（SkSL runtime shader）在这条链上不存在。
+
+**所以不要说"fusionrenderer 没有 GPU"** —— 它有 EGL/GLES；缺的是 SkSL 编译器与 SkRuntimeEffect 通路。
+
+### 复现命令
+
+```bash
+cd ohos
+export JAVA_HOME=/opt/homebrew/Cellar/openjdk@21/21.0.11/libexec/openjdk.jdk/Contents/Home
+./gradlew :hmp-native:linkDebugSharedOhosArm64 --no-daemon      # 53s
+cp hmp-native/build/bin/ohosArm64/debugShared/libhmpmain.so ../HMP/entry/libs/arm64-v8a/
+cd ../HMP && hvigorw assembleHap --mode module -p productName=default   # 1s（只改 cpp/ets）
+hdc install -r entry/build/default/outputs/default/entry-default-unsigned.hap
+hdc shell aa start -a EntryAbility -b com.hearablemusic.hmp
+```
+
+---
+
 ## 变更记录
 
 | 日期 | 变更 |

@@ -45,15 +45,27 @@ kotlin {
     }
 
     sourceSets {
-        commonMain.dependencies {
-            // 消费方（shared-ohos 的 DAO 实现 / 生成代码）要直接看到这些类型
-            api(libs.androidx.sqlite)
-            api(libs.androidx.annotation)
-            api(libs.kotlinx.coroutines)
+        commonMain {
+            // Phase 5 实验：androidx.collection 改由 compose 的 collection-internal 提供
+            // （与 Compose 混链时两者同包同名，源码版会导致 IrPropertySymbolImpl already bound）
+            kotlin.exclude("**/androidx/collection/**")
+
+            dependencies {
+                // 消费方（shared-ohos 的 DAO 实现 / 生成代码）要直接看到这些类型
+                api(libs.androidx.sqlite)
+                api(libs.androidx.annotation)
+                api(libs.kotlinx.coroutines)
+                // 替代源码版 collection（B 线编译，stdlib 2.3.20，可被 2.4.21 覆盖）
+                api("org.jetbrains.compose.collection-internal:collection:1.12.2-0.2.0-07")
+            }
         }
 
         // ohos 不是标准 family，不在 KMP 默认层级模板里 —— 必须手动建并接线
-        val ohosMain by creating { dependsOn(commonMain.get()) }
+        val ohosMain by creating {
+            dependsOn(commonMain.get())
+            // 同上：collection 的 ohos actual 也跟着让位
+            kotlin.exclude("**/androidx/collection/**")
+        }
         val ohosArm64Main by getting { dependsOn(ohosMain) }
         val ohosX64Main by getting { dependsOn(ohosMain) }
     }

@@ -6,6 +6,7 @@
   "author": "",
   "license": "",
   "dependencies": {
+    "@cpf-kmp-cmp/compose": "^1.12.0-0.1.0",
     "libentry.so": "file:./src/main/cpp/types/libentry"
   }
 }

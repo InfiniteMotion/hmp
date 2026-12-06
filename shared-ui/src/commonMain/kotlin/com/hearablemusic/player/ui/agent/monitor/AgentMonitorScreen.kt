@@ -127,7 +127,7 @@ fun AgentMonitorScreen(
         onBackClick = { navController.removeLastOrNull() },
         title = stringResource(Res.string.agent_monitor_title),
         // hazeSource 只挂主列表容器：副本不参与采样，避免同一 state 被绑定两次。
-        contentContainerModifier = Modifier.hazeSource(state = hazeState),
+        contentContainerModifier = if (hazeState != null) Modifier.hazeSource(state = hazeState) else Modifier,
     ) {
         // F14-T1 自适应：Expanded（桌面宽窗 / 平板横屏）下六卡改「三列两行」一次尽收，
         // 同时内容整体限宽居中，避免宽窗下拉满导致的超长行；Medium 与 Compact 保持两列。
