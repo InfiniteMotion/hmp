@@ -39,11 +39,19 @@ kotlin {
     // 于是 Compose.aboutToAppear 调 controller.getId() 时 napi_unwrap 拿到野指针 → SIGSEGV。
     val composeExport = "org.jetbrains.compose.export:export:1.12.2-0.2.0-07"
 
+    // linkRelease 的 RemoveRedundantCallsToStaticInitializersPhase（LTO 内的静态初始化
+    // 冗余调用清理）在大项目上内存爆炸：CallGraphBuilder 直接 Java heap space，
+    // 30g 堆也压不住（Kotlin 官方 2.4.0 公告点名 link release 是内存大户）。
+    // 该 phase 只是冗余调用清理，禁用它对产物性能无实际影响（社区同款解法）。
+    val disableRedundantInitPhase =
+        "-Xdisable-phases=RemoveRedundantCallsToStaticInitializersPhase"
+
     ohosArm64 {
         binaries.sharedLib {
             baseName = "hmpmain"
             linkerOpts(commonLinkerOpts + versionScript)
             export(composeExport)
+            freeCompilerArgs += disableRedundantInitPhase
         }
     }
     ohosX64 {
@@ -51,6 +59,7 @@ kotlin {
             baseName = "hmpmain"
             linkerOpts(commonLinkerOpts + versionScript)
             export(composeExport)
+            freeCompilerArgs += disableRedundantInitPhase
         }
     }
 

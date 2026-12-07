@@ -26,3 +26,9 @@ skills/**/*.md text eol=lf
 ktlint text eol=lf
 # Windows 批处理在 cmd.exe 下需 CRLF（行尾续行符对 LF 敏感）
 *.bat text eol=crlf
+
+# 鸿蒙 HAP 的 composeResources 文本资源必须 LF：Compose Resources 的字符串访问器
+# 记录的是 .cvr 内的字节 offset/size，Windows 检出成 CRLF 后每个字节区间整体错位，
+# 读到的片段会被当成 base64 解码而抛 "Invalid symbol"，导致首帧渲染失败（白屏）。
+ohos/HMP/entry/src/main/resources/rawfile/**/*.cvr text eol=lf
+ohos/HMP/entry/src/main/resources/rawfile/**/*.xml text eol=lf

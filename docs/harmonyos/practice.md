@@ -677,6 +677,61 @@ hdc shell aa start -a EntryAbility -b com.hearablemusic.hmp
 
 ---
 
+## Windows 首跑 —— Phase 5 复现（2026-12-07）
+
+目标：在 Windows 上把 Phase 5 的「shared-ui 真机上屏」复现一遍。**已达成**：模拟器全屏渲染首页，字符串资源正常。
+
+### 环境（与 mac 的差异）
+
+| 项 | 值 |
+|---|---|
+| 主机 | Windows 11，DevEco Studio 26.0 装在 `D:\Huawei\DevEco Studio` |
+| SDK | `sdk/default/openharmony`（hdc / hvigorw / NDK sysroot 都在 DevEco 目录内，**无需另装 CLI**） |
+| 模拟器 | `Mate 90 Pro`，镜像 `HarmonyOS-7.0.1/phone_all_x86` → **x86_64**，故编 `ohosX64`、装 `x86_64` |
+| JDK | **必须显式 `JAVA_HOME` 指向 JDK 21** —— DevEco 自带 JBR 是 JDK 25，Phase 1 已证 Kotlin 在 `JavaVersion.parse` 抛异常 |
+
+### 坑
+
+| # | 现象 | 根因 | 修正 |
+|---|---|---|---|
+| 1 | `:shared-ui-ohos:generateResourceAccessorsForCommonMain` 失败：`composeResources is not directory!` | 仓库里的 `src/commonMain/composeResources` 是 **git symlink**，Windows 检出退化成 53B 普通文本文件（内容就是链接目标路径） | 改用 `compose.resources { customDirectory("commonMain", …) }` 直接指到主仓，**彻底不用链接**；symlink 从 git 移除（`git rm --cached`）。临时可用目录联接（junction）顶一下，但别提交 |
+| 2 | 装完启动**白屏**，进程活着、异常被 Compose 吞掉；首帧 `onSurfaceChanged` 抛 `IllegalArgumentException: Invalid symbol '_'(137) at index 5` | `core.autocrlf=true` 且 `.gitattributes` 无 `*.cvr` 规则 → rawfile 的 `strings.commonMain.cvr` 检出成 **CRLF**（808 行各 +1B，42721B → 43529B）。Compose Resources 的字符串**不是按 key 查表**，而是按字节区间读：`getStringItem` → `readPart(path, offset, size)`（offset/size 烘在生成的访问器里，按 LF 版算出）→ `split('\|').last()` → `Base64.decode`。区间整体错位后读到的是 key 段，于是拿 `agent_capsule_desc` 去解 base64（下标 5 正是 `_`） | `.gitattributes` 加两行（gitattributes 不支持 `{}` 花括号简写）：`ohos/HMP/entry/src/main/resources/rawfile/**/*.cvr text eol=lf` 与同路径的 `**/*.xml text eol=lf`；工作树转回 LF 后与构建产物 MD5 一致（`1EF5CAC5…`） |
+| 3 | Konan 异常栈全是裸地址（`libhmpmain.so 0x… 0x0 + …`），无法定位 | `shared-library.map` version-script 只导出 `hmpHello`，运行时 dlsym 解析不到内部符号 | 见下「符号化方法」 |
+
+**坑 2 的排查陷阱**：曾怀疑字体（Phase 5 在 mac 上踩过字体缺失）、HUKS 密钥、skiko ABI，逐一证伪 —— 6 个 TTF 头 `00 01 00 00` 且大小与主仓逐字节一致；`HUKS-PROBE-OK` / `PLATFORM-SELFTEST-OK` / `SCAN-SELFTEST-OK` 全绿；`.so` 链接与 Compose init 正常。mac 上不显形是因为检出保持 LF。
+
+### 符号化 Konan 裸地址栈（可复现）
+
+1. 临时在 `napi_init.cpp` 的 `LoadKotlinLib()` 里加 `dladdr((void*)hmpHello, &info)`，`OH_LOG_INFO` 打 `info.dli_fbase` —— 拿到 `.so` **真实加载基址**（定位完删掉这行）
+2. `llvm-readelf -sW libhmpmain.so > syms.txt`（debug 链接约 12.4 万个 FUNC 符号；llvm 在 `~/.konan/dependencies/*/bin`）
+3. `offset = 栈帧地址 − dli_fbase`，在符号表里二分查 `[addr, addr+size)`，命中即函数名
+
+**判据**：288/288 帧全部命中，且栈顶→栈底连贯：`Base64#decodeImpl` → `decodeAsString` → `getStringItem` → `stringResource` → `CompanionCapsule` → `AppRoot` → `onSurfaceChanged`。
+
+**反例（别再走）**：「拿某个符号当锚点 + 暴力试基址」会**伪命中** —— 符号表太密，任意基址都能让全部帧"解析成功"，但符号链是乱的（`okio.Buffer` / `FilterChip` 混杂）。必须用运行时真实基址。
+
+### 复现命令（Windows / PowerShell）
+
+```powershell
+$env:JAVA_HOME = "C:\Program Files\Java\jdk-21.0.10"
+$env:DEVECO_SDK_HOME = "D:\Huawei\DevEco Studio\sdk"
+
+cd ohos
+.\gradlew.bat :hmp-native:linkDebugSharedOhosX64 --console=plain   # 首次约 15min（含下载 LLVM/sysroot），之后增量 ~30s
+copy hmp-native\build\bin\ohosX64\debugShared\libhmpmain.so HMP\entry\libs\x86_64\
+
+cd HMP
+& "D:\Huawei\DevEco Studio\tools\hvigor\bin\hvigorw.bat" assembleHap --mode module -p productName=default --no-daemon
+& "D:\Huawei\DevEco Studio\sdk\default\openharmony\toolchains\hdc.exe" install -r entry\build\default\outputs\default\entry-default-unsigned.hap
+& "D:\Huawei\DevEco Studio\sdk\default\openharmony\toolchains\hdc.exe" shell aa start -a EntryAbility -b com.hearablemusic.hmp
+```
+
+**打包注意**：`entry/build-profile.json5` 的 `abiFilters` 若同时声明 `arm64-v8a` 而 `entry/libs/arm64-v8a/` 没有 `libhmpmain.so`，`BuildNativeWithNinja` 直接失败（`missing and no known rule to make it`）。只跑模拟器时先收窄成 `["x86_64"]`。
+
+**无 root 的限制**（模拟器为 undebuggable）：`hdc smode` 失败、`cat /proc/<pid>/maps` 与 `kill -SEGV` 均 Permission denied —— 所以「拿模块基址」只能靠应用自己打日志（上面第 1 步）。
+
+---
+
 ## 变更记录
 
 | 日期 | 变更 |
@@ -693,3 +748,4 @@ hdc shell aa start -a EntryAbility -b com.hearablemusic.hmp
 | 2026-12-06 | **Phase 3 P3-5 ✅**。`MusicImport.ets` picker 拷贝（手工 offset 循环 + size 校验，绕开 provider fd 短读陷阱）+ `hmpScanLibrary` `@CName` 四处桥面同步；装机 `SCAN-OK: library=9 added=1 importedPath=1 tags=[t=Mp3 Title\|a=Mp3 Artist\|d=5004\|br=128\|sr=44100\|fmt=MP3\|cover=true]`，二次启动幂等（`saved=false added=0`）。坑：ArkTS `throw e` 非法（10605087）、copyFileSync 静默短读、statSync(uri) 需 API 22+。 |
 | 2026-12-06 | **Phase 3 P3-6 ✅ / Phase 3 完成**。`MusicTagEditor` iOS 同策略失败返回、`PlatformLog` 落 hilog；双 ABI 重编译 + 重链 + 打包装机全链路复跑绿，db/dao/平台/扫描/导入各判据无回退。 |
 | 2026-12-06 | **Phase 4 主体完成**。`:shared-ui-ohos` 只读引用 193 文件 + composeResources 软链，9 宿主/12 声明 actual、三件接口、`ohosUiModule` 双 ABI 编译通过；DI 图校验源码编译通过但链接 test 二进制缺 full skiko native 符号（运行期判据阻塞）。记录 6 个坑与「Compose/Room 系统性包冲突」架构级发现；Phase 3 .so/HAP 回归全绿。 |
+| 2026-12-07 | **Windows 首跑复现 Phase 5（上屏 ✅）**。新增 3 坑：① git symlink 在 Windows 退化成文本文件 → 改用 `compose.resources.customDirectory` 彻底去掉链接（symlink 从 git 移除）；② `core.autocrlf` 把 rawfile `.cvr` 检出成 CRLF，Compose Resources 按字节 offset 读字符串导致区间错位 → 首帧 `Invalid symbol '_'(137) at index 5` 白屏，修法是 `.gitattributes` 强制 `eol=lf`（工作树转回 LF 后与构建产物 MD5 一致）；③ Konan 裸地址栈符号化方法（`dladdr` 打真实基址 + `llvm-readelf` 符号表二分，288/288 帧连贯），并记下「锚点+暴力试基址」会伪命中。字体/HUKS/skiko 均已证伪。 |

@@ -21,7 +21,7 @@ kotlin {
     sourceSets {
         commonMain {
             kotlin.srcDir("../../shared-ui/src/commonMain/kotlin")
-            // composeResources 通过 src/commonMain/composeResources 软链到主仓（插件只认标准位置）
+            // composeResources 不再走 src/commonMain 软链，改由下方 compose.resources.customDirectory 指到主仓
 
             dependencies {
                 api(project(":shared-ohos"))
@@ -68,6 +68,15 @@ kotlin {
 compose.resources {
     publicResClass = true
     packageOfResClass = "com.hearablemusic.player.ui.generated.resources"
+    // 资源目录直接指向主仓，不建软链（Windows 上 git 检出软链会退化成文本文件）。
+    // customDirectory 就是 PrepareComposeResources 读取的 userComposeResourcesDir，
+    // 也就是资源访问器生成的数据来源 —— 早先记的「resources.srcDir 不触发访问器生成」是用错 API。
+    customDirectory(
+        sourceSetName = "commonMain",
+        directoryProvider = providers.provider {
+            layout.projectDirectory.dir("../../shared-ui/src/commonMain/composeResources")
+        },
+    )
 }
 
 // ── annotation 冲突排除（Phase 4）──
