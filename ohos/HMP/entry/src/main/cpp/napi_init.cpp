@@ -28,6 +28,8 @@ typedef const char* (*HmpScanLibraryFn)();
 typedef napi_value (*HmpComposeDemoFn)(napi_env);
 typedef const char* (*HmpPlaybackSelfTestFn)(const char*);
 typedef const char* (*HmpCtrlSelfTestFn)();
+typedef const char* (*HmpTakePickRequestFn)();
+typedef const char* (*HmpPickResultFn)(const char*, const char*);
 // Compose C API 初始化：把 ArkUIViewControllerWrapper 等 napi 类注册到 exports。
 // 官方 ovCompose-sample 在 Init 里第一句就调它；缺了它 controller.getId() 会拿到野指针。
 typedef void (*ComposeArkUIInitFn)(napi_env, napi_value);
@@ -46,6 +48,8 @@ static HmpComposeDemoFn g_hmpComposeDemo = nullptr;
 static ComposeArkUIInitFn g_composeArkUIInit = nullptr;
 static HmpPlaybackSelfTestFn g_hmpPlaybackSelfTest = nullptr;
 static HmpCtrlSelfTestFn g_hmpCtrlSelfTest = nullptr;
+static HmpTakePickRequestFn g_hmpTakePickRequest = nullptr;
+static HmpPickResultFn g_hmpPickResult = nullptr;
 
 /**
  * 加载 Kotlin/Native 共享库。
@@ -76,6 +80,8 @@ static bool LoadKotlinLib() {
     g_composeArkUIInit = reinterpret_cast<ComposeArkUIInitFn>(androidx_compose_ui_arkui_init);
     g_hmpPlaybackSelfTest = hmpPlaybackSelfTest;
     g_hmpCtrlSelfTest = hmpPlaybackControllerSelfTest;
+    g_hmpTakePickRequest = hmpTakePickMusicRequest;
+    g_hmpPickResult = hmpPickMusicFilesResult;
 
     OH_LOG_INFO(LOG_APP, "Kotlin .so linked at build time; hmpHello..hmpComposeDemo resolved");
     return true;
@@ -350,6 +356,39 @@ static napi_value PlaybackControllerSelfTest(napi_env env, napi_callback_info in
     return out;
 }
 
+/** P5 修复：ArkTS 轮询拾取设置页的「添加音乐文件」请求，返回 token（空串=无请求）。 */
+static napi_value TakePickMusicRequest(napi_env env, napi_callback_info info) {
+    if (!LoadKotlinLib()) { napi_throw_error(env, nullptr, "libhmpmain.so load failed"); return nullptr; }
+    const char* token = g_hmpTakePickRequest();
+    napi_value out;
+    napi_create_string_utf8(env, token ? token : "", NAPI_AUTO_LENGTH, &out);
+    return out;
+}
+
+/** 从 napi 参数读取 UTF-8 字符串到 std::vector（C++17 data() 非 const）。 */
+static std::string ReadUtf8Arg(napi_env env, napi_value value) {
+    size_t len = 0;
+    napi_get_value_string_utf8(env, value, nullptr, 0, &len);
+    std::vector<char> buf(len + 1, '\0');
+    napi_get_value_string_utf8(env, value, buf.data(), len + 1, &len);
+    return std::string(buf.data(), len);
+}
+
+/** P5 修复：ArkTS 完成 picker + 拷贝后回填路径（换行分隔）。 */
+static napi_value PickMusicFilesResult(napi_env env, napi_callback_info info) {
+    if (!LoadKotlinLib()) { napi_throw_error(env, nullptr, "libhmpmain.so load failed"); return nullptr; }
+    size_t argc = 2;
+    napi_value args[2] = {nullptr, nullptr};
+    napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+    if (argc < 2) { napi_throw_error(env, nullptr, "expected (token, paths)"); return nullptr; }
+    std::string token = ReadUtf8Arg(env, args[0]);
+    std::string paths = ReadUtf8Arg(env, args[1]);
+    const char* diag = g_hmpPickResult(token.c_str(), paths.c_str());
+    napi_value out;
+    napi_create_string_utf8(env, diag ? diag : "(null)", NAPI_AUTO_LENGTH, &out);
+    return out;
+}
+
 /** Phase 5 demo：创建 Compose 控制器，ArkTS 侧把它交给 @cpf-kmp-cmp/compose 的 Compose 组件挂载。 */
 static napi_value ComposeDemo(napi_env env, napi_callback_info info) {
     if (!LoadKotlinLib()) {
@@ -380,7 +419,9 @@ static napi_value Init(napi_env env, napi_value exports) {
         { "hmpScanLibrary", nullptr, ScanLibrary, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "hmpComposeDemo", nullptr, ComposeDemo, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "hmpPlaybackSelfTest", nullptr, PlaybackSelfTest, nullptr, nullptr, nullptr, napi_default, nullptr },
-        { "hmpPlaybackControllerSelfTest", nullptr, PlaybackControllerSelfTest, nullptr, nullptr, nullptr, napi_default, nullptr }
+        { "hmpPlaybackControllerSelfTest", nullptr, PlaybackControllerSelfTest, nullptr, nullptr, nullptr, napi_default, nullptr },
+        { "hmpTakePickMusicRequest", nullptr, TakePickMusicRequest, nullptr, nullptr, nullptr, napi_default, nullptr },
+        { "hmpPickMusicFilesResult", nullptr, PickMusicFilesResult, nullptr, nullptr, nullptr, napi_default, nullptr }
     };
     napi_define_properties(env, exports, sizeof(desc) / sizeof(desc[0]), desc);
     return exports;

@@ -19,6 +19,8 @@ export interface ImportStats {
   skipped: number;
   failed: number;
   errors: string[];
+  /** 成功落盘的沙箱路径（copied + skipped 都已存在）。 */
+  paths: string[];
 }
 
 /** 与 shared 的 `AudioFormats.supportedExtensions` 一致（9 项）。 */
@@ -110,7 +112,7 @@ export function copyUriToSandbox(uri: string, dir: string): string {
 
 /** 批量导入，逐文件容错：单个失败不影响其余。 */
 export function importMusicFiles(filesDir: string, uris: Array<string>): ImportStats {
-  const stats: ImportStats = { selected: uris.length, copied: 0, skipped: 0, failed: 0, errors: [] };
+  const stats: ImportStats = { selected: uris.length, copied: 0, skipped: 0, failed: 0, errors: [], paths: [] };
   const dir = `${filesDir}/music`;
   try {
     ensureDir(dir);
@@ -125,8 +127,12 @@ export function importMusicFiles(filesDir: string, uris: Array<string>): ImportS
       const path = copyUriToSandbox(uri, dir);
       if (path.length === 0) {
         stats.skipped++;
+        // 已存在：拼回沙箱路径（copyUriToSandbox 对 skipped 返回空串）
+        const name: string = uri.substring(uri.lastIndexOf('/') + 1);
+        stats.paths.push(`${dir}/${name}`);
       } else {
         stats.copied++;
+        stats.paths.push(path);
       }
     } catch (e) {
       stats.failed++;

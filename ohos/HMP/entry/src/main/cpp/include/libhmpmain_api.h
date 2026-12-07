@@ -76,6 +76,8 @@ extern const char* hmpDaoSelfTest(const char* dbDir);
 extern const char* hmpDbSelfTest(const char* dbDir);
 extern const char* hmpHello();
 extern const char* hmpStart(const char* filesDir, const char* tzId, const char* lang);
+extern const char* hmpPickMusicFilesResult(const char* token, const char* pathsJoined);
+extern const char* hmpTakePickMusicRequest();
 extern const char* hmpPlatformSelfTest();
 extern const char* hmpPlaybackControllerSelfTest();
 extern const char* hmpPlaybackSelfTest(const char* path);
@@ -195,6 +197,8 @@ typedef struct {
           const char* (*hmpDbSelfTest_)(const char* dbDir);
           const char* (*hmpHello_)();
           const char* (*hmpStart_)(const char* filesDir, const char* tzId, const char* lang);
+          const char* (*hmpPickMusicFilesResult_)(const char* token, const char* pathsJoined);
+          const char* (*hmpTakePickMusicRequest_)();
           const char* (*hmpPlatformSelfTest_)();
           const char* (*hmpPlaybackControllerSelfTest_)();
           const char* (*hmpPlaybackSelfTest_)(const char* path);

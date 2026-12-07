@@ -783,6 +783,54 @@ K/N 2.4.21-0.2.0-03 **自带** `platform.MediaKit.AVPlayer`（`OH_AVPlayer_*`）
 
 ---
 
+## Phase 5 — 修复「添加音乐文件」入口（2026-12-07）
+
+现象：设置页「添加音乐文件」按钮点了没反应；ArkTS 那个导入按钮此前为全屏 Compose 被移除。
+
+### 根因
+
+`OhosPlatformServicesBridge.pickMusicFiles` 闭包从未注册（iOS 是 Swift 注册，ohos 缺 ArkTS 注册），
+`OhosFilePickerService.pickMusicFiles` 走 `?: onResult(emptyList())` → 空回调 → 无反应。
+
+### 桥设计：token 轮询（无 cinterop）
+
+K/N → ArkTS 无直接调用通道（napi 是单向 ArkTS→Kotlin）。用两个 `@CName` 导出桥：
+
+| 导出 | 方向 | 作用 |
+|---|---|---|
+| `hmpTakePickMusicRequest()` | ArkTS 轮询 | 有请求返回 token（并标记 inFlight），否则空串 |
+| `hmpPickMusicFilesResult(token, paths)` | ArkTS 回填 | 换行分隔路径 → 回调 ViewModel |
+
+ArkTS 侧 150ms 定时器拾取 token → 弹 picker → 拷进沙箱 → 回填路径。
+token 防重复拾取 / 串单。**对齐 iOS**：ArkTS 只做「选→拷→回传路径」，
+**扫描由 Kotlin `onMusicFilesPicked` → `scanUseCase.incremental()` 触发**，不在 ArkTS 重复调 `hmpScanLibrary`。
+
+### 多选的关键：用 AudioViewPicker
+
+`DocumentViewPicker` 的 `maxSelectNumber` 在移动端**无效**（已知问题，实测仍单选）。
+正解：`picker.AudioViewPicker` + `AudioSelectOptions.maxSelectNumber = 50`（API 12+，专为音频多选设计）。
+`AudioViewPicker` 天然只显示音频，无需 `fileSuffixFilters`。
+
+### 坑
+
+1. **不要在启动时"模拟点击"验证桥**：那会导致 App 一启动就弹 picker。自测入口必须只在导出层验证，
+   不进 ArkTS 轮询。
+2. **`copyUriToSandbox` 对已存在同大小文件返回空串**（skipped）；回填路径需在 skipped 分支单独拼 `${dir}/${name}`。
+3. **重装 HAP 清 DB 但不清沙箱 music/**：会出现「文件在沙箱、曲库为空」，skipped 后靠回填触发增量扫描入库。
+4. **`hmpPickMusicFilesResult` 返回诊断串**（token 匹配 / 回调数 / 路径），便于装机日志定位回填是否成功。
+
+### 验收日志
+
+```
+pickMusicRequest picked token=pick-1
+composeImport selected=N maxSelect=50
+composeImport: copied=N skipped=0 failed=0
+pickResultBack: OK cb=true n=N paths=...
+scanLibrary result: SCAN-OK: library=N added=N ...
+```
+
+---
+
 ## 变更记录
 
 | 日期 | 变更 |

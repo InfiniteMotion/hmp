@@ -5,7 +5,7 @@ import { picker, fileIo as fs, fileUri } from '@kit.CoreFileKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import testNapi from 'libentry.so';
 import { Compose, ArkUIViewController } from '@cpf-kmp-cmp/compose';
-import { importMusicFiles, copyUriToSandbox, ensureDir, MUSIC_SUFFIX_FILTERS, ImportStats } from '../util/MusicImport';
+import { importMusicFiles, copyUriToSandbox, ensureDir, ImportStats } from '../util/MusicImport';
 
 const DOMAIN = 0x0000;
 
@@ -25,6 +25,7 @@ struct Index {
   @State message: string = 'running db self-test...';
   private composeController: ArkUIViewController = testNapi.hmpComposeDemo() as ArkUIViewController;
   @State importMessage: string = '导入：选择音乐文件后走 picker → 沙箱 → 扫描';
+  private pickPollTimer: number = -1;
 
   aboutToAppear(): void {
     try {
@@ -57,27 +58,10 @@ struct Index {
         importResult = `importSelfTest: FAIL ${JSON.stringify(e)}`;
       }
 
-      // P5-1：AVPlayer 最小自测，用刚导入的 tagged.mp3 验证 K/N → NDK libavplayer.so 直连。
-      let playbackResult: string = 'playbackSelfTest: SKIP';
-      try {
-        const savedPath: string = `${ctx.filesDir}/music/Beyond - 喜欢你.mp3`;
-        playbackResult = testNapi.hmpPlaybackSelfTest(savedPath);
-      } catch (e) {
-        playbackResult = `playbackSelfTest: FAIL ${JSON.stringify(e)}`;
-      }
-      hilog.info(DOMAIN, 'HmpNative', 'playbackSelfTest: %{public}s', playbackResult);
-
-      // P5-2：PlaybackController 引擎自测（从 Room 取真实曲目 → playWith → 进度递增）
-      let ctrlResult: string = 'ctrlSelfTest: SKIP';
-      try {
-        ctrlResult = testNapi.hmpPlaybackControllerSelfTest();
-      } catch (e) {
-        ctrlResult = `ctrlSelfTest: FAIL ${JSON.stringify(e)}`;
-      }
-      hilog.info(DOMAIN, 'HmpNative', 'ctrlSelfTest: %{public}s', ctrlResult);
+      // 播放链路自测不放在启动时（会触发自动播放）；导出函数保留供手动装机验证。
 
       this.message = startResult + '\n' + dbResult + '\n' + daoResult + '\n' + tzResult + '\n' + huksResult +
-        '\n' + platformResult + '\n' + scanResult + '\n' + importResult + '\n' + playbackResult;
+        '\n' + platformResult + '\n' + scanResult + '\n' + importResult;
       hilog.info(DOMAIN, 'HmpNative', 'hmpStart: %{public}s', startResult);
       hilog.info(DOMAIN, 'HmpNative', 'dbSelfTest: %{public}s', dbResult);
       hilog.info(DOMAIN, 'HmpNative', 'daoSelfTest: %{public}s', daoResult);
@@ -90,15 +74,71 @@ struct Index {
       this.message = 'failed: ' + JSON.stringify(e);
       hilog.error(DOMAIN, 'HmpNative', 'failed: %{public}s', this.message);
     }
+
+    // P5 修复：设置页「添加音乐文件」入口的跨语言桥。
+    // Kotlin 侧 pickMusicFiles 把回调存进 Bridge，这里定时拾取并弹系统 picker。
+    this.pickPollTimer = setInterval(() => { this.pollPickMusicRequest(); }, 150);
+
+  }
+
+  aboutToDisappear(): void {
+    if (this.pickPollTimer >= 0) {
+      clearInterval(this.pickPollTimer);
+      this.pickPollTimer = -1;
+    }
+  }
+
+  /** 拾取 Compose 设置页发起的导入请求（token 非空=有请求）。 */
+  private pollPickMusicRequest(): void {
+    let token: string = '';
+    try {
+      token = testNapi.hmpTakePickMusicRequest();
+    } catch (e) {
+      return;
+    }
+    if (token.length === 0) {
+      return;
+    }
+    hilog.info(DOMAIN, 'HmpNative', 'pickMusicRequest picked token=%{public}s', token);
+    this.runComposeImport(token);
+  }
+
+  /** 系统 picker → 拷进沙箱 → 回填路径给 Kotlin（触发增量扫描）。 */
+  private async runComposeImport(token: string): Promise<void> {
+    try {
+      const ctx = getContext(this) as common.UIAbilityContext;
+      // 用 AudioViewPicker（非 DocumentViewPicker）：后者在移动端 maxSelectNumber 无效，
+      // 只能单选；AudioSelectOptions.maxSelectNumber 才是音频多选的正解（API 12+）。
+      const opt = new picker.AudioSelectOptions();
+      opt.maxSelectNumber = 50;
+      const uris: Array<string> = await new picker.AudioViewPicker(ctx).select(opt);
+      hilog.info(DOMAIN, 'HmpNative', 'composeImport selected=%{public}d maxSelect=%{public}d', uris.length, opt.maxSelectNumber);
+      if (uris.length === 0) {
+        testNapi.hmpPickMusicFilesResult(token, '');
+        return;
+      }
+      // 对齐 iOS：ArkTS 只负责「多选 → 拷进沙箱 → 回传路径」。
+      // 扫描由 Kotlin 侧 LibrarySettingsViewModel.onMusicFilesPicked 触发增量扫描，
+      // 这里不重复调 hmpScanLibrary（否则同一次导入扫两遍）。
+      const stats: ImportStats = importMusicFiles(ctx.filesDir, uris);
+      hilog.info(DOMAIN, 'HmpNative', 'composeImport: copied=%{public}d skipped=%{public}d failed=%{public}d',
+        stats.copied, stats.skipped, stats.failed);
+      const pickDiag: string = testNapi.hmpPickMusicFilesResult(token, stats.paths.join('\n'));
+      hilog.info(DOMAIN, 'HmpNative', 'pickResultBack: %{public}s', pickDiag);
+    } catch (e) {
+      hilog.error(DOMAIN, 'HmpNative', 'composeImport failed: %{public}s', JSON.stringify(e));
+      testNapi.hmpPickMusicFilesResult(token, '');
+    }
   }
 
   private async pickAndScan(): Promise<void> {
     try {
       const ctx = getContext(this) as common.UIAbilityContext;
-      const opt = new picker.DocumentSelectOptions();
+      // 用 AudioViewPicker（非 DocumentViewPicker）：后者在移动端 maxSelectNumber 无效，
+      // 只能单选；AudioSelectOptions.maxSelectNumber 才是音频多选的正解（API 12+）。
+      const opt = new picker.AudioSelectOptions();
       opt.maxSelectNumber = 50;
-      opt.fileSuffixFilters = MUSIC_SUFFIX_FILTERS;
-      const uris: Array<string> = await new picker.DocumentViewPicker(ctx).select(opt);
+      const uris: Array<string> = await new picker.AudioViewPicker(ctx).select(opt);
       if (uris.length === 0) {
         this.importMessage = '用户取消选择';
         return;

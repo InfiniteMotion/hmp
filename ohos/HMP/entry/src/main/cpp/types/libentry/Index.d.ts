@@ -91,3 +91,9 @@ export const hmpPlaybackSelfTest: (path: string) => string;
 
 /** P5-2：PlaybackController 引擎自测，返回 CTRL-SELFTEST-OK/FAIL。 */
 export const hmpPlaybackControllerSelfTest: () => string;
+
+/** P5 修复：拾取设置页「添加音乐文件」请求，返回 token（空串=无请求）。 */
+export const hmpTakePickMusicRequest: () => string;
+
+/** P5 修复：回填导入结果。paths 为换行分隔的沙箱路径。 */
+export const hmpPickMusicFilesResult: (token: string, paths: string) => string;

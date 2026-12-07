@@ -23,6 +23,15 @@ object OhosPlatformServicesBridge {
     var pickImage: ((onResult: (String?) -> Unit) -> Unit)? = null
     var openBackupFile: ((onResult: (String?) -> Unit) -> Unit)? = null
     var pickMusicFiles: ((onResult: (List<String>) -> Unit) -> Unit)? = null
+
+    /**
+     * P5 修复：设置页「添加音乐文件」入口的等待回调。
+     *
+     * ArkTS 侧无 N-API → Kotlin 的直接调用通道，改由 hmp-native 导出
+     * `hmpTakePickMusicRequest` / `hmpPickMusicFilesResult` 两个 C API，
+     * ArkTS 定时器拾取请求 → 弹 picker → 拷贝 → 回填路径。
+     */
+    var pendingPickMusicResult: ((List<String>) -> Unit)? = null
     var pickCoverImage: ((onResult: (ByteArray?) -> Unit) -> Unit)? = null
 }
 
@@ -41,7 +50,13 @@ internal class OhosFilePickerService : FilePickerService {
     override fun pickDirectory(onResult: (String?) -> Unit) = onResult(null)
     override val supportsMusicFileImport: Boolean = true
     override fun pickMusicFiles(onResult: (List<String>) -> Unit) {
-        OhosPlatformServicesBridge.pickMusicFiles?.invoke(onResult) ?: onResult(emptyList())
+        // 优先用 ArkTS 直接注册的闭包（若将来注册）；否则走 hmp-native 的请求队列。
+        val direct = OhosPlatformServicesBridge.pickMusicFiles
+        if (direct != null) {
+            direct(onResult)
+        } else {
+            OhosPlatformServicesBridge.pendingPickMusicResult = onResult
+        }
     }
 }
 
