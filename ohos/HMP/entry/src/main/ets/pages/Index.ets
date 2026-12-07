@@ -57,8 +57,27 @@ struct Index {
         importResult = `importSelfTest: FAIL ${JSON.stringify(e)}`;
       }
 
+      // P5-1：AVPlayer 最小自测，用刚导入的 tagged.mp3 验证 K/N → NDK libavplayer.so 直连。
+      let playbackResult: string = 'playbackSelfTest: SKIP';
+      try {
+        const savedPath: string = `${ctx.filesDir}/music/Beyond - 喜欢你.mp3`;
+        playbackResult = testNapi.hmpPlaybackSelfTest(savedPath);
+      } catch (e) {
+        playbackResult = `playbackSelfTest: FAIL ${JSON.stringify(e)}`;
+      }
+      hilog.info(DOMAIN, 'HmpNative', 'playbackSelfTest: %{public}s', playbackResult);
+
+      // P5-2：PlaybackController 引擎自测（从 Room 取真实曲目 → playWith → 进度递增）
+      let ctrlResult: string = 'ctrlSelfTest: SKIP';
+      try {
+        ctrlResult = testNapi.hmpPlaybackControllerSelfTest();
+      } catch (e) {
+        ctrlResult = `ctrlSelfTest: FAIL ${JSON.stringify(e)}`;
+      }
+      hilog.info(DOMAIN, 'HmpNative', 'ctrlSelfTest: %{public}s', ctrlResult);
+
       this.message = startResult + '\n' + dbResult + '\n' + daoResult + '\n' + tzResult + '\n' + huksResult +
-        '\n' + platformResult + '\n' + scanResult + '\n' + importResult;
+        '\n' + platformResult + '\n' + scanResult + '\n' + importResult + '\n' + playbackResult;
       hilog.info(DOMAIN, 'HmpNative', 'hmpStart: %{public}s', startResult);
       hilog.info(DOMAIN, 'HmpNative', 'dbSelfTest: %{public}s', dbResult);
       hilog.info(DOMAIN, 'HmpNative', 'daoSelfTest: %{public}s', daoResult);

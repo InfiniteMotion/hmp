@@ -1,5 +1,7 @@
 #include "napi/native_api.h"
 #include "libhmpmain_api.h"
+#include <string>
+#include <vector>
 #include <dlfcn.h>
 #include <hilog/log.h>
 
@@ -24,6 +26,8 @@ typedef const char* (*HmpScanSelfTestFn)();
 typedef const char* (*HmpScanLibraryFn)();
 // K/N 的 CPointer<napi_value__> 在 C ABI 就是 napi_value（napi_value = napi_value__*）
 typedef napi_value (*HmpComposeDemoFn)(napi_env);
+typedef const char* (*HmpPlaybackSelfTestFn)(const char*);
+typedef const char* (*HmpCtrlSelfTestFn)();
 // Compose C API 初始化：把 ArkUIViewControllerWrapper 等 napi 类注册到 exports。
 // 官方 ovCompose-sample 在 Init 里第一句就调它；缺了它 controller.getId() 会拿到野指针。
 typedef void (*ComposeArkUIInitFn)(napi_env, napi_value);
@@ -40,6 +44,8 @@ static HmpScanSelfTestFn g_hmpScanSelfTest = nullptr;
 static HmpScanLibraryFn g_hmpScanLibrary = nullptr;
 static HmpComposeDemoFn g_hmpComposeDemo = nullptr;
 static ComposeArkUIInitFn g_composeArkUIInit = nullptr;
+static HmpPlaybackSelfTestFn g_hmpPlaybackSelfTest = nullptr;
+static HmpCtrlSelfTestFn g_hmpCtrlSelfTest = nullptr;
 
 /**
  * 加载 Kotlin/Native 共享库。
@@ -68,6 +74,8 @@ static bool LoadKotlinLib() {
     g_hmpScanLibrary = hmpScanLibrary;
     g_hmpComposeDemo = reinterpret_cast<HmpComposeDemoFn>(hmpComposeDemo);
     g_composeArkUIInit = reinterpret_cast<ComposeArkUIInitFn>(androidx_compose_ui_arkui_init);
+    g_hmpPlaybackSelfTest = hmpPlaybackSelfTest;
+    g_hmpCtrlSelfTest = hmpPlaybackControllerSelfTest;
 
     OH_LOG_INFO(LOG_APP, "Kotlin .so linked at build time; hmpHello..hmpComposeDemo resolved");
     return true;
@@ -307,6 +315,41 @@ static napi_value ScanLibrary(napi_env env, napi_callback_info info) {
     return StringResult(env, result);
 }
 
+/** P5-1：调用 Kotlin/Native 的 AVPlayer 最小自测（入参为曲目路径）。 */
+static napi_value PlaybackSelfTest(napi_env env, napi_callback_info info) {
+    if (!LoadKotlinLib()) {
+        napi_throw_error(env, nullptr, "libhmpmain.so load failed");
+        return nullptr;
+    }
+    size_t argc = 1;
+    napi_value args[1] = {nullptr};
+    napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+    if (argc < 1) {
+        napi_throw_error(env, nullptr, "hmpPlaybackSelfTest requires a file path");
+        return nullptr;
+    }
+    size_t len = 0;
+    napi_get_value_string_utf8(env, args[0], nullptr, 0, &len);
+    std::vector<char> buf(len + 1, '\0');
+    napi_get_value_string_utf8(env, args[0], buf.data(), len + 1, &len);
+    const char* result = g_hmpPlaybackSelfTest(buf.data());
+    napi_value out;
+    napi_create_string_utf8(env, result ? result : "(null)", NAPI_AUTO_LENGTH, &out);
+    return out;
+}
+
+/** P5-2：PlaybackController 引擎自测（无参，内部从 Room 取真实曲目）。 */
+static napi_value PlaybackControllerSelfTest(napi_env env, napi_callback_info info) {
+    if (!LoadKotlinLib()) {
+        napi_throw_error(env, nullptr, "libhmpmain.so load failed");
+        return nullptr;
+    }
+    const char* result = g_hmpCtrlSelfTest();
+    napi_value out;
+    napi_create_string_utf8(env, result ? result : "(null)", NAPI_AUTO_LENGTH, &out);
+    return out;
+}
+
 /** Phase 5 demo：创建 Compose 控制器，ArkTS 侧把它交给 @cpf-kmp-cmp/compose 的 Compose 组件挂载。 */
 static napi_value ComposeDemo(napi_env env, napi_callback_info info) {
     if (!LoadKotlinLib()) {
@@ -335,7 +378,9 @@ static napi_value Init(napi_env env, napi_value exports) {
         { "platformSelfTest", nullptr, PlatformSelfTest, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "scanSelfTest", nullptr, ScanSelfTest, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "hmpScanLibrary", nullptr, ScanLibrary, nullptr, nullptr, nullptr, napi_default, nullptr },
-        { "hmpComposeDemo", nullptr, ComposeDemo, nullptr, nullptr, nullptr, napi_default, nullptr }
+        { "hmpComposeDemo", nullptr, ComposeDemo, nullptr, nullptr, nullptr, napi_default, nullptr },
+        { "hmpPlaybackSelfTest", nullptr, PlaybackSelfTest, nullptr, nullptr, nullptr, napi_default, nullptr },
+        { "hmpPlaybackControllerSelfTest", nullptr, PlaybackControllerSelfTest, nullptr, nullptr, nullptr, napi_default, nullptr }
     };
     napi_define_properties(env, exports, sizeof(desc) / sizeof(desc[0]), desc);
     return exports;

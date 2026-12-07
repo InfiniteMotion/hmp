@@ -5,7 +5,7 @@
 | 开发线 | `feature/harmonyos`（本地分支，未 push） |
 | base | `b9e2b764` — `Merge pull request #49 from InfiniteMotion/release/7.7.1` |
 | 路线 | **B 线**（HarmonyOS Kotlin `2.4.21-0.2.0-03` + Compose `1.12.2-0.2.0-07`） |
-| 进度 | Phase 0-4 ✅ · **Phase 5 主体打通：shared-ui 真机上屏**（Compose 渲染链路跑通，鸿蒙全屏渲染音乐库页面，数据来自 Room；ArkTS 壳 + AVPlayer/AVSession 待做） |
+| 进度 | Phase 0-5 ✅ · **Phase 5 完整：shared-ui 上屏 + 播放引擎 + AVSession**（真机全屏音乐库、K/N 直连 NDK AVPlayer 播放、通知栏会话；待做：AVSession 命令回调、release 链接 OOM） |
 | 实践记录 | [practice.md](practice.md) |
 | 关联 | [AGENTS.md](../../AGENTS.md) §九分支策略、[docs/README.md](../README.md) 文档约定 |
 
@@ -280,8 +280,13 @@ Room 出 ohos 变体后：**删 `:room-runtime-ohos` 模块 → 删 substitution
 
 **判据**：播放、暂停、切歌、seek、通知栏控制可用。
 
-**状态（2026-12-06）**：UI 上屏 ✅ —— `AppRoot` 在模拟器全屏渲染音乐库页（Phase 3 导入的真实曲目），
-列表滚动、底部导航、主题、字体均正常。播放引擎与 AVSession 未做。
+**状态（2026-12-07）**：UI 上屏 ✅ + 播放引擎 ✅ + AVSession ✅。
+- UI：`AppRoot` 全屏渲染音乐库页，真实曲目、滚动、导航、主题、字体正常。
+- 播放：K/N 直连 NDK `OH_AVPlayer`（K/N 自带 `platform.MediaKit.AVPlayer` 绑定，无需 cinterop def）；
+  `OhosAvPlayerEngine` + `OhosPlaybackController` 实现队列/模式/切歌/seek/进度轮询。
+  装机 `CTRL-SELFTEST-OK playing=true pos=312->760 duration=270106 title=喜欢你 pause=true resume=true seek=30005`。
+- AVSession：`OH_AVSession_Create` + MetadataBuilder + PlaybackState，通知栏会话激活（`avsession=true`）。
+- 待做：AVSession 命令回调（通知栏按钮，需 staticCFunction + StableRef）；release 链接 OOM。
 
 **注意**：7.7 比例布局体系与底栏恒 48dp 不依赖 Android 专有 API，对鸿蒙 UI 有利。
 

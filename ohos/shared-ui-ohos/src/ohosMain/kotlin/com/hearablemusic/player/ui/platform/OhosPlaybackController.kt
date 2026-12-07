@@ -4,7 +4,12 @@ import com.hmp.domain.enum.PlaybackMode
 import com.hmp.domain.music.MusicInfo
 import com.hmp.domain.music.MusicLabel
 import com.hmp.domain.setting.model.AudioEffectSettings
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -18,6 +23,16 @@ import kotlinx.coroutines.flow.StateFlow
  * 设置页据此撤下入口；命令侧全部空实现，不伪造"看起来能播"的假象。
  */
 object OhosPlaybackController : PlaybackController {
+
+    /** 供装机自测查询 AVSession 是否已激活（internal 对象不跨模块暴露）。 */
+    val avSessionActive: Boolean get() = OhosAvSession.isActive
+
+    /** 播放控制协程：AVPlayer 与队列状态都只在此上下文改动，避免竞态。 */
+    private val scope = CoroutineScope(Dispatchers.Default + Job())
+    private var progressJob: Job? = null
+
+    /** 队列的可变镜像（StateFlow 是对外只读出口）。 */
+    private val queue = mutableListOf<MusicInfo>()
 
     internal val _currentPlayingMusic = MutableStateFlow<MusicInfo?>(null)
     internal val _isPlaying = MutableStateFlow(false)
@@ -57,29 +72,204 @@ object OhosPlaybackController : PlaybackController {
     override val equalizerBandLevelRange: StateFlow<Pair<Int, Int>> get() = _equalizerBandLevelRange
     override val currentEqualizerBandLevels: StateFlow<FloatArray> get() = _currentEqualizerBandLevels
 
-    // ── 命令：Phase 5 接 ArkTS AVPlayer 桥前，全部空实现 ──
-    override suspend fun playWith(music: MusicInfo) {}
-    override fun playOrResume() {}
-    override fun pauseMusic() {}
-    override fun playNext() {}
-    override fun playPrevious() {}
-    override fun seekTo(positionMs: Long) {}
-    override fun togglePlaybackModeByOrder() {}
-    override fun setMiniPlayerVisible(visible: Boolean) {}
-    override fun playAt(music: MusicInfo) {}
-    override fun addToPlaylist(music: MusicInfo) {}
-    override fun addToNextPlay(music: MusicInfo) {}
-    override fun removeFromPlaylist(music: MusicInfo) {}
-    override fun moveToTop(music: MusicInfo) {}
-    override fun clearPlaylist() {}
-    override fun addAllToPlaylistInOrder(playlist: List<MusicInfo>) {}
-    override fun addAllToPlaylistByShuffle(playlist: List<MusicInfo>) {}
-    override fun playHeartMode() {}
-    override fun updateMusicLikedStatus(music: MusicInfo, liked: Boolean) {}
+    // ── 播放控制：核心命令接 NDK AVPlayer ──
+
+    override suspend fun playWith(music: MusicInfo) {
+        queue.clear()
+        queue.add(music)
+        _currentPlaylist.value = queue.toList()
+        playAt(music)
+    }
+
+    override fun playOrResume() {
+        scope.launch {
+            if (OhosAvPlayerEngine.isPrepared) {
+                OhosAvPlayerEngine.play()
+                _isPlaying.value = true
+                startProgressTracking()
+            } else {
+                playCurrent()
+            }
+        }
+    }
+
+    override fun pauseMusic() {
+        scope.launch {
+            OhosAvPlayerEngine.pause()
+            _isPlaying.value = false
+            OhosAvSession.setPlaying(false, _currentPosition.value, _duration.value)
+        }
+    }
+
+    override fun playNext() {
+        scope.launch { step(1) }
+    }
+
+    override fun playPrevious() {
+        scope.launch { step(-1) }
+    }
+
+    override fun seekTo(positionMs: Long) {
+        scope.launch {
+            OhosAvPlayerEngine.seek(positionMs)
+            _currentPosition.value = positionMs
+        }
+    }
+
+    override fun togglePlaybackModeByOrder() {
+        _playbackMode.value = when (_playbackMode.value) {
+            PlaybackMode.SEQUENTIAL -> PlaybackMode.SHUFFLE
+            PlaybackMode.SHUFFLE -> PlaybackMode.REPEAT_ONE
+            PlaybackMode.REPEAT_ONE -> PlaybackMode.SEQUENTIAL
+        }
+    }
+
+    override fun setMiniPlayerVisible(visible: Boolean) {
+        _isMiniPlayerVisible.value = visible
+    }
+
+    /** 单曲循环时重播当前，否则按方向跨曲目。 */
+    private fun step(delta: Int) {
+        if (queue.isEmpty()) return
+        if (_playbackMode.value == PlaybackMode.REPEAT_ONE && delta > 0) {
+            OhosAvPlayerEngine.seek(0L)
+            _currentPosition.value = 0L
+            return
+        }
+        val cur = _currentIndex.value
+        val next = if (_playbackMode.value == PlaybackMode.SHUFFLE && queue.size > 1) {
+            (cur + 1 + (0 until queue.size - 1).random()) % queue.size
+        } else {
+            (cur + delta).let { if (it < 0) queue.size - 1 else it % queue.size }
+        }
+        _currentIndex.value = next
+        playAtIndex(next)
+    }
+
+    private fun playCurrent() {
+        val idx = _currentIndex.value
+        if (idx in queue.indices) playAtIndex(idx) else if (queue.isNotEmpty()) playAtIndex(0)
+    }
+
+    /** 从队列指定下标装载并播放（单协程内同步执行）。 */
+    private fun playAtIndex(index: Int) {
+        val music = queue.getOrNull(index) ?: return
+        _currentIndex.value = index
+        _currentPlayingMusic.value = music
+        _currentMusicLyrics.value = music.extra?.lyrics
+        _isMiniPlayerVisible.value = true
+        val path = music.music.path
+        val opened = OhosAvPlayerEngine.setSource(path)
+        if (opened.isFailure) {
+            _isPlaying.value = false
+            return
+        }
+        if (OhosAvPlayerEngine.prepare().isFailure) {
+            _isPlaying.value = false
+            return
+        }
+        _duration.value = OhosAvPlayerEngine.durationMs()
+        if (OhosAvPlayerEngine.play().isSuccess) {
+            _isPlaying.value = true
+            _currentPosition.value = 0L
+            // 系统媒体会话：通知栏/锁屏显示曲目与播放状态。
+            if (OhosAvSession.create()) {
+                OhosAvSession.setMetadata(
+                    assetId = music.music.id.toString(),
+                    title = music.music.title,
+                    artist = music.music.artist,
+                    album = music.music.album,
+                    durationMs = _duration.value,
+                )
+                OhosAvSession.setPlaying(true, 0L, _duration.value)
+            }
+            startProgressTracking()
+        } else {
+            _isPlaying.value = false
+        }
+    }
+
+    // ── 队列管理 ──
+
+    override fun playAt(music: MusicInfo) {
+        scope.launch {
+            val idx = queue.indexOfFirst { it.music.id == music.music.id }
+            if (idx >= 0) _currentIndex.value = idx
+            playAtIndex(idx.coerceAtLeast(0))
+        }
+    }
+
+    override fun addToPlaylist(music: MusicInfo) {
+        queue.add(music)
+        _currentPlaylist.value = queue.toList()
+    }
+
+    override fun addToNextPlay(music: MusicInfo) {
+        val at = (_currentIndex.value + 1).coerceAtMost(queue.size)
+        queue.add(at, music)
+        _currentPlaylist.value = queue.toList()
+    }
+
+    override fun removeFromPlaylist(music: MusicInfo) {
+        val idx = queue.indexOfFirst { it.music.id == music.music.id }
+        if (idx >= 0) {
+            queue.removeAt(idx)
+            _currentPlaylist.value = queue.toList()
+            if (idx < _currentIndex.value) _currentIndex.value -= 1
+        }
+    }
+
+    override fun moveToTop(music: MusicInfo) {
+        val idx = queue.indexOfFirst { it.music.id == music.music.id }
+        if (idx > 0) {
+            queue.add(0, queue.removeAt(idx))
+            _currentPlaylist.value = queue.toList()
+            _currentIndex.value = 0
+        }
+    }
+
+    override fun clearPlaylist() {
+        scope.launch {
+            OhosAvPlayerEngine.release()
+            queue.clear()
+            _currentPlaylist.value = emptyList()
+            _currentIndex.value = -1
+            _currentPlayingMusic.value = null
+            _isPlaying.value = false
+            stopProgressTracking()
+        }
+    }
+
+    override fun addAllToPlaylistInOrder(playlist: List<MusicInfo>) {
+        queue.addAll(playlist)
+        _currentPlaylist.value = queue.toList()
+    }
+
+    override fun addAllToPlaylistByShuffle(playlist: List<MusicInfo>) {
+        queue.addAll(playlist.shuffled())
+        _currentPlaylist.value = queue.toList()
+    }
+
+    override fun playHeartMode() {
+        // 心动模式依赖标签推荐，ohos 侧暂退化为随机播放队列。
+        if (queue.isNotEmpty()) {
+            queue.shuffle()
+            _currentPlaylist.value = queue.toList()
+            scope.launch { playAtIndex(0) }
+        }
+    }
+
+    // ── 收藏 / 元数据 / 定时器：平台无实现，保持空桩 ──
+
+    override fun updateMusicLikedStatus(music: MusicInfo, liked: Boolean) {
+        _likeStatus.value = liked
+    }
     override fun getLikedStatus(musicId: Long) {}
     override suspend fun getCurrentLikedStatus(musicId: Long): Boolean = false
     override fun getMusicLabels(musicId: Long) {}
-    override fun getMusicLyrics(musicId: Long) {}
+    override fun getMusicLyrics(musicId: Long) {
+        _currentMusicLyrics.value = queue.firstOrNull { it.music.id == musicId }?.extra?.lyrics
+    }
     override fun startTimer(minutes: Int) {}
     override fun cancelTimer() {}
     override fun initializeAudioEffects() {}
@@ -88,6 +278,31 @@ object OhosPlaybackController : PlaybackController {
     override fun setSurroundSound(enabled: Boolean) {}
     override fun setReverb(preset: Int) {}
     override fun setCustomEqualizer(bandLevels: FloatArray) {}
-    override fun startProgressTracking() {}
-    override fun stopProgressTracking() {}
+
+    // ── 进度追踪 ──
+
+    override fun startProgressTracking() {
+        if (progressJob?.isActive == true) return
+        progressJob = scope.launch {
+            var lastSyncedSecond = -1L
+            while (OhosAvPlayerEngine.isPrepared && _isPlaying.value) {
+                val pos = OhosAvPlayerEngine.currentTimeMs()
+                if (pos > 0) _currentPosition.value = pos
+                val dur = OhosAvPlayerEngine.durationMs()
+                if (dur > 0 && dur != _duration.value) _duration.value = dur
+                // AVSession 位置每秒同步一次即可，避免频繁跨进程调用。
+                val sec = pos / 1000
+                if (sec != lastSyncedSecond) {
+                    OhosAvSession.setPlaying(true, pos, dur)
+                    lastSyncedSecond = sec
+                }
+                delay(200L)
+            }
+        }
+    }
+
+    override fun stopProgressTracking() {
+        progressJob?.cancel()
+        progressJob = null
+    }
 }

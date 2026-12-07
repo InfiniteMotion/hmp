@@ -85,3 +85,9 @@ export const hmpScanLibrary: () => string;
  * Skia 渲染由该 ohpm 包内的 libskikobridge.so 提供。
  */
 export const hmpComposeDemo: () => Object;
+
+/** P5-1：AVPlayer 最小自测。传入沙箱内的曲目路径，返回 PLAYBACK-SELFTEST-OK/FAIL。 */
+export const hmpPlaybackSelfTest: (path: string) => string;
+
+/** P5-2：PlaybackController 引擎自测，返回 CTRL-SELFTEST-OK/FAIL。 */
+export const hmpPlaybackControllerSelfTest: () => string;

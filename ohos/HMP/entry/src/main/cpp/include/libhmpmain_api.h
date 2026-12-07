@@ -63,6 +63,12 @@ typedef struct {
 typedef struct {
   libhmpmain_KNativePtr pinned;
 } libhmpmain_kref_kotlin_ULong;
+typedef struct {
+  libhmpmain_KNativePtr pinned;
+} libhmpmain_kref_hmp_native_OhosAppViewModelStoreOwner;
+typedef struct {
+  libhmpmain_KNativePtr pinned;
+} libhmpmain_kref_androidx_lifecycle_ViewModelStore;
 
 extern libhmpmain_KInt androidx_compose_ui_arkui_ArkUIViewController_getRendererTypeId();
 extern void* hmpComposeDemo(void* env);
@@ -71,6 +77,8 @@ extern const char* hmpDbSelfTest(const char* dbDir);
 extern const char* hmpHello();
 extern const char* hmpStart(const char* filesDir, const char* tzId, const char* lang);
 extern const char* hmpPlatformSelfTest();
+extern const char* hmpPlaybackControllerSelfTest();
+extern const char* hmpPlaybackSelfTest(const char* path);
 extern const char* hmpProbeHuks();
 extern const char* hmpProbeTimezone();
 extern const char* hmpScanLibrary();
@@ -177,12 +185,19 @@ typedef struct {
       } org;
       struct {
         struct {
+          struct {
+            libhmpmain_KType* (*_type)(void);
+            libhmpmain_kref_hmp_native_OhosAppViewModelStoreOwner (*OhosAppViewModelStoreOwner)();
+            libhmpmain_kref_androidx_lifecycle_ViewModelStore (*get_viewModelStore)(libhmpmain_kref_hmp_native_OhosAppViewModelStoreOwner thiz);
+          } OhosAppViewModelStoreOwner;
           void* (*hmpComposeDemo_)(void* env);
           const char* (*hmpDaoSelfTest_)(const char* dbDir);
           const char* (*hmpDbSelfTest_)(const char* dbDir);
           const char* (*hmpHello_)();
           const char* (*hmpStart_)(const char* filesDir, const char* tzId, const char* lang);
           const char* (*hmpPlatformSelfTest_)();
+          const char* (*hmpPlaybackControllerSelfTest_)();
+          const char* (*hmpPlaybackSelfTest_)(const char* path);
           const char* (*hmpProbeHuks_)();
           const char* (*hmpProbeTimezone_)();
           const char* (*hmpScanLibrary_)();
