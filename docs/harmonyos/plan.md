@@ -5,7 +5,7 @@
 | 开发线 | `feature/harmonyos`（本地分支，未 push） |
 | base | `b9e2b764` — `Merge pull request #49 from InfiniteMotion/release/7.7.1` |
 | 路线 | **B 线**（HarmonyOS Kotlin `2.4.21-0.2.0-03` + Compose `1.12.2-0.2.0-07`） |
-| 进度 | Phase 0-5 ✅ · **Phase 5 完整：shared-ui 上屏 + 播放引擎 + AVSession**（真机全屏音乐库、K/N 直连 NDK AVPlayer 播放、通知栏会话；待做：AVSession 命令回调、release 链接 OOM） |
+| 进度 | Phase 0-5 ✅ · **Phase 5 收口 + 补齐 + 补齐二 + 白屏根治**：上屏 / 播放引擎 / AVSession 命令回调 / EOS 自动切歌 / 平台层接口全面接线 / 多文件导入反馈（进度 + 结果 + 失败原因，上限 200）/ **Compose 资源自动同步（rawfile 生成物已移出 git）**；主构建 Desktop 编译 + ohos x64 链接 + 打包 + **模拟器装机上屏已过**（2026-12-09，hdc 恢复，cvr 810 行与 accessor 同源，日志无 composition 异常）；**待验：arm64、release 链接、真实曲目重跑 ctrl/avSession 自测、导入反馈 UI 交互、通知栏真实点击 / 分享面板 / 触觉人工项** |
 | 实践记录 | [practice.md](practice.md) |
 | 关联 | [AGENTS.md](../../AGENTS.md) §九分支策略、[docs/README.md](../README.md) 文档约定 |
 
@@ -96,6 +96,7 @@ Phase 1 已按此矩阵验证通过。**核查制品必须看 `.module` 的 vari
 ## 3. 硬约束（动手前必读）
 
 1. **双构建，主构建一行不动。** B 线与主构建**无法共存于一个 Gradle 构建**。**禁止**在现有 `shared` / `shared-ui` 加 `ohosArm64()`。做法是独立构建根 `ohos/`（自持 `settings.gradle.kts` / `libs.versions.toml` / wrapper），主构建的 [settings.gradle.kts](../../settings.gradle.kts) 与 [libs.versions.toml](../../gradle/libs.versions.toml) **不改**。`shared` / `shared-ui` 源码**只读引用**（`kotlin.srcDir("../../shared/src/commonMain/kotlin")`）。
+   > **⚠ 2026-12-09 例外（用户明确授权）**：为补齐多文件导入反馈，改了 `shared-ui` 的 commonMain（`FilePickerService.pickMusicFiles` 事件化 + 设置页进度 / 结果 UI + 三个字符串键）与 iosMain（保留旧桥的兼容适配）。这是**唯一一处**主构建改动，详见 [practice.md](practice.md) 「Phase 5 补齐二」。新增的 ohos 侧代码仍在 `ohos/` 内。
 2. **eazytec 私仓置最前。** 顺序错了会静默回落到官方 Kotlin，表现为 `Could not find method ohosArm64()`。
 3. **版本号不动。** [release.toml](../../release.toml) 保持 `7.7.1`；不跑 `syncVersion`。
 4. **不 push / 不建 PR / 不合并。**
@@ -107,6 +108,7 @@ Phase 1 已按此矩阵验证通过。**核查制品必须看 `.module` 的 vari
    - `ohosMain` **不在 KMP 默认层级模板**（ohos 不是标准 family），必须 `by creating` + 手动 `dependsOn`，并设 `kotlin.mpp.applyDefaultHierarchyTemplate=false`。
    - 依赖 `shared` 的模块必须补齐 `kotlinx-serialization` 编译器插件，否则 `@Serializable` 的 `serializer()` 全部 unresolved。
 9. **验证必须 `--rerun-tasks`。** 改依赖后 Gradle 可能判 `UP-TO-DATE`（substitution 生效时 classpath 等价），造成假绿；且要用 `dependencies --configuration <实际名>` 确认解析结果。
+10. **Compose 资源必须由 Gradle 同步后再打包。** `entry/src/main/resources/rawfile/composeResources` 是 `:hmp-native:syncOhosComposeResources` 从 `:shared-ui-ohos` 的 preparedResources 生成的**构建产物**（已 gitignore，不再入库）。改 `strings.xml` 等 Compose 资源后，务必先跑 Gradle（`prepareOhos` 或 `syncOhosComposeResources`）再 `hvigor assembleHap`；只跑 hvigor 会用旧副本，运行时按新 `offset/size` 切旧字节 → 首帧白屏（`Invalid symbol ... at index N`）。2026-12-09 复现并根治，见 [practice.md](practice.md) 变更记录。
 
 ## 4. 数据层方案：方案 ⑤'（已决策并验证）
 
@@ -280,13 +282,42 @@ Room 出 ohos 变体后：**删 `:room-runtime-ohos` 模块 → 删 substitution
 
 **判据**：播放、暂停、切歌、seek、通知栏控制可用。
 
-**状态（2026-12-07）**：UI 上屏 ✅ + 播放引擎 ✅ + AVSession ✅。
+**状态（2026-12-09）**：UI 上屏 ✅ + 播放引擎 ✅ + AVSession ✅ + **命令回调与 EOS ✅（本轮收口）**。
 - UI：`AppRoot` 全屏渲染音乐库页，真实曲目、滚动、导航、主题、字体正常。
 - 播放：K/N 直连 NDK `OH_AVPlayer`（K/N 自带 `platform.MediaKit.AVPlayer` 绑定，无需 cinterop def）；
   `OhosAvPlayerEngine` + `OhosPlaybackController` 实现队列/模式/切歌/seek/进度轮询。
   装机 `CTRL-SELFTEST-OK playing=true pos=312->760 duration=270106 title=喜欢你 pause=true resume=true seek=30005`。
 - AVSession：`OH_AVSession_Create` + MetadataBuilder + PlaybackState，通知栏会话激活（`avsession=true`）。
-- 待做：AVSession 命令回调（通知栏按钮，需 staticCFunction + StableRef）；release 链接 OOM。
+- **命令回调（本轮）**：`OH_AVSession_RegisterCommandCallback` 逐条注册
+  PLAY / PAUSE / STOP / PLAY_NEXT / PLAY_PREVIOUS + `RegisterSeekCallback`（进度条）+
+  `RegisterForwardCallback` / `RegisterRewindCallback`（快进快退）。
+  回调是 `staticCFunction` 函数指针，只做投递（控制器内部自己 `scope.launch`）；
+  **`userData` 传 null —— 不需要 `StableRef`**（状态全在 object 单例里）。
+  未注册的命令（收藏 / 循环模式 / 音量）通知栏不显示对应控件（这些能力在 ohos 本就是空桩）。
+- **EOS 自动切歌（本轮）**：`OH_AVPlayer_SetOnInfoCallback` 的 `AV_INFO_TYPE_EOS` → 控制器
+  `onPlaybackEnded()`（切回播放协程）→ 按模式重播当前曲或切下一首；每次新建 player 都要重挂回调。
+- **状态回写（本轮）**：`playOrResume` / `seekTo` / `clearPlaylist` / EOS 都回写
+  `OH_AVSession_SetPlaybackState` + `SetPlaybackPosition`（命令来源可能就是通知栏，不回写系统会停在旧值）。
+- 自测入口：`hmpAvSessionSelfTest` —— 直接调用注册给 C API 的 **真实函数指针**（pause/play/seek/next/prev），
+  验证「指针有效 + 分发链路通 + 控制器真的执行」；四处桥面已同步（map / `napi_init.cpp` / `Index.d.ts` / `Index.ets`）。
+- **已验证**：`shared-ui-ohos` + `hmp-native` 的 `ohosX64` 编译、`linkDebugSharedOhosX64` 链接成功，
+  `llvm-nm -D` 确认 `hmpAvSessionSelfTest` 已导出。
+- **待验**：① `ohosArm64` 编译链接（代码与 x64 同源，无平台分支，预期一致）；
+  ② 装机跑 `hmpAvSessionSelfTest` 的 **OK 判定**（需真实曲目；合成样本无音频帧，见 practice.md 验证表）；③ release 链接（见 §7）。
+  装机启动与 UI 上屏已验证通过（2026-12-09，见下「白屏根治」）。
+- 仍不做：标签写入 / 悬浮歌词 / 音效（与 iOS 降级同策略：`canWriteTags=false` / `isSupported=false` / `audioEffectsSupported=false`，UI 已按能力隐藏入口）。
+
+**补齐（2026-12-09，点检后）**：见 [practice.md](practice.md) 「Phase 5 补齐」一节。
+- **收藏 / 标签 / 歌词 / 定时器** 从空桩改真实现：新增 `OhosPlaybackDeps` 启动注入点（`SettingsRepository` / `ManagePlaylistUseCase` / `CurrentPlaybackUseCase`），收藏 = 心动歌单增删（与 Android 同款），标签 / 歌词从库读，定时器本地倒计时到点暂停。
+- **分享 / 选图 / 备份文件 / 封面选图** 四个死入口接通：`OhosPlatformServicesBridge` 升级为通用请求队列，导出换成 `hmpTakeRequest` / `hmpPostRequest`，ArkTS 新增 `RequestUtil.ets`。
+- **后台播放**：`module.json5` 补 `backgroundModes: ["audioPlayback"]` + `KEEP_BACKGROUND_RUNNING` / `VIBRATE` 权限；`EntryAbility` 补长时任务与沉浸式。
+- **触觉**：`OhosHaptics` 直连 NDK `OH_Vibrator_PlayVibration`。
+- **启动顺序**：`hmpComposeDemo()` 从字段初始化器移到 `hmpStart` 之后（消除 `OhosAppPaths.require()` 的隐式时序依赖）。
+- 新增验收自测 `hmpPlatformBridgeSelfTest`（deps 注入 + 请求桥闭环 + 收藏落库 + 定时器）。
+- ✅ **已实测（2026-12-09，x86_64 模拟器 / debug）**：x64 编译 + 链接通过；hvigor 打包 BUILD SUCCESSFUL（`EntryAbility` 的 wantAgent / 长时任务与 `RequestUtil` 的三个 picker / 隐式 Want 全部编译通过）；装机 `BRIDGE-SELFTEST-OK`（deps / 请求桥闭环 / 收藏真落库 / 定时器四段全绿）、AVSession `callbacks=true` + `cmds=5`（五条命令全送达）、后台播放锁已获取。详见 practice.md 验证状态表。
+- ⚠ **仍待验**：arm64 与 release 链接；通知栏真实点击 / 分享面板 / 触觉实感的人工项；`ctrlSelfTest` / `avSessionSelfTest` 的 OK 判定需导入**真实曲目**（合成样本无音频帧，AVPlayer 播不了）；多文件导入反馈的 UI 交互（进度条 / 结果提示 / 200 首上限）。
+
+**白屏根治（2026-12-09，装机验证已过）**：补齐二改了 `strings.xml` 后，Gradle 重新生成 810 条 cvr 与访问器，但 DevEco 工程 rawfile 仍是旧 807 条副本 —— 运行时按新 `offset/size` 切旧字节，切出坏 base64，首帧 `Invalid symbol '<c>' at index 8` 白屏。与 12-07 的 CRLF 坑同源。根治：新增 `:hmp-native:syncOhosComposeResources` 自动同步（挂到 `prepareOhos`），rawfile 改为构建产物移出 git（见 §3 第 10 条）。**验证**：删 rawfile 后 5s 重建；重编 + 打包 + 装机恢复上屏（首页/推荐/探索/底栏全渲染），cvr 810 行 LF，日志无 `Invalid symbol` / `captured in composition`。证据见 practice.md「白屏根治」一节。
 
 **注意**：7.7 比例布局体系与底栏恒 48dp 不依赖 Android 专有 API，对鸿蒙 UI 有利。
 
@@ -307,7 +338,7 @@ Room 出 ohos 变体后：**删 `:room-runtime-ohos` 模块 → 删 substitution
 | Phase 2 数据层 | 3–6 周+ | **2 天**（完成：机制 + DI + 18 DAO 业务验证全绿） |
 | Phase 3 `shared` 平台层 | 2–3 周 | **2 天完成**（P3-0 ~ P3-6 全绿：双探针 / hmpStart / 时区语言 / HUKS 跨进程 / 标签解析器 / 导入 + 扫描真实链路 / 收尾） |
 | Phase 4 `shared-ui` 平台层 | 2–3 周 | **主体 1 天完成**（193 文件 + 12 actual + 三接口 + DI 双 ABI 编译通过；运行期 DI 图判据受 skiko test 链接阻塞，见 §7） |
-| Phase 5 ArkTS 壳与桥接 | 3–4 周 | — |
+| Phase 5 ArkTS 壳与桥接 | 3–4 周 | **主体完成**（UI 上屏 / 播放引擎 / AVSession / 命令回调 / EOS） |
 | Phase 6 资源与发版链 | 1–2 周 | — |
 
 Phase 0/1 远快于估算，因为核查与 spike 都是脚本化 + 最小样例驱动。Phase 2 仍是最大变量。
@@ -327,6 +358,9 @@ Phase 0/1 远快于估算，因为核查与 spike 都是脚本化 + 最小样例
 | ~~sysroot 与 SDK 小版本差异~~ | ~~`sysroot-ohos-26.0.0.38` vs SDK `26.0.1.130`~~ | ✅ **已降级**——链接、打包、运行全通过，无需指定 DevEco NDK |
 | **真机签名** | 模拟器不需签名（已实测）；真机需 DevEco 自动签名（登录华为账号） | Phase 6 |
 | **供应链单点** | 见 §2.4 | §8 未决问题 2 |
+| **release 链接 OOM（Phase 5）** | `linkReleaseSharedOhos*` 抛 `Java heap space`（K/N 链接器跑在 Gradle 进程内；mac 上试到 10g 堆仍崩，当时未禁 phase） | 已加 `-Xdisable-phases=RemoveRedundantCallsToStaticInitializersPhase` + 新增 `ohos/gradle.properties`（`-Xmx6g`）；**`prepareOhos` 改为默认走 debug**（`HMP_OHOS_LINK_MODE=release` 才走 release）。release 本身 **未验证能过**，不作为交付前提 |
+| **分享面板依赖系统应用（Phase 5 补齐）** | 分享走隐式 Want（本 SDK 无 systemShare）；面板能否拉起取决于系统有无可承接应用 | 模拟器可能没有；失败只记日志（`request failed type=SHARE_*`）。真机验证后再定要不要补 `@ohos.share` 路径 |
+| **自测互相干扰（Phase 5 补齐）** | `importSelfTest` 把样本拷进 `filesDir/music/` 后，`SCAN-SELFTEST` 计数从 8 变 9；`ctrlSelfTest` 的队列残留会让 `avSessionSelfTest` 的 `idx` 偏移 | 验收时先 `hdc uninstall` 再装（干净沙箱）；或让自测各自清队列 |
 | **Compose/Room 包冲突（Phase 4 新增）** | Compose 1.12.2 带的 `collection-internal` / `annotation-internal` 与 `:room-runtime-ohos` 源码移植的 `androidx.collection` / Room 用的 `androidx.annotation` **同包同名** → 混链报 KLIB duplicate unique_name / ld.lld duplicate symbol | 已用 `exclude` 解决编译期；两者不进同一链接产物（UI 不进 .so） |
 | **skiko fork 制品 ABI 错配（Phase 4 新增，项目侧无解）** | `shared-ui-ohos` test 二进制链接失败，**根因不是缺库而是 ABI 签名不匹配**：Compose runtime 1.12.2 要 `SkRegion::getBoundaryPath(SkPath*)`（mangled `...P6SkPath`），full skiko `0.150.2-0.2.0-03` 的 `libskia.a` 提供的是 `getBoundaryPath()`（`...Ev`）—— fork 的 runtime 与 skiko 版本错配。fusionrenderer 变体是新 ABI 但不带 Skia core 静态库 | 已证伪全部项目侧修法（详见 practice.md Phase 4 坑 6）。判据降级为编译期 DI 完整性。真要跑运行期校验需 fork 侧对齐 skiko ABI + 修 skikoOverlay。**⚠ 这意味着 UI 尚未在真机/HAP 运行过（HAP 内无 skiko 库），Phase 5 必须正面处理** |
 
@@ -354,3 +388,7 @@ Phase 0/1 远快于估算，因为核查与 spike 都是脚本化 + 最小样例
 | 2026-12-06 | **Phase 3 P3-5 完成**：`documentViewPicker` 多选 → `MusicImport.ets` 手工 offset 循环 + size 校验拷进 `filesDir/music/` → `@CName("hmpScanLibrary")` 走同源扫描；四处桥面同步（map / napi_init.cpp / Index.d.ts / Index.ets）；装机 `SCAN-OK: library=9 added=1 importedPath=1 tags=[t=Mp3 Title\|a=Mp3 Artist\|d=5004\|br=128\|sr=44100\|fmt=MP3\|cover=true]`（重跑时 `saved=false added=0` 验证幂等）。 |
 | 2026-12-06 | **Phase 3 P3-6 收口，Phase 3 完成**：`MusicTagEditor.ohos` 按 iOS 同策略 `Result.failure(UnsupportedOperationException)`（不提供入口后再报错）；`PlatformLog.ohos` 由 Kermit 桩改 `OH_LOG_PrintMsg` 落 hilog；双 ABI 重编译 + 重链 + 打包装机全链路复跑绿（db/dao 18/18、平台自测、扫描自测、`importResult` 均无回退）。 |
 | 2026-12-06 | **Phase 4 主体完成**。新增 `:shared-ui-ohos`：只读引用 193 个 commonMain 文件 + composeResources 软链（插件只认标准路径）；9 宿主/12 声明 ohos actual；三接口 + `ohosUiModule`；双 ABI 编译通过。发现 Compose 栈与 Room 移植栈的包冲突（`collection-internal`/`annotation-internal` 同包同名），用 exclude 解决编译期。深挖 DI 图运行期校验阻塞：**根因是 fork 的 skiko ABI 错配**（runtime 1.12.2 要带 `SkPath*` 的符号，skiko 提供无参版本），非缺库；已证伪全部项目侧修法，记为 §7 风险。**注意：HAP 内无 skiko 库，UI 代码尚未在真机运行过**，Phase 5 须正面处理。Phase 3 .so/HAP 回归全绿。 |
+| 2026-12-09 | **Phase 5 收口（命令回调 + EOS）**。`OhosAvSession` 逐条注册 PLAY/PAUSE/STOP/PLAY_NEXT/PLAY_PREVIOUS + Seek + Forward/Rewind 回调（`staticCFunction`，`userData` 传 null，**不需要 StableRef**）；`OhosAvPlayerEngine` 接 `OH_AVPlayer_SetOnInfoCallback` 的 `AV_INFO_TYPE_EOS` → 控制器自动切歌/重播；`playOrResume` / `seekTo` / `clearPlaylist` / EOS 全部回写会话状态。新增 `hmpAvSessionSelfTest`（直调真实 C 函数指针）并同步四处桥面 + 手工维护的 `libhmpmain_api.h`。`prepareOhos` 改默认 debug 链接（新增 `HMP_OHOS_LINK_MODE`），新增 `ohos/gradle.properties`（`-Xmx6g`）。**已验证**：`ohosX64` 编译 + `linkDebugSharedOhosX64` + `llvm-nm` 导出符号；**待验**：arm64、装机、release 链接。 |
+| 2026-12-09 | **Phase 5 补齐（平台层接口全面接线）**。点检发现五类缺口并全部修完：死入口（分享/选图/备份/封面）、假实现（收藏/定时器）、壳配置（后台播放/沉浸）、触觉、启动顺序。新增 `OhosPlaybackDeps` / `OhosHaptics` / `RequestUtil.ets` / `hmpPlatformBridgeSelfTest`；导出由 pick 专用对换成通用 `hmpTakeRequest` / `hmpPostRequest`（五处桥面同步）。**未编译未装机**，详见 practice.md 同名一节。 |
+| 2026-12-09 | **Phase 5 补齐二：多文件导入反馈**。主构建接口事件化（经用户同意破例改 `shared-ui`）：`pickMusicFiles` 改 `MusicImportEvent`（Progress/Finished），设置页加进度条/结果/失败原因，上限 50→200。三端零行为变化（Android/Desktop 走默认，iOS 旧桥回退）。已验证主构建 Desktop 编译 + ohos x64 链接 + 打包；装机验证当日晚些时候完成（见下条）。 |
+| 2026-12-09 | **Phase 5 白屏根治 + 装机验证闭环**。补齐二的字符串改动导致 cvr 810 条与 rawfile 旧 807 副本错位 → 首帧 `Invalid symbol ... at index 8` 白屏。新增 `:hmp-native:syncOhosComposeResources` 自动同步（挂到 `prepareOhos`），rawfile 移出 git 改为构建产物，§3 加硬约束 10。**验证**：删 rawfile 后 5s 重建、md5 与 preparedResources 一致、HAP 内 810 行 LF、装机 UI 全渲染且日志无 composition 异常。Phase 5「装机待验」状态就此闭合；剩余待验收敛为 arm64/release/真实曲目自测/导入反馈交互/人工项。 |

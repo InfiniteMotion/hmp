@@ -12,7 +12,6 @@ import com.hearablemusic.player.ui.AppRoot
 import com.hearablemusic.player.ui.common.design.theme.HearableMusicPlayerTheme
 import com.hearablemusic.player.ui.common.util.LocalAppViewModelStoreOwner
 import com.hearablemusic.player.ui.di.installKoinOhosWithSharedUi
-import com.hearablemusic.player.ui.di.ohosUiModule
 import com.hearablemusic.player.ui.platform.PlatformServices
 import kotlin.experimental.ExperimentalNativeApi
 import kotlin.native.CName
@@ -37,10 +36,8 @@ fun hmpComposeDemo(env: CPointer<napi_env__>): CPointer<napi_value__> {
     initMainHandler(env)
     JsEnv.init(env)
 
+    // 幂等装配：hmpStart 先跑时这里补挂 ohosUiModule，并注入播放控制器的 domain 依赖。
     val koin = installKoinOhosWithSharedUi()
-    if (koin.getOrNull<PlatformServices>() == null) {
-        koin.loadModules(listOf(ohosUiModule))
-    }
     requireNotNull(koin.getOrNull<PlatformServices>()) { "ohosUiModule not loaded" }
 
     return ComposeArkUIViewController(env) {

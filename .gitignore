@@ -205,3 +205,9 @@ tools/ktlint/
 
 # Qoder 工作区数据（会话/知识索引等本机产物）
 .qoder/
+
+# 鸿蒙 Compose 资源：由 Gradle `:hmp-native:syncOhosComposeResources` 从
+# `:shared-ui-ohos` 的 preparedResources 生成到 DevEco 工程的 rawfile。
+# 生成物不入库 —— 入库后源码改了而副本没跟上，运行时按新 offset 切旧字节，
+# 首帧白屏（`Invalid symbol ... at index N`）。见 docs/harmonyos/practice.md。
+ohos/HMP/entry/src/main/resources/rawfile/composeResources/

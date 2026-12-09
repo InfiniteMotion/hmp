@@ -74,10 +74,14 @@ extern libhmpmain_KInt androidx_compose_ui_arkui_ArkUIViewController_getRenderer
 extern void* hmpComposeDemo(void* env);
 extern const char* hmpDaoSelfTest(const char* dbDir);
 extern const char* hmpDbSelfTest(const char* dbDir);
+extern const char* hmpAvSessionSelfTest();
+extern const char* hmpPlatformBridgeSelfTest();
 extern const char* hmpHello();
 extern const char* hmpStart(const char* filesDir, const char* tzId, const char* lang);
-extern const char* hmpPickMusicFilesResult(const char* token, const char* pathsJoined);
-extern const char* hmpTakePickMusicRequest();
+extern const char* hmpTakeRequest();
+extern const char* hmpPostRequest(const char* token, const char* payloadJoined);
+extern const char* hmpPostImportProgress(const char* token, int done, int total);
+extern const char* hmpPostImportResult(const char* token, int selected, int copied, int skipped, int failed, const char* pathsJoined, const char* errorsJoined);
 extern const char* hmpPlatformSelfTest();
 extern const char* hmpPlaybackControllerSelfTest();
 extern const char* hmpPlaybackSelfTest(const char* path);

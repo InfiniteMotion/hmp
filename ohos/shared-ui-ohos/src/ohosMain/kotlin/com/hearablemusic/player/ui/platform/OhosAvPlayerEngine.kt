@@ -7,7 +7,10 @@ import kotlinx.cinterop.UIntVar
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
+import kotlinx.cinterop.staticCFunction
 import kotlinx.cinterop.value
+import platform.MediaKit.AVPlayer.AV_INFO_TYPE_EOS
+import platform.MediaKit.AVPlayer.OH_AVPlayerOnInfoCallback
 import platform.MediaKit.AVPlayer.OH_AVPlayer_GetCurrentTime
 import platform.MediaKit.AVPlayer.OH_AVPlayer_GetDuration
 import platform.MediaKit.AVPlayer.OH_AVPlayer_Pause
@@ -17,6 +20,7 @@ import platform.MediaKit.AVPlayer.OH_AVPlayer_Release
 import platform.MediaKit.AVPlayer.OH_AVPlayer_Reset
 import platform.MediaKit.AVPlayer.OH_AVPlayer_Seek
 import platform.MediaKit.AVPlayer.OH_AVPlayer_SetFDSource
+import platform.MediaKit.AVPlayer.OH_AVPlayer_SetOnInfoCallback
 import platform.MediaKit.AVPlayer.OH_AVPlayer_Create
 import platform.posix.O_RDONLY
 import platform.posix.close
@@ -31,16 +35,30 @@ private const val TAG = "OhosAvPlayerEngine"
  *
  * 设计取舍：
  * - 本地文件走 `OH_AVPlayer_SetFDSource`（SetURLSource 面向 HTTP；P5-1 实测 file:// 返回 INVALID_VAL）。
- * - 进度用调用方轮询 `currentTimeMs()` / `durationMs()`（P5-1 实测可读且递增），
- *   不用 C 回调——避免函数指针 StableRef 生命周期问题。
+ * - 进度用调用方轮询 `currentTimeMs()` / `durationMs()`（P5-1 实测可读且递增）。
+ * - **播放结束走 `OH_AVPlayer_SetOnInfoCallback`（API 12+）的 `AV_INFO_TYPE_EOS`**：只用它判
+ *   结束，进度仍靠轮询 —— info 回调只拿 type，位置仍读 `GetCurrentTime`。
  * - 切歌由调用方驱动：stop() → setSource() → prepare() → play()。
  *
- * 所有方法非线程安全，约定在播放控制协程的单一上下文中调用。
+ * 所有方法非线程安全，约定在播放控制协程的单一上下文中调用（EOS 回调除外，见下）。
  */
 @OptIn(ExperimentalForeignApi::class)
 internal object OhosAvPlayerEngine {
     private var player: kotlinx.cinterop.CPointer<cnames.structs.OH_AVPlayer>? = null
     private var fd: Int = -1
+
+    /**
+     * 播放结束回调。**由 AVPlayer 的回调线程触发**，实现方必须自行切线程（不能直接动引擎）。
+     * 用 listener 而不是直接引用 [OhosPlaybackController]：避免两个 object 的初始化互相依赖。
+     */
+    var onEndOfStream: (() -> Unit)? = null
+
+    /** C 回调：只判 type 并转发，不抛异常（C 回调里抛异常会 abort 进程）。 */
+    private val infoCallback: OH_AVPlayerOnInfoCallback = staticCFunction { _, type, _, _ ->
+        if (type == AV_INFO_TYPE_EOS) {
+            runCatching { onEndOfStream?.invoke() }
+        }
+    }
 
     val isPrepared: Boolean get() = player != null
 
@@ -57,6 +75,8 @@ internal object OhosAvPlayerEngine {
         }
         val p = OH_AVPlayer_Create() ?: error("OH_AVPlayer_Create returned null")
         player = p
+        // 每次新建 player 都要重新挂 info 回调（回调绑定在实例上）。
+        OH_AVPlayer_SetOnInfoCallback(p, infoCallback, null)
         val err = OH_AVPlayer_SetFDSource(p, fd, 0L, size)
         check(err == 0u) { "SetFDSource failed: $err" }
         Result.success(Unit)

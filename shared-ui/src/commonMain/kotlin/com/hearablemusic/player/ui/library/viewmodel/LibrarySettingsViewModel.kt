@@ -6,6 +6,8 @@ import com.hearablemusic.player.ui.common.util.fileParentOf
 import com.hearablemusic.player.ui.generated.resources.Res
 import com.hearablemusic.player.ui.generated.resources.unknown
 import com.hearablemusic.player.ui.platform.DirectorySelectionMode
+import com.hearablemusic.player.ui.platform.MusicImportEvent
+import com.hearablemusic.player.ui.platform.MusicImportResult
 import com.hmp.domain.agent.port.LibraryMutatedNotifier
 import com.hmp.domain.music.MusicSortKey
 import com.hmp.domain.music.SortDirection
@@ -65,6 +67,10 @@ data class LibrarySettingsUiState(
     val hiddenFolders: List<HiddenFolderInfo> = emptyList(),
     val scanDirectories: List<String> = emptyList(),
     val blockedDirectories: List<String> = emptyList(),
+    /** 导入进度（done to total）；null = 未在导入。导入阶段平台侧在拷贝，扫描还没开始。 */
+    val importProgress: Pair<Int, Int>? = null,
+    /** 最近一次导入的结果；null = 还没有结果（或已关闭）。失败原因必须可见，不能静默。 */
+    val importResult: MusicImportResult? = null,
 )
 
 /** 一次性效果：系统目录选择器由组合点消费，VM 不持有 PlatformServices。 */
@@ -176,11 +182,26 @@ class LibrarySettingsViewModel(
     }
 
     /**
-     * 文件导入完成：成功导入至少一个则触发增量扫描。
-     * 路径列表仅用于判断是否有导入；落盘已由平台侧完成，扫描会重新遍历 Documents。
+     * 导入事件（进度 / 终态）：进度只更新 UI；终态有落盘文件才触发增量扫描。
+     *
+     * 落盘已由平台侧完成，扫描会重新遍历曲库；这里不自己数新增。
      */
-    fun onMusicFilesPicked(paths: List<String>) {
-        if (paths.isNotEmpty()) onIncrementalScanRequested()
+    fun onMusicImportEvent(event: MusicImportEvent) {
+        when (event) {
+            is MusicImportEvent.Progress -> _interaction.update {
+                it.copy(importProgress = event.done to event.total, importResult = null)
+            }
+
+            is MusicImportEvent.Finished -> {
+                _interaction.update { it.copy(importProgress = null, importResult = event.result) }
+                if (event.result.paths.isNotEmpty()) onIncrementalScanRequested()
+            }
+        }
+    }
+
+    /** 关闭导入结果提示（用户看完主动收起）。 */
+    fun onImportResultDismissed() {
+        _interaction.update { it.copy(importResult = null) }
     }
 
     fun onFullRescanRequested() {

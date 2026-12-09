@@ -828,6 +828,9 @@
     <string name="add_directory">Add folder</string>
     <string name="add_music_files">Add music files</string>
     <string name="add_music_files_hint">Choose audio files to import into your library</string>
+    <string name="importing_files">Importing %1$d/%2$d…</string>
+    <string name="import_result_summary">Imported %1$d, skipped %2$d, failed %3$d</string>
+    <string name="import_failed_reasons">Failed: %1$s</string>
     <string name="pick_folder_from_library">Pick a folder from your library</string>
     <string name="directory_rescan_hint">Changes trigger an automatic rescan</string>
     <string name="intro_skip_permission">Not now</string>

@@ -12,6 +12,16 @@
     "deliveryWithInstall": true,
     "installationFree": false,
     "pages": "$profile:main_pages",
+    "requestPermissions": [
+      {
+        // 触觉反馈（OhosHaptics → OH_Vibrator_PlayVibration）
+        "name": "ohos.permission.VIBRATE"
+      },
+      {
+        // 后台播放长时任务（backgroundTaskManager.startBackgroundRunning）
+        "name": "ohos.permission.KEEP_BACKGROUND_RUNNING"
+      }
+    ],
     "abilities": [
       {
         "name": "EntryAbility",
@@ -22,6 +32,11 @@
         "startWindowIcon": "$media:startIcon",
         "startWindowBackground": "$color:start_window_background",
         "exported": true,
+        // 后台播放：退后台继续放音频（AVSession 通知栏 / 锁屏控制的前提）。
+        // 还需 KEEP_BACKGROUND_RUNNING 权限 + EntryAbility.onBackground 里的长时任务申请。
+        "backgroundModes": [
+          "audioPlayback"
+        ],
         "skills": [
           {
             "entities": [

@@ -27,7 +27,20 @@ object IosPlatformServicesBridge {
 
     var pickImage: ((onResult: (String?) -> Unit) -> Unit)? = null
     var openBackupFile: ((onResult: (String?) -> Unit) -> Unit)? = null
+
+    /**
+     * 旧桥（`PlatformServicesBridge.swift` 现有注册）：只回成功路径，**无进度 / 无失败原因**。
+     *
+     * 保留它是为了 **Swift 侧零改动**：接口事件化后，未注册 [pickMusicFilesWithEvents]
+     * 时自动回退到这里（退化为「只有终态」），iOS 仍能编译与工作。
+     */
     var pickMusicFiles: ((onResult: (List<String>) -> Unit) -> Unit)? = null
+
+    /**
+     * 新桥：进度 + 统计（[MusicImportEvent]）。Swift 侧改注册它即可拿到完整反馈，
+     * 无需再改 Kotlin 侧。
+     */
+    var pickMusicFilesWithEvents: ((onEvent: (MusicImportEvent) -> Unit) -> Unit)? = null
 
     // ── MusicTagEditService 选图 ──
 
@@ -69,7 +82,32 @@ internal class IosFilePickerService : FilePickerService {
     // iOS 沙箱音乐来自 Documents，用户可以导入文件；Android/Desktop 不需要此入口。
     override val supportsMusicFileImport: Boolean = true
 
-    override fun pickMusicFiles(onResult: (List<String>) -> Unit) = IosPlatformServicesBridge.pickMusicFiles?.invoke(onResult) ?: onResult(emptyList())
+    /**
+     * 导入音乐文件。优先走事件桥（进度 + 统计）；未注册时回退旧桥。
+     *
+     * 旧桥只给成功路径 → 选中数 / 失败原因缺失（按「全部成功」填），
+     * 这是 **已知限制**，不是静默造假：iOS 的拷贝已在后台队列不阻塞主线程，
+     * 缺的是进度与失败原因。要补就注册 [IosPlatformServicesBridge.pickMusicFilesWithEvents]。
+     */
+    override fun pickMusicFiles(onEvent: (MusicImportEvent) -> Unit) {
+        val withEvents = IosPlatformServicesBridge.pickMusicFilesWithEvents
+        if (withEvents != null) {
+            withEvents(onEvent)
+            return
+        }
+        val legacy = IosPlatformServicesBridge.pickMusicFiles
+        if (legacy == null) {
+            onEvent(MusicImportEvent.Finished(MusicImportResult()))
+            return
+        }
+        legacy { paths ->
+            onEvent(
+                MusicImportEvent.Finished(
+                    MusicImportResult(paths = paths, selected = paths.size, copied = paths.size),
+                ),
+            )
+        }
+    }
 }
 
 /**

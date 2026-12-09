@@ -43,10 +43,22 @@ export function ensureDir(dir: string): void {
 }
 
 /**
- * 单个 URI 拷进沙箱目录，返回落盘路径。
+ * 单个 URI 拷进沙箱目录，返回落盘路径（**只收音乐白名单扩展名**）。
  * 目标已存在且 size 一致 → 返回空串（调用方计 skipped，不覆盖）。
  */
 export function copyUriToSandbox(uri: string, dir: string): string {
+  return copyUriImpl(uri, dir, true);
+}
+
+/**
+ * 通用拷贝（**不校验扩展名**）：头像 / 封面图 / 备份 JSON 用。
+ * 目标已存在且 size 一致 → 同样返回空串。
+ */
+export function copyUriGeneric(uri: string, dir: string): string {
+  return copyUriImpl(uri, dir, false);
+}
+
+function copyUriImpl(uri: string, dir: string, requireMusicSuffix: boolean): string {
   let srcFd: number = -1;
   let dstFd: number = -1;
   try {
@@ -63,7 +75,7 @@ export function copyUriToSandbox(uri: string, dir: string): string {
       name = uri.substring(uri.lastIndexOf('/') + 1);
     }
     name = sanitizeName(name);
-    if (!hasSupportedSuffix(name)) {
+    if (requireMusicSuffix && !hasSupportedSuffix(name)) {
       throw new Error(`非白名单扩展名: ${name}`);
     }
 
@@ -140,6 +152,119 @@ export function importMusicFiles(filesDir: string, uris: Array<string>): ImportS
     }
   }
   return stats;
+}
+
+/**
+ * 批量导入（**异步版，UI 入口用**）：逐文件 await，让出主线程。
+ *
+ * 与同步版 [importMusicFiles] 语义完全一致（显式 offset + `total !== expect` 抛错），
+ * 区别只在 IO 是 Promise 版 —— 同步版在几十首 × 几 MB 时会把 UI 冻死。
+ *
+ * [onProgress] 每个文件处理完回调一次（done / total），供 UI 显示进度。
+ */
+export async function importMusicFilesAsync(
+  filesDir: string,
+  uris: Array<string>,
+  onProgress: (done: number, total: number) => void
+): Promise<ImportStats> {
+  const stats: ImportStats = { selected: uris.length, copied: 0, skipped: 0, failed: 0, errors: [], paths: [] };
+  const dir = `${filesDir}/music`;
+  try {
+    ensureDir(dir);
+  } catch (e) {
+    stats.failed = uris.length;
+    stats.errors.push(`mkdir ${dir}: ${errText(e)}`);
+    onProgress(uris.length, uris.length);
+    return stats;
+  }
+
+  for (let i = 0; i < uris.length; i++) {
+    const uri: string = uris[i];
+    try {
+      const path: string = await copyUriImplAsync(uri, dir, true);
+      if (path.length === 0) {
+        stats.skipped++;
+        // 已存在：拼回沙箱路径（拷贝对 skipped 返回空串）
+        const name: string = uri.substring(uri.lastIndexOf('/') + 1);
+        stats.paths.push(`${dir}/${name}`);
+      } else {
+        stats.copied++;
+        stats.paths.push(path);
+      }
+    } catch (e) {
+      stats.failed++;
+      stats.errors.push(`${uri.substring(uri.lastIndexOf('/') + 1)}: ${errText(e)}`);
+    }
+    onProgress(i + 1, uris.length);
+  }
+  return stats;
+}
+
+/**
+ * 异步拷贝（Promise 版 IO）：逐 chunk `read` → `write`，**不攒整个文件到内存**。
+ *
+ * 保留同步版的两个防御：① 显式 offset 循环 + `total !== expect` 抛错
+ * （provider fd 短读时 copyFile 会静默落半截文件）；② 落盘 size 校验。
+ */
+async function copyUriImplAsync(uri: string, dir: string, requireMusicSuffix: boolean): Promise<string> {
+  let srcFd: number = -1;
+  let dstFd: number = -1;
+  try {
+    const srcFile = await fs.open(uri, fs.OpenMode.READ_ONLY);
+    srcFd = srcFile.fd;
+    const expect: number = (await fs.stat(srcFd)).size;
+    if (expect <= 0) {
+      throw new Error('stat size=0，无法确定期望长度');
+    }
+
+    let name: string = srcFile.name;
+    if (!name || name.length === 0 || !name.includes('.')) {
+      name = uri.substring(uri.lastIndexOf('/') + 1);
+    }
+    name = sanitizeName(name);
+    if (requireMusicSuffix && !hasSupportedSuffix(name)) {
+      throw new Error(`非白名单扩展名: ${name}`);
+    }
+
+    const destPath: string = `${dir}/${name}`;
+    if (await fs.access(destPath) && (await fs.stat(destPath)).size === expect) {
+      return ''; // 重名 + 同大小 → 视作已导入
+    }
+
+    const dstFile = await fs.open(destPath,
+      fs.OpenMode.CREATE | fs.OpenMode.WRITE_ONLY | fs.OpenMode.TRUNC);
+    dstFd = dstFile.fd;
+
+    const buf = new ArrayBuffer(CHUNK);
+    let fileOffset: number = 0;
+    let total: number = 0;
+    while (total < expect) {
+      const want: number = Math.min(CHUNK, expect - total);
+      const n: number = await fs.read(srcFd, buf, { offset: fileOffset, length: want });
+      if (n <= 0) {
+        break; // 0 = EOF / provider 读不动，不能原地重试
+      }
+      await fs.write(dstFd, buf, { offset: total, length: n });
+      total += n;
+      fileOffset += n;
+    }
+    if (total !== expect) {
+      throw new Error(`读取不完整 ${total}/${expect}（provider 链路异常）`);
+    }
+
+    await fs.fsync(dstFd);
+    if ((await fs.stat(dstFd)).size !== expect) {
+      throw new Error('落盘 size 不一致');
+    }
+    return destPath;
+  } finally {
+    if (dstFd >= 0) {
+      try { await fs.close(dstFd); } catch (e) { /* 已关闭 */ }
+    }
+    if (srcFd >= 0) {
+      try { await fs.close(srcFd); } catch (e) { /* 已关闭 */ }
+    }
+  }
 }
 
 function hasSupportedSuffix(name: string): boolean {

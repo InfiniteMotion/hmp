@@ -31,10 +31,9 @@ import kotlinx.serialization.json.Json
  * 若未来再改本文件，先评估四端（android/ios/desktop/ohos）同步改或下沉 commonMain。
  *
  * 密钥读写走 [com.hmp.data.util.PlatformSecureSecrets]（commonMain 门面）→
- * ohos 的 `SecureStorageHelper` 还是 Phase 3 桩（HUKS 待实现）：
- * 构造与读路径安全（`decryptOrNull` 有 runCatching 兜底），**写路径
- * `saveCustomAiConfig` / `saveAgentEndpointConfig` 调 `encrypt` 会抛** —— AI 配置 UI
- * 接线前必须先做 HUKS。
+ * ohos 的 `SecureStorageHelper` 是 **HUKS 真实现**（P3-3：AES-256-GCM、密钥 `hmp.settings.v1`
+ * 不出 HUKS、`getentropy` 随机 IV、跨进程解密已装机验证）。三端密文互不可解，
+ * 跨端恢复解不开时由 `decryptOrNull` 的 `runCatching` 兜底回 null（视为未设置）。
  *
  * eazytec fork 的 `SettingsRepository` 把歌词遗留成员（R42 双存储清理线）标了
  * `@Deprecated` 但仍要求实现 —— 类级压掉 override 警告，等 fork 真删成员时同步删这里的实现。

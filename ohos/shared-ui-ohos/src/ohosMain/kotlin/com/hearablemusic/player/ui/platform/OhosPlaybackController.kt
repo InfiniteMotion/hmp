@@ -9,6 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.StateFlow
 
@@ -27,9 +28,27 @@ object OhosPlaybackController : PlaybackController {
     /** 供装机自测查询 AVSession 是否已激活（internal 对象不跨模块暴露）。 */
     val avSessionActive: Boolean get() = OhosAvSession.isActive
 
+    /** 装机自测：AVSession 命令回调是否注册成功 / 已收到多少条命令。 */
+    val avSessionCallbacksRegistered: Boolean get() = OhosAvSession.hasCallbacks
+    val avSessionReceivedCommands: Int get() = OhosAvSession.receivedCommands
+
+    /**
+     * 装机自测转发：直接触发 AVSession 的 **真实 C 函数指针**（等价于系统发通知栏命令），
+     * 用来证明 staticCFunction 产物可调用且分发到本控制器。
+     */
+    fun simulateAvSessionCommand(command: Int): Int = OhosAvSession.simulateCommand(command)
+
+    fun simulateAvSessionSeek(targetMs: Long): Int = OhosAvSession.simulateSeek(targetMs)
+
+    init {
+        // EOS 由 AVPlayer 回调线程触发，这里只接事件（切线程在 onPlaybackEnded 里做）。
+        OhosAvPlayerEngine.onEndOfStream = { onPlaybackEnded() }
+    }
+
     /** 播放控制协程：AVPlayer 与队列状态都只在此上下文改动，避免竞态。 */
     private val scope = CoroutineScope(Dispatchers.Default + Job())
     private var progressJob: Job? = null
+    private var timerJob: Job? = null
 
     /** 队列的可变镜像（StateFlow 是对外只读出口）。 */
     private val queue = mutableListOf<MusicInfo>()
@@ -86,6 +105,8 @@ object OhosPlaybackController : PlaybackController {
             if (OhosAvPlayerEngine.isPrepared) {
                 OhosAvPlayerEngine.play()
                 _isPlaying.value = true
+                // 通知栏状态回写：命令来源可能就是通知栏，不回写系统会以为还在暂停。
+                OhosAvSession.setPlaying(true, _currentPosition.value, _duration.value)
                 startProgressTracking()
             } else {
                 playCurrent()
@@ -113,6 +134,8 @@ object OhosPlaybackController : PlaybackController {
         scope.launch {
             OhosAvPlayerEngine.seek(positionMs)
             _currentPosition.value = positionMs
+            // 通知栏进度条：seek 来自系统时必须回写，否则会话位置停在旧值。
+            OhosAvSession.setPlaying(_isPlaying.value, positionMs, _duration.value)
         }
     }
 
@@ -128,12 +151,32 @@ object OhosPlaybackController : PlaybackController {
         _isMiniPlayerVisible.value = visible
     }
 
+    /**
+     * 播放结束（AVPlayer EOS 回调线程 → 切到播放协程）：停轮询、置暂停态，
+     * 再按模式重播当前曲或切下一首。
+     */
+    internal fun onPlaybackEnded() {
+        scope.launch {
+            stopProgressTracking()
+            _isPlaying.value = false
+            OhosAvSession.setPlaying(false, _duration.value, _duration.value)
+            if (queue.isEmpty()) return@launch
+            step(1)
+        }
+    }
+
     /** 单曲循环时重播当前，否则按方向跨曲目。 */
     private fun step(delta: Int) {
         if (queue.isEmpty()) return
         if (_playbackMode.value == PlaybackMode.REPEAT_ONE && delta > 0) {
             OhosAvPlayerEngine.seek(0L)
             _currentPosition.value = 0L
+            // EOS 之后引擎已停在末尾，只 seek 不会自己响 —— 必须重新 play。
+            if (OhosAvPlayerEngine.play().isSuccess) {
+                _isPlaying.value = true
+                OhosAvSession.setPlaying(true, 0L, _duration.value)
+                startProgressTracking()
+            }
             return
         }
         val cur = _currentIndex.value
@@ -158,6 +201,10 @@ object OhosPlaybackController : PlaybackController {
         _currentPlayingMusic.value = music
         _currentMusicLyrics.value = music.extra?.lyrics
         _isMiniPlayerVisible.value = true
+        // 切歌后把收藏 / 标签 / 歌词按库刷新（依赖已注入时）。
+        getLikedStatus(music.music.id)
+        getMusicLabels(music.music.id)
+        getMusicLyrics(music.music.id)
         val path = music.music.path
         val opened = OhosAvPlayerEngine.setSource(path)
         if (opened.isFailure) {
@@ -236,6 +283,7 @@ object OhosPlaybackController : PlaybackController {
             _currentIndex.value = -1
             _currentPlayingMusic.value = null
             _isPlaying.value = false
+            OhosAvSession.setPlaying(false, 0L, 0L)
             stopProgressTracking()
         }
     }
@@ -259,19 +307,80 @@ object OhosPlaybackController : PlaybackController {
         }
     }
 
-    // ── 收藏 / 元数据 / 定时器：平台无实现，保持空桩 ──
+    // ── 收藏 / 元数据 / 定时器：经 [OhosPlaybackDeps] 落库（与 Android MusicController 同语义）──
 
+    /**
+     * 收藏 = 往「我喜欢的音乐」歌单增删（Android `MusicController.updateMusicLikedStatus` 同款），
+     * `ManagePlaylistUseCase` 内部会联动 `userInfo.liked`。先给 UI 即时反馈，再以库为准回读。
+     */
     override fun updateMusicLikedStatus(music: MusicInfo, liked: Boolean) {
         _likeStatus.value = liked
+        scope.launch {
+            val likedId = OhosPlaybackDeps.settingsRepository?.likedPlaylistId?.first()
+            val manage = OhosPlaybackDeps.managePlaylistUseCase
+            if (likedId == null || manage == null) return@launch
+            runCatching {
+                if (liked) {
+                    manage.addToPlaylist(likedId, music.music.id)
+                } else {
+                    manage.removeItemFromPlaylist(music.music.id, likedId)
+                }
+            }
+            getLikedStatus(music.music.id)
+        }
     }
-    override fun getLikedStatus(musicId: Long) {}
-    override suspend fun getCurrentLikedStatus(musicId: Long): Boolean = false
-    override fun getMusicLabels(musicId: Long) {}
+
+    override fun getLikedStatus(musicId: Long) {
+        scope.launch {
+            val useCase = OhosPlaybackDeps.currentPlaybackUseCase ?: return@launch
+            _likeStatus.value = runCatching { useCase.getLikedStatus(musicId) }.getOrDefault(_likeStatus.value)
+        }
+    }
+
+    override suspend fun getCurrentLikedStatus(musicId: Long): Boolean {
+        val useCase = OhosPlaybackDeps.currentPlaybackUseCase ?: return _likeStatus.value
+        return runCatching { useCase.getLikedStatus(musicId) }.getOrDefault(_likeStatus.value)
+    }
+
+    /** 智能歌单标签：从库读（比 iOS 的空列表更进一步）。 */
+    override fun getMusicLabels(musicId: Long) {
+        scope.launch {
+            val useCase = OhosPlaybackDeps.currentPlaybackUseCase ?: return@launch
+            _currentMusicLabels.value = runCatching { useCase.getMusicLabels(musicId) }.getOrDefault(emptyList())
+        }
+    }
+
+    /** 歌词：优先从库读（可能含内嵌歌词），库读不到再回退到队列里的缓存。 */
     override fun getMusicLyrics(musicId: Long) {
-        _currentMusicLyrics.value = queue.firstOrNull { it.music.id == musicId }?.extra?.lyrics
+        scope.launch {
+            val useCase = OhosPlaybackDeps.currentPlaybackUseCase
+            val fromDb = if (useCase != null) runCatching { useCase.getMusicLyrics(musicId) }.getOrNull() else null
+            _currentMusicLyrics.value = fromDb ?: queue.firstOrNull { it.music.id == musicId }?.extra?.lyrics
+        }
     }
-    override fun startTimer(minutes: Int) {}
-    override fun cancelTimer() {}
+
+    /** 定时关闭：每秒递减，到点暂停（Android `MusicController.startTimer` 同语义）。 */
+    override fun startTimer(minutes: Int) {
+        timerJob?.cancel()
+        val totalMs = minutes.coerceAtLeast(1) * 60_000L
+        _timerRemaining.value = totalMs
+        timerJob = scope.launch {
+            var remaining = totalMs
+            while (remaining > 0L) {
+                delay(1000L)
+                remaining -= 1000L
+                _timerRemaining.value = if (remaining > 0L) remaining else null
+            }
+            pauseMusic()
+        }
+    }
+
+    override fun cancelTimer() {
+        timerJob?.cancel()
+        timerJob = null
+        _timerRemaining.value = null
+    }
+
     override fun initializeAudioEffects() {}
     override fun setEqualizerPreset(preset: Int) {}
     override fun setBassBoost(level: Int) {}

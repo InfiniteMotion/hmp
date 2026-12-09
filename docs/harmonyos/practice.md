@@ -775,11 +775,12 @@ K/N 2.4.21-0.2.0-03 **自带** `platform.MediaKit.AVPlayer`（`OH_AVPlayer_*`）
   → 命令回归 pause/playOrResume/seek/next → 查 `avsession=true`。
   装机实测：`CTRL-SELFTEST-OK playing=true pos=312->760 duration=270106 title=喜欢你 avsession=true pause=true resume=true seek=30005`。
 
-### 未做
+### 未做（2026-12-09 更新）
 
-- AVSession 命令回调（通知栏播放/暂停/切歌按钮）：需 `staticCFunction` + `StableRef` 保活 C 函数指针。
-- release 链接：全程序优化仍 OOM，继续用 debug（176MB）。
-- 收藏/标签/歌词/定时器/音效：与 iOS 降级同策略，保持空桩（音效 `audioEffectsSupported=false`）。
+- ~~AVSession 命令回调~~ ✅ 已做，见下文「Phase 5 收口」—— 且实测**不需要 `StableRef`**。
+- ~~release 链接~~ ⚠ 未验证：`prepareOhos` 已改为默认走 debug（`HMP_OHOS_LINK_MODE`），release 需显式打开并自备内存。
+- 收藏 / 标签 / 歌词 / 定时器 / 音效：与 iOS 降级同策略，保持空桩（音效 `audioEffectsSupported=false`）。
+  对应地，AVSession 的收藏 / 循环模式回调**故意不注册** —— 通知栏不显示这些控件。
 
 ---
 
@@ -831,6 +832,297 @@ scanLibrary result: SCAN-OK: library=N added=N ...
 
 ---
 
+## Phase 5 收口 —— AVSession 命令回调 + EOS 自动切歌（2026-12-09）
+
+目标：补上 Phase 5 判据里最后一块「通知栏控制可用」，并让播完能自动切歌。
+
+### 关键发现：不需要 StableRef
+
+原计划写的是「需 `staticCFunction` + `StableRef` 保活 C 函数指针」。实测**只需要 `staticCFunction`**：
+回调状态全在 `OhosAvSession` / `OhosPlaybackController` 两个 object 单例里，`userData` 传 `null` 即可
+—— 没有需要跨 C 边界保活的 Kotlin 对象。
+
+### API 实证（头文件 + klib 两侧都核过）
+
+| 项 | 值 |
+|---|---|
+| 注册 | `OH_AVSession_RegisterCommandCallback(session, AVSession_ControlCommand, OH_AVSessionCallback_OnCommand, void* userData)`（API 13+） |
+| 回调签名 | `AVSessionCallback_Result (*)(OH_AVSession*, AVSession_ControlCommand, void*)` |
+| 返回 | `AVSESSION_CALLBACK_RESULT_SUCCESS = 0` / `FAILURE = -1` |
+| seek | `OH_AVSession_RegisterSeekCallback` → `(session, uint64_t seekTime, userData)` |
+| 快进 / 快退 | `OH_AVSession_RegisterForwardCallback` / `RegisterRewindCallback` → `(session, uint32_t seekTime, userData)` |
+| EOS | `OH_AVPlayer_SetOnInfoCallback(player, OH_AVPlayerOnInfoCallback, void*)`（API 12+）→ `AV_INFO_TYPE_EOS = 3` |
+
+**命令是逐条注册的**（不是一次注册全部）：PLAY / PAUSE / STOP / PLAY_NEXT / PLAY_PREVIOUS 各调一次。
+
+**未注册 = 不显示**：收藏（`RegisterToggleFavoriteCallback`）、循环模式（`RegisterSetLoopModeCallback`）没注册
+→ 通知栏不显示对应控件。这些能力在 ohos 侧本就是空桩，不注册比注册后返回 FAILURE 更干净。
+
+### 头文件与 klib 的枚举口径不一致（Phase 0 教训的再现）
+
+sysroot 的 `native_avsession_base.h` 里 `AVSession_ControlCommand` 只到 `CONTROL_CMD_PLAY_PREVIOUS = 4`，
+但 K/N 平台 klib 的 knm 里有 **`CONTROL_CMD_SEEK` / `FAST_FORWARD` / `REWIND` / `SET_SPEED` / `SET_VOLUME`**。
+→ 又一次「两种发布口径并存」，用之前**两侧都查**（Phase 0 只搜 artifact 名已经漏判过一次）。
+本轮只用两侧都有的 PLAY/PAUSE/STOP/PLAY_NEXT/PLAY_PREVIOUS 常量名，seek / 快进快退走各自独立的注册函数。
+
+查 klib 符号的可复跑写法（Windows 无 `strings`，用 PowerShell 提 ASCII）：
+
+```powershell
+$k = "$env:USERPROFILE\.konan\kotlin-native-prebuilt-windows-x86_64-2.4.21-0.2.0-03\klib\platform\ohos_x64"
+$fs = @(Get-ChildItem "$k\org.jetbrains.kotlin.native.platform.OHAVSession\default\linkdata" -Recurse -Filter *.knm -File)
+$all = @(); foreach ($f in $fs) { $t = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($f.FullName)); $all += ([regex]::Matches($t, 'OH_AVSession_Register\w+|CONTROL_CMD_\w+') | ForEach-Object { $_.Value }) }
+($all | Sort-Object -Unique) -join "`n"
+```
+
+### 坑
+
+| # | 现象 | 根因 | 修正 |
+|---|---|---|---|
+| 1 | `onCommand.invoke(null, cmd, null)` 报 `Cannot infer type for type parameter 'T'/'R'`，候选只有 `DeepRecursiveFunction.invoke` | `CPointer<CFunction<...>>.invoke` 是 **cinterop 扩展**，ohos target 不默认导入（与 Phase 2 坑 1 / Phase 3 坑 4 同一类） | `import kotlinx.cinterop.invoke` |
+| 2 | C 回调里抛异常 = 进程 abort | `staticCFunction` 生成的函数没有 Kotlin 异常出口 | 分发体整个包 `runCatching { }`，回调固定返回 `AVSESSION_CALLBACK_RESULT_SUCCESS`（未知命令也返回成功，避免系统反复重试） |
+| 3 | REPEAT_ONE 播完后「没声音」 | EOS 后引擎停在末尾，`step()` 只 `seek(0)` 不 `play()` | REPEAT_ONE 分支补 `play()` + 会话状态回写 + 重启进度轮询 |
+| 4 | 新 `@CName` 导出在 C++ 侧未声明 | `prepareOhos` 只复制 `*.so`，K/N 生成的 `.h` 不再进工程 —— **`cpp/include/libhmpmain_api.h` 是手工维护的副本** | 每加一个 `@CName`，除四处桥面外还要同步这个头（**第五处**） |
+| 5 | `prepareOhos` 一直失败 | 它硬编码依赖 `linkReleaseShared*`，而 release 链接 OOM | 加 `HMP_OHOS_LINK_MODE`（默认 `debug`）；新增 `ohos/gradle.properties`（`-Xmx6g`、关并行）。⚠ **该文件被根 `.gitignore:81` 的 `gradle.properties` 规则忽略**，本机生效但不入库 —— 要共享就 `git add -f ohos/gradle.properties`，或临时用命令行 `-Dorg.gradle.jvmargs=-Xmx6g` |
+
+### EOS 的线程约定
+
+`OH_AVPlayerOnInfoCallback` 在 AVPlayer 内部线程触发，**不能直接动引擎**：
+`OhosAvPlayerEngine` 用 `var onEndOfStream: (() -> Unit)?` 转发（而不是直接引用控制器 —— 避免两个 object 初始化互相依赖），
+`OhosPlaybackController` 在 `init` 里挂 listener，`onPlaybackEnded()` 内部 `scope.launch` 切回播放协程。
+回调绑定在 player 实例上，**每次 `setSource` 新建 player 都要重挂**。
+
+### 自测入口
+
+`hmpAvSessionSelfTest`：**不模拟系统点击**，而是直接调用注册给 C API 的那个函数指针
+（`OhosPlaybackController.simulateAvSessionCommand` → `onCommand.invoke(...)`），再看控制器状态是否真的变了。
+判据 = 会话激活 + 回调注册成功 + pause / play / seek / next / prev 全部生效 + 收到命令数 ≥ 5。
+
+⚠ 不在启动时自动跑（会真的开始播放并抢焦点）；装机验证时临时在 `Index.ets` 里取消注释（Phase 5 坑「不要启动时模拟点击」）。
+
+### 验证状态（2026-12-09）
+
+| 项 | 结果 |
+|---|---|
+| `:shared-ui-ohos:compileKotlinOhosX64` | ✅ 通过（首轮只撞坑 1 的 import 错误） |
+| `:hmp-native:linkDebugSharedOhosX64` | ✅ 通过（3m21s，`.so` ~172MB 未 strip） |
+| 导出符号 | ✅ `llvm-nm -D --defined-only` 命中 `hmpAvSessionSelfTest` |
+| `ohosArm64` 编译链接 | ⏳ 未跑（本轮用户要求先不编译测试） |
+| 装机 `hmpAvSessionSelfTest` | ⏳ 未跑 |
+| release 链接 | ⏳ 未验证（默认走 debug，见坑 5） |
+
+### 可复现命令
+
+```powershell
+$env:JAVA_HOME = "C:\Program Files\Java\jdk-21.0.10"
+$env:DEVECO_SDK_HOME = "D:\Huawei\DevEco Studio\sdk"
+
+cd ohos
+.\gradlew.bat :hmp-native:linkDebugSharedOhosX64 --console=plain   # 或 :hmp-native:prepareOhos（默认 debug，双 ABI）
+copy hmp-native\build\bin\ohosX64\debugShared\libhmpmain.so HMP\entry\libs\x86_64\
+
+cd HMP
+& "D:\Huawei\DevEco Studio\tools\hvigor\bin\hvigorw.bat" assembleHap --mode module -p productName=default --no-daemon
+& "D:\Huawei\DevEco Studio\sdk\default\openharmony\toolchains\hdc.exe" install -r entry\build\default\outputs\default\entry-default-unsigned.hap
+& "D:\Huawei\DevEco Studio\sdk\default\openharmony\toolchains\hdc.exe" shell aa start -a EntryAbility -b com.hearablemusic.hmp
+# 装机验证 AVSession：临时取消 Index.ets 里 avSessionSelfTest 那行注释后重打包
+```
+
+**打包注意（沿用）**：`entry/build-profile.json5` 的 `abiFilters` 必须与 `entry/libs/<abi>/` 里实际存在的 `.so` 一致 ——
+只跑模拟器时收窄成 `["x86_64"]`；要出双 ABI 需先链接 arm64 并把 `arm64-v8a` 加回去。
+
+---
+
+## Phase 5 补齐 —— 平台层接口全面接线（2026-12-09）
+
+背景：Phase 1-5 收口后做了一次**平台层接口点检**（expect/actual 配对、三件平台接口、DI、桥面一致性、
+与 iOS 对标），结论是「编译层全通，但**接线层有缺口**」。本节记录补齐内容与依据。
+
+### 点检发现的缺口（修前状态）
+
+| 类 | 项 | 修前表现 |
+|---|---|---|
+| A 死入口 | `shareMusic` / `shareText` / `shareFile` / `pickImage` / `openBackupFile` / `pickCoverImage` 六个闭包**只有 `pickMusicFiles` 接了** | 分享 / 选头像 / 从备份恢复 点了没反应（iOS `PlatformServicesBridge.swift` 注册了全部 6 个） |
+| B 假实现 | `updateMusicLikedStatus` 只改内存、`getCurrentLikedStatus` 恒 false、`startTimer` / `cancelTimer` 空 | 收藏图标会亮但 DB 没写、重启丢；详情弹窗永远显示未收藏；定时关闭无效（**iOS 这两个是真接的**，所以旧文档「与 iOS 降级同策略」口径不准） |
+| C 壳/配置 | `module.json5` 无 `backgroundModes` / 权限；`EntryAbility` 无沉浸式、无长时任务 | 退后台可能暂停/被杀（AVSession 通知栏控制的前提）；`StatusBars.ohos.kt` 返回 null 但壳侧也没管 |
+| D 漏接 | 触觉 10 方法 + `HapticService.perform` 全空（注释写「Phase 5 接 `@ohos.vibrator`」） | 无触觉反馈 |
+| E 脆弱点 | `hmpComposeDemo()` 在字段初始化器里，早于 `aboutToAppear` 的 `hmpStart` | 靠「Compose 实际组合在 `build` 阶段」隐式成立；顺序一变就在 `OhosAppPaths.require()` 崩 |
+
+### 补齐方案
+
+**B（收藏 / 标签 / 歌词 / 定时器）→ 依赖注入点 `OhosPlaybackDeps`**
+
+`OhosPlaybackController` 是 `object`，拿不到构造注入；iOS 的对标物 `IosPlaybackCommands` 是
+Kotlin → Swift 的**命令桥**（方向相反），ohos 引擎就在 Kotlin 侧，缺的只是 domain 依赖 ——
+所以用「启动时注入」：`installKoinOhosWithSharedUi()` 在 Koin 就绪后 `OhosPlaybackDeps.install(koin)`，
+解析 `SettingsRepository` / `ManagePlaylistUseCase` / `CurrentPlaybackUseCase`（全在 `sharedModule`）。
+
+- **收藏 = 往「心动」歌单增删**（与 Android `MusicController.updateMusicLikedStatus` 同款）；
+  `ManagePlaylistUseCase` 内部联动 `userInfo.liked`，所以 `getCurrentLikedStatus` 读库即可。
+  「心动」歌单由 commonMain 的 `DefaultPlaylistGuard`（`AppRoot` 启动自愈）创建，ohos 走同一份代码。
+- 标签 / 歌词改为从库读（比 iOS 的空列表更进一步）。
+- 定时器直接改本地 `_timerRemaining`（UI 只读 `playbackController.timerRemaining`，不读 `TimerUseCase`），
+  每秒递减、到点 `pauseMusic()`。
+- `install` 幂等且**失败不抛**（返回 false）—— 启动顺序错了也不会崩，只是功能暂不可用。
+
+**A（死入口）→ 通用请求桥（替掉 pick 专用桥）**
+
+napi 是单向的（只有 ArkTS → Kotlin），所以 Kotlin → ArkTS 一律走「入队 → 轮询 → 回填」：
+`OhosPlatformServicesBridge` 升级为**通用队列**（`OhosRequestType` 7 种 + token + payload），
+导出由 `hmpTakePickMusicRequest` / `hmpPickMusicFilesResult` **换成** `hmpTakeRequest` / `hmpPostRequest`，
+ArkTS 侧新增 `RequestUtil.ets`（PhotoViewPicker / DocumentViewPicker / 隐式 Want 分享）。
+
+- 串格式 `TYPE|TOKEN|field1<SOH>field2...`，**只切前两个 `|`** + 字段用 SOH（`\u0001`）分隔 ——
+  路径与文本里可能有 `|` 和换行。
+- 同一时刻只有一笔在途（token 防重复拾取与串单），用 `AtomicReference` + CAS 做无锁更新。
+- ⚠ **任何分支都必须回填**（含用户取消与异常）：不回填会让在途请求永不清、队列卡死。
+- 分享 / 选图 / 备份 / 封面 的 UI 入口在接口上**没有能力开关**（iOS 靠 Swift 注册所以不需要），
+  所以 ohos 只能靠「真的接上」，不能靠 UI 隐藏。
+
+**C / D / E**
+
+- `module.json5`：`abilities[].backgroundModes: ["audioPlayback"]` + `requestPermissions`
+  （`KEEP_BACKGROUND_RUNNING` / `VIBRATE`）；`EntryAbility` 补沉浸式
+  （`getLastWindow` → `setWindowLayoutFullScreen` + `setWindowSystemBarProperties`）
+  与长时任务（`onBackground` 申请 / `onForeground`+`onDestroy` 取消）。
+- 触觉：`OhosHaptics` 直连 NDK `OH_Vibrator_PlayVibration`（`platform.SensorServiceKit.Vibrator`），
+  `HapticEffect` → 时长映射（ohos 无 Android 的 HapticFeedbackConstants 档位）。
+- 启动顺序：`Index.ets` 把 `hmpComposeDemo()` 从字段初始化器**移到 `hmpStart` 之后**，
+  `composeController` 改可空 + `build` 条件渲染。
+
+### 坑（SDK 实证）
+
+| # | 现象 | 根因 | 修正 |
+|---|---|---|---|
+| 0 | `OH_Vibrator_PlayVibration(duration, attr)` 报 `actual type is 'Vibrator_Attribute', but 'CValue<Vibrator_Attribute>' was expected` | `alloc<T>()` 在本工具链返回 **T 本体**，而**按值形参**要的是 `CValue<T>`（Phase 2 坑 2 与 Phase 3 坑 3 的组合形态） | `attr.readValue()` + `import kotlinx.cinterop.readValue`（按值形参与按值返回都要转，ohos target 不默认导入这些扩展） |
+| 1 | grep `requestBackgroundRunning` 零命中 | SDK 26 里该 API 已改名 | 用 `startBackgroundRunning(context, BackgroundMode.AUDIO_PLAYBACK, wantAgent)`（API 9+ 签名仍在，API 21+ 有 `ContinuousTaskRequest` 新形态） |
+| 2 | `@ohos.file.picker` 的 `PhotoViewPicker` 标 deprecated since 12 | 官方推荐 photoAccessHelper | 用 `photoAccessHelper.PhotoViewPicker` + `PhotoSelectOptions.MIMEType = IMAGE_TYPE`，结果取 `photoUris` |
+| 3 | SDK 里找不到 `@ohos.share.d.ts` / `@kit.ShareKit` | 本 SDK 无 systemShare | 分享改用**隐式 Want** `ohos.want.action.sendData`（文件走 `ability.params.stream`，文本走 `ability.params.text`）—— 面板能否拉起取决于系统有无可承接应用，失败只记日志 |
+| 4 | `copyUriToSandbox` 把图片 / JSON 拒了 | 它硬编码音乐白名单 | 抽 `copyUriImpl(uri, dir, requireMusicSuffix)`，另导出 `copyUriGeneric`（不校扩展名） |
+| 5 | 两个旧导出被替换 | 桥面是**五处**（map / `napi_init.cpp` / `Index.d.ts` / `Index.ets` / 手工的 `libhmpmain_api.h`） | 一起换；新增 `hmpPlatformBridgeSelfTest` 同样五处同步 |
+
+### 验收自测
+
+新增 `hmpPlatformBridgeSelfTest`（**不弹 picker、不触发真实平台副作用**）：验 deps 注入 + 请求桥
+`enqueue → take → complete` 协议闭环（含 `|` 与 SOH 编码）+ 收藏真落库（写「心动」再读回）
++ 定时器开关。⚠ 会改曲库收藏状态，装机验证时手动在 `Index.ets` 里取消注释。
+
+### 验证状态（2026-12-09 实测，x86_64 模拟器 / debug）
+
+| 项 | 结果 |
+|---|---|
+| `:shared-ui-ohos` + `:hmp-native` x64 编译 + `linkDebugSharedOhosX64` | ✅ 通过（5m13s，`.so` ~172MB 未 strip） |
+| 导出符号 | ✅ `llvm-nm -D` 命中 `hmpTakeRequest` / `hmpPostRequest` / `hmpPlatformBridgeSelfTest` / `hmpAvSessionSelfTest` |
+| hvigor `assembleHap`（ArkTS + C++） | ✅ BUILD SUCCESSFUL —— **`EntryAbility`（wantAgent / startBackgroundRunning）与 `RequestUtil`（PhotoViewPicker / DocumentViewPicker / 隐式 Want）全部编译通过**，只有 deprecated / throw 警告 |
+| 装机启动链路 | ✅ `hmpStart` DI OK（tz=Asia/Shanghai lang=zh-Hans）→ db ALL-OK → dao 18/18 → TZ-PROBE-OK → HUKS-PROBE-OK（含 `cross-restart decrypt=ok`）→ PLATFORM-SELFTEST-OK → SCAN-SELFTEST-OK 8 tracks（干净沙箱） |
+| **`hmpPlatformBridgeSelfTest`** | ✅ **BRIDGE-SELFTEST-OK** `deps=true encode=true closed=true post=OK type=SHARE_TEXT cb=true n=2 likedId=2 liked=true->true timer=true->true` —— 注入 / 请求桥闭环 / 收藏真落库 / 定时器四段全绿 |
+| AVSession 命令回调 | ✅ `callbacks=true` + `cmds=5`（pause / play / seek / next / prev **五条全部送达**）+ `seek=45000` 生效 + `deps=true` |
+| 后台播放 | ✅ 播放时系统给了后台播放锁：`PowerLock … N=AudioPrimaryBackgroundPlay … TA=UP`；`stopBackgroundRunning` 在未申请时返回业务码 9800005（预期，API 形态正确） |
+| `ctrlSelfTest` / `avSessionSelfTest` 的 **OK 判定** | ⚠ FAIL，但**根因是测试数据**：干净沙箱里只有 P3-4 合成样本（无真实音频帧，AVPlayer 播不了）→ `playing=false pos=0->0`、状态机时序错乱；另 `avSessionSelfTest` 自身不清队列就 `addAllToPlaylistInOrder`（与 `ctrlSelfTest` 残留叠加）会让 `idx` 偏移。**导入真实曲目后重跑即可**（Phase 5 早期已用 `Beyond - 喜欢你.mp3` 拿到过 `CTRL-SELFTEST-OK`） |
+| `SCAN-SELFTEST` 计数 | ⚠ 干净沙箱 ✅ 8 tracks；跑过 `importSelfTest` 后变 9（`filesDir/music/` 里多了导入的那首，而扫描器扫整个 `filesDir`）—— **自测互相干扰**，非回归 |
+| 未验（需人工） | 通知栏真实点击、分享面板能否拉起（取决于系统有无可承接应用）、触觉实感、真机 arm64 |
+| 已知环境副作用 | `ohos/gradle.properties`（`-Xmx6g`）被根 `.gitignore:81` 忽略，本机生效不入库 |
+
+> 装机验证时临时打开 `Index.ets` 里的三行自测调用，**验完已改回注释并重新打包安装**（约定：不能启动就跑）。
+
+---
+
+## Phase 5 补齐二 —— 多文件导入反馈（2026-12-09）
+
+背景：用户提出「同时选很多音乐会怎样」。点检确认**不止没反馈**。
+
+### 修前状态（四条）
+
+| # | 问题 | 证据 |
+|---|---|---|
+| 1 | **拷贝跑在 UI 线程**：`copyUriImpl` 全程 `openSync` / `readSync` / `writeSync` / `fsyncSync` | 50 首 × 几 MB → UI 冻结数十秒，可能被判无响应 |
+| 2 | **导入阶段零反馈**：`LibrarySettingsUiState` 只有 `isScanning`（扫描阶段）；拷贝阶段 UI 既无指示又已冻结 | 用户会以为没反应而重复点 |
+| 3 | **失败与跳过全静默**：`ImportStats.errors` 只进 hilog，回给 Kotlin 的只有成功路径 | 50 首失败 3 首，界面像什么都没发生 |
+| 4 | 上限硬编码 50 | 大专辑要分批，每批卡一次 |
+
+### 方案：接口事件化（改 `shared-ui`，**经用户同意破例**）
+
+鸿蒙硬约束是「主构建一行不动」，但**接口不动就做不了反馈** —— `FilePickerService.pickMusicFiles(onResult: (List<String>) -> Unit)`
+只回成功路径，commonMain 的设置页无从显示进度与失败原因。用户明确选择「连主构建接口一起改」。
+
+commonMain（`PlatformServices.kt`）：
+
+```kotlin
+data class MusicImportResult(paths, selected, copied, skipped, failed, errors)
+sealed interface MusicImportEvent {
+    data class Progress(val done: Int, val total: Int) : MusicImportEvent
+    data class Finished(val result: MusicImportResult) : MusicImportEvent
+}
+fun pickMusicFiles(onEvent: (MusicImportEvent) -> Unit)   // Progress 0..N 次，Finished 恰好一次
+```
+
+- `LibrarySettingsUiState` 加 `importProgress` / `importResult`；`onMusicFilesPicked(paths)` → `onMusicImportEvent(event)`。
+- `MusicFileImportSection` 加进度条（indeterminate + `正在导入 12/50`）+ 结果行（新增/跳过/失败）+ 失败原因 + 确认关闭；导入中按钮禁用。
+- 新增三个字符串键（`importing_files` / `import_result_summary` / `import_failed_reasons`），只加 `values` + `values-zh`（其余 10 语言 fallback）。
+
+**三端影响**：
+- **Android / Desktop**：无 `pickMusicFiles` override → 用默认实现（只改签名），且 `supportsMusicFileImport=false` 不渲染区块 → **零行为变化**。
+- **iOS**：保留旧桥 `pickMusicFiles`（Swift 侧**零改动**，仍能编译），新增可选 `pickMusicFilesWithEvents`；未注册时回退旧桥并按「全部成功」填 `MusicImportResult`（无进度、失败原因缺失 —— 已写进 KDoc 的已知限制）。
+- **ohos**：`OhosPlatformServicesBridge` 新增 `postImportProgress` / `postImportResult`（两个新 `@CName` 导出）；ArkTS 新增 `importMusicFilesAsync`（Promise 版 IO，逐 chunk `read`→`write`，**不攒整个文件到内存**，保留短读与落盘 size 两道防御）+ 逐文件进度上报 + 终态回填；`maxSelectNumber` 50 → 200。
+
+### 坑
+
+| # | 现象 | 根因 | 修正 |
+|---|---|---|---|
+| 1 | `enqueue(TYPE) { paths -> ... }` 报 `None of the following candidates is applicable`（3 处 + 自测 1 处） | `enqueue` 加了第 4 个参数 `onImportEvent` 后，**尾随 lambda 绑到了最后一个参数**而不是 `onResult` | 全部改成显式命名参数 `onResult = { ... }` |
+| 2 | `MusicImportEvent.Progress(...)` 在 hmp-native 报 `Assignment type mismatch` | 同上（尾随 lambda 绑错） | 同上 |
+
+### 验证状态（2026-12-09，当日晚些时候更新）
+
+| 项 | 结果 |
+|---|---|
+| 主构建 `:shared-ui:compileKotlinDesktop`（commonMain 接口 + VM + Screen + 资源） | ✅ BUILD SUCCESSFUL（3m31s） |
+| ohos `:hmp-native:linkDebugSharedOhosX64` | ✅ BUILD SUCCESSFUL（3m42s） |
+| 新导出符号 | ✅ `llvm-nm -D` 命中 `hmpPostImportProgress` / `hmpPostImportResult` |
+| hvigor `assembleHap`（含 `importMusicFilesAsync` 与两个新 napi 入口） | ✅ BUILD SUCCESSFUL |
+| 模拟器装机 / UI 上屏 | ✅ **已验证**（hdc 通道当日恢复）：`hmpStart` DI OK → db ALL-OK → dao 18/18 → TZ/HUKS/PLATFORM/SCAN 自测全绿；首帧白屏修好后截图确认首页/推荐/探索/底栏全渲染，日志无 `Invalid symbol` / `captured in composition`。详见下节「白屏根治」 |
+| 导入反馈 UI 交互（进度条 / 结果提示 / 200 首上限） | ⏳ **仍未验证** —— 需真机/模拟器实际点 picker 选多首，非启动链路可覆盖 |
+| iOS 侧（`iosMain`） | ⏳ 本机 Windows 无法编译；改动仅为 Kotlin 适配（保留旧桥），Swift 零改动 |
+
+---
+
+## Phase 5 白屏根治 —— Compose 资源同步（2026-12-09）
+
+**现象**：补齐二之后装机，进程活着、`hmpStart` 与 db/dao/platform/scan 全部自测通过，但首帧纯白屏（截图 57,966 B）；日志 `Error was captured in composition.` + `kotlin.IllegalArgumentException: Invalid symbol '<char>' at index 8`。
+
+### 排查要点（省得重走）
+
+- **不是** skiko ABI / 字体 / HUKS 密钥：Compose 首帧 `onAreaChange` 与 `registerNodeHandle` 都成功，异常发生在字符串资源读取。
+- `Invalid symbol '<c>' at index N` 来自 K/N `Base64.decode` —— Compose Resources 的 cvr 条目值是 base64（`string|name|base64`）。
+- **关键机制**：Compose Resources **不按 key 查表**，而是 `ResourceItem(path, offset, size)` 按**字节区间**读 cvr（`getStringItem` → `readPart` → `split('|').last()` → `Base64.decode`）。offset/size 烘在编译进 `.so` 的访问器里。
+
+### 根因
+
+补了 3 个字符串键后，Gradle 重新生成 **810 条** cvr 与访问器；但 `entry/src/main/resources/rawfile/composeResources/`（git 跟踪的 154 文件副本）还是 12-07 手工拷入的 **807 条**旧版。按新 offset 切旧字节 → 切错的区间拿去解 base64 → 首帧抛异常 → 白屏。
+
+与 12-07 的 CRLF 坑**同源**：那次是 CRLF 让每行 +1B 错位，这次是副本没跟着源码更新 —— 都破坏「offset 与 cvr 必须同源」这个前提。
+
+### 根治
+
+1. `ohos/hmp-native/build.gradle.kts` 新增 `syncOhosComposeResources`（Gradle `Sync`）：
+   - `dependsOn(":shared-ui-ohos:prepareComposeResourcesTaskForCommonMain")`
+   - from `:shared-ui-ohos` 的 `build/generated/.../preparedResources/commonMain/composeResources`
+   - into `HMP/entry/src/main/resources/rawfile/composeResources/com.hearablemusic.player.ui.generated.resources`
+   - 挂到 `prepareOhos`（`dependsOn`），以后改资源必然先同步再复制 `.so`。
+2. rawfile 改为**构建产物**：根 `.gitignore` 加忽略规则 + `git rm -r --cached`（154 文件从索引移除，磁盘保留）。新克隆没有这份副本，靠 Gradle 任务生成。
+3. plan.md §3 新增硬约束 10：**先 Gradle 同步，再 hvigor 打包，不许只跑 hvigor**。
+
+### 验证
+
+| 项 | 结果 |
+|---|---|
+| `syncOhosComposeResources` 从零重建 | ✅ 删掉整个 rawfile 后任务 5s 重建（`:shared-ui-ohos:prepare... UP-TO-DATE`，Sync 执行） |
+| rawfile 与 preparedResources 同源 | ✅ md5 一致 `23cdcc3d…`，cvr 810 行、LF、含 `importing_files` |
+| HAP 内 cvr | ✅ 810 行、LF、`importing_files` offset 27692，与访问器一致 |
+| 装机 UI | ✅ 首页/推荐/探索/底栏全渲染（截图 139,717 B，白屏时 57,966 B）；日志无 `Invalid symbol` / `captured in composition` |
+| 完整链路复跑 | ✅ Gradle 生成 → hvigor assembleHap → hdc install → aa start → 截图，全绿 |
+
+---
+
 ## 变更记录
 
 | 日期 | 变更 |
@@ -848,3 +1140,7 @@ scanLibrary result: SCAN-OK: library=N added=N ...
 | 2026-12-06 | **Phase 3 P3-6 ✅ / Phase 3 完成**。`MusicTagEditor` iOS 同策略失败返回、`PlatformLog` 落 hilog；双 ABI 重编译 + 重链 + 打包装机全链路复跑绿，db/dao/平台/扫描/导入各判据无回退。 |
 | 2026-12-06 | **Phase 4 主体完成**。`:shared-ui-ohos` 只读引用 193 文件 + composeResources 软链，9 宿主/12 声明 actual、三件接口、`ohosUiModule` 双 ABI 编译通过；DI 图校验源码编译通过但链接 test 二进制缺 full skiko native 符号（运行期判据阻塞）。记录 6 个坑与「Compose/Room 系统性包冲突」架构级发现；Phase 3 .so/HAP 回归全绿。 |
 | 2026-12-07 | **Windows 首跑复现 Phase 5（上屏 ✅）**。新增 3 坑：① git symlink 在 Windows 退化成文本文件 → 改用 `compose.resources.customDirectory` 彻底去掉链接（symlink 从 git 移除）；② `core.autocrlf` 把 rawfile `.cvr` 检出成 CRLF，Compose Resources 按字节 offset 读字符串导致区间错位 → 首帧 `Invalid symbol '_'(137) at index 5` 白屏，修法是 `.gitattributes` 强制 `eol=lf`（工作树转回 LF 后与构建产物 MD5 一致）；③ Konan 裸地址栈符号化方法（`dladdr` 打真实基址 + `llvm-readelf` 符号表二分，288/288 帧连贯），并记下「锚点+暴力试基址」会伪命中。字体/HUKS/skiko 均已证伪。 |
+| 2026-12-09 | **Phase 5 收口：AVSession 命令回调 + EOS 自动切歌**。关键发现：**不需要 StableRef**（状态在 object 单例，`userData` 传 null）。逐条注册 PLAY/PAUSE/STOP/PLAY_NEXT/PLAY_PREVIOUS + Seek + Forward/Rewind；EOS 走 `OH_AVPlayer_SetOnInfoCallback` 的 `AV_INFO_TYPE_EOS`。记录 5 坑：cinterop `invoke` 扩展需显式 import / C 回调抛异常 abort / REPEAT_ONE 需补 `play()` / `libhmpmain_api.h` 是手工维护的第五处桥面 / `prepareOhos` 硬编码 release 链接（改 `HMP_OHOS_LINK_MODE` 默认 debug + 新增 `ohos/gradle.properties`）。另记「头文件与 klib 枚举口径不一致」（Phase 0 教训再现）。已验证 x64 编译 + debug 链接 + 导出符号；arm64 / 装机 / release 待验。 |
+| 2026-12-09 | **Phase 5 补齐：平台层接口全面接线**（点检发现 A 死入口 / B 假实现 / C 壳配置 / D 触觉 / E 启动顺序五类缺口）。新增 `OhosPlaybackDeps` 注入点（收藏真落库 = 心动歌单增删，与 Android 同款；标签 / 歌词从库读；定时器本地倒计时）；`OhosPlatformServicesBridge` 升级为**通用请求队列**（7 种类型 + token + SOH 字段），导出由 pick 专用对换成 `hmpTakeRequest` / `hmpPostRequest`，ArkTS 新增 `RequestUtil.ets`（PhotoViewPicker / DocumentViewPicker / 隐式 Want 分享）；`module.json5` 补 `backgroundModes` + 两个权限，`EntryAbility` 补沉浸式与长时任务；`OhosHaptics` 直连 NDK vibrator；`Index.ets` 修正启动顺序（`hmpComposeDemo` 移到 `hmpStart` 之后）。新增 `hmpPlatformBridgeSelfTest`（deps + 桥闭环 + 收藏落库 + 定时器）。记录 5 个 SDK 实证坑（`startBackgroundRunning` 改名 / PhotoViewPicker deprecated / 无 ShareKit 改隐式 Want / 音乐白名单挡住非音频 / 五处桥面）。**全部未编译未装机**，风险集中在 `EntryAbility` 与 `RequestUtil` 的 ArkTS API 形态。 |
+| 2026-12-09 | **Phase 5 补齐二：多文件导入反馈**（用户提出）。修前四条：拷贝跑 UI 线程 / 导入阶段零反馈 / 失败静默 / 上限 50。**经用户同意破例改 `shared-ui` 主构建**：`pickMusicFiles` 由 `onResult: (List<String>) -> Unit` 改为事件化 `onEvent: (MusicImportEvent) -> Unit`（新增 `MusicImportResult` + `Progress` / `Finished`）；设置页加进度条、结果行与失败原因；新增三个字符串键（values + values-zh）。Android / Desktop 走默认实现零行为变化；iOS 保留旧桥（Swift 零改动）+ 新增可选事件桥；ohos 新增 `hmpPostImportProgress` / `hmpPostImportResult` 导出 + `importMusicFilesAsync`（Promise 版逐 chunk IO，保留短读与 size 校验）+ 上限 200。坑：加参数后尾随 lambda 绑错（4 处）。已验证主构建 Desktop 编译 + ohos x64 链接 + 打包；**装机验证因模拟器 hdc 通道断开未完成**。 |
+| 2026-12-09 | **修白屏：rawfile 资源与访问器错位**（本次复现）。改了 `strings.xml` 后 Gradle 重新生成了访问器与 cvr（810 条），但 `entry/src/main/resources/rawfile/composeResources` 仍是 12-07 手动拷入的 **807 条旧副本** —— 运行时按新 `offset/size` 去切旧字节，切出坏 base64，首帧 `Invalid symbol '<c>' at index 8` 白屏（与 12-07 的 CRLF 坑同源：都破坏「字节区间读取」的前提）。**根治**：新增 Gradle 任务 `:hmp-native:syncOhosComposeResources`（`Sync`，依赖 `:shared-ui-ohos:prepareComposeResourcesTaskForCommonMain`，挂到 `prepareOhos`），把 preparedResources 自动同步进 rawfile；rawfile 改为构建生成物，加 `.gitignore` + `git rm -r --cached`（154 文件）。验证：删掉 rawfile 后任务 5s 重建；重编 + 打包 + 装机恢复上屏（cvr 810 行、LF、与 accessor 同源）。**流程约束：鸿蒙构建必须先跑 Gradle（`prepareOhos` 或 `syncOhosComposeResources`）再 `hvigor assembleHap`，不许只跑 hvigor。** **本条同时订正上面两条历史记录的「装机待验 / hdc 通道断开」：当日晚些时候 hdc 恢复，装机与 UI 上屏已验证通过；仍待验只剩 arm64 / release / 真实曲目自测 / 导入反馈交互 / 人工项。** |

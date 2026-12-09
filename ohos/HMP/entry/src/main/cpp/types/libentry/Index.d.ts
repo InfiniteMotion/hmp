@@ -92,8 +92,47 @@ export const hmpPlaybackSelfTest: (path: string) => string;
 /** P5-2：PlaybackController 引擎自测，返回 CTRL-SELFTEST-OK/FAIL。 */
 export const hmpPlaybackControllerSelfTest: () => string;
 
-/** P5 修复：拾取设置页「添加音乐文件」请求，返回 token（空串=无请求）。 */
-export const hmpTakePickMusicRequest: () => string;
+/**
+ * P5 收口：AVSession 通知栏命令回调自测。
+ * 直接触发注册给 C API 的 staticCFunction 指针（pause/play/seek/next/prev），
+ * 返回 AVS-SELFTEST-OK/FAIL。⚠ 会真的开始播放，不在启动时自动跑。
+ */
+export const hmpAvSessionSelfTest: () => string;
 
-/** P5 修复：回填导入结果。paths 为换行分隔的沙箱路径。 */
-export const hmpPickMusicFilesResult: (token: string, paths: string) => string;
+/**
+ * Phase 5 补齐验收：平台层接口是否真的连上。
+ * 验 OhosPlaybackDeps 注入 + 请求桥协议闭环 + 收藏真落库 + 定时关闭。
+ * 返回 BRIDGE-SELFTEST-OK/FAIL。⚠ 会改曲库收藏状态，不在启动时自动跑。
+ */
+export const hmpPlatformBridgeSelfTest: () => string;
+
+/**
+ * 通用请求桥：拾取一笔待处理的平台请求（分享 / 选图 / 备份文件 / 封面选图 / 导入音乐）。
+ * 返回 `TYPE|TOKEN|field1<SOH>field2...`；无请求或上一笔未回填时返回空串。
+ */
+export const hmpTakeRequest: () => string;
+
+/**
+ * 通用请求桥：回填结果。token 必须匹配当前在途请求，否则丢弃。
+ * payload 用 SOH（\u0001）分隔多值；取消 / 无结果传空串。
+ */
+export const hmpPostRequest: (token: string, payload: string) => string;
+
+/**
+ * 导入进度上报（不结束在途请求，可多次调用）：拷贝阶段就让 UI 看到「12/50」。
+ */
+export const hmpPostImportProgress: (token: string, done: number, total: number) => string;
+
+/**
+ * 导入终态回填（统计 + 已落盘路径 + 失败原因），并结束在途请求。
+ * paths / errors 均用 SOH（\u0001）分隔；失败原因不能静默。
+ */
+export const hmpPostImportResult: (
+  token: string,
+  selected: number,
+  copied: number,
+  skipped: number,
+  failed: number,
+  paths: string,
+  errors: string
+) => string;

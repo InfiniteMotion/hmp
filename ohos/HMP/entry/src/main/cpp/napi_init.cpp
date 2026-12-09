@@ -28,8 +28,12 @@ typedef const char* (*HmpScanLibraryFn)();
 typedef napi_value (*HmpComposeDemoFn)(napi_env);
 typedef const char* (*HmpPlaybackSelfTestFn)(const char*);
 typedef const char* (*HmpCtrlSelfTestFn)();
-typedef const char* (*HmpTakePickRequestFn)();
-typedef const char* (*HmpPickResultFn)(const char*, const char*);
+typedef const char* (*HmpAvSessionSelfTestFn)();
+typedef const char* (*HmpPlatformBridgeSelfTestFn)();
+typedef const char* (*HmpTakeRequestFn)();
+typedef const char* (*HmpPostRequestFn)(const char*, const char*);
+typedef const char* (*HmpPostImportProgressFn)(const char*, int, int);
+typedef const char* (*HmpPostImportResultFn)(const char*, int, int, int, int, const char*, const char*);
 // Compose C API 初始化：把 ArkUIViewControllerWrapper 等 napi 类注册到 exports。
 // 官方 ovCompose-sample 在 Init 里第一句就调它；缺了它 controller.getId() 会拿到野指针。
 typedef void (*ComposeArkUIInitFn)(napi_env, napi_value);
@@ -48,8 +52,12 @@ static HmpComposeDemoFn g_hmpComposeDemo = nullptr;
 static ComposeArkUIInitFn g_composeArkUIInit = nullptr;
 static HmpPlaybackSelfTestFn g_hmpPlaybackSelfTest = nullptr;
 static HmpCtrlSelfTestFn g_hmpCtrlSelfTest = nullptr;
-static HmpTakePickRequestFn g_hmpTakePickRequest = nullptr;
-static HmpPickResultFn g_hmpPickResult = nullptr;
+static HmpAvSessionSelfTestFn g_hmpAvSessionSelfTest = nullptr;
+static HmpPlatformBridgeSelfTestFn g_hmpPlatformBridgeSelfTest = nullptr;
+static HmpTakeRequestFn g_hmpTakeRequest = nullptr;
+static HmpPostRequestFn g_hmpPostRequest = nullptr;
+static HmpPostImportProgressFn g_hmpPostImportProgress = nullptr;
+static HmpPostImportResultFn g_hmpPostImportResult = nullptr;
 
 /**
  * 加载 Kotlin/Native 共享库。
@@ -80,8 +88,12 @@ static bool LoadKotlinLib() {
     g_composeArkUIInit = reinterpret_cast<ComposeArkUIInitFn>(androidx_compose_ui_arkui_init);
     g_hmpPlaybackSelfTest = hmpPlaybackSelfTest;
     g_hmpCtrlSelfTest = hmpPlaybackControllerSelfTest;
-    g_hmpTakePickRequest = hmpTakePickMusicRequest;
-    g_hmpPickResult = hmpPickMusicFilesResult;
+    g_hmpAvSessionSelfTest = hmpAvSessionSelfTest;
+    g_hmpPlatformBridgeSelfTest = hmpPlatformBridgeSelfTest;
+    g_hmpTakeRequest = hmpTakeRequest;
+    g_hmpPostRequest = hmpPostRequest;
+    g_hmpPostImportProgress = hmpPostImportProgress;
+    g_hmpPostImportResult = hmpPostImportResult;
 
     OH_LOG_INFO(LOG_APP, "Kotlin .so linked at build time; hmpHello..hmpComposeDemo resolved");
     return true;
@@ -356,12 +368,38 @@ static napi_value PlaybackControllerSelfTest(napi_env env, napi_callback_info in
     return out;
 }
 
-/** P5 修复：ArkTS 轮询拾取设置页的「添加音乐文件」请求，返回 token（空串=无请求）。 */
-static napi_value TakePickMusicRequest(napi_env env, napi_callback_info info) {
-    if (!LoadKotlinLib()) { napi_throw_error(env, nullptr, "libhmpmain.so load failed"); return nullptr; }
-    const char* token = g_hmpTakePickRequest();
+/** P5 收口：AVSession 通知栏命令回调自测（无参）。 */
+static napi_value AvSessionSelfTest(napi_env env, napi_callback_info info) {
+    if (!LoadKotlinLib()) {
+        napi_throw_error(env, nullptr, "libhmpmain.so load failed");
+        return nullptr;
+    }
+    const char* result = g_hmpAvSessionSelfTest();
+    OH_LOG_INFO(LOG_APP, "avSessionSelfTest result: %{public}s", result ? result : "(null)");
     napi_value out;
-    napi_create_string_utf8(env, token ? token : "", NAPI_AUTO_LENGTH, &out);
+    napi_create_string_utf8(env, result ? result : "(null)", NAPI_AUTO_LENGTH, &out);
+    return out;
+}
+
+/** Phase 5 补齐：平台层接口接线验收（deps 注入 / 请求桥闭环 / 收藏落库 / 定时器）。 */
+static napi_value PlatformBridgeSelfTest(napi_env env, napi_callback_info info) {
+    if (!LoadKotlinLib()) {
+        napi_throw_error(env, nullptr, "libhmpmain.so load failed");
+        return nullptr;
+    }
+    const char* result = g_hmpPlatformBridgeSelfTest();
+    OH_LOG_INFO(LOG_APP, "platformBridgeSelfTest result: %{public}s", result ? result : "(null)");
+    napi_value out;
+    napi_create_string_utf8(env, result ? result : "(null)", NAPI_AUTO_LENGTH, &out);
+    return out;
+}
+
+/** 通用请求桥：拾取一笔待处理请求（`TYPE|TOKEN|fields`；空串=无请求或上一笔未回填）。 */
+static napi_value TakeRequest(napi_env env, napi_callback_info info) {
+    if (!LoadKotlinLib()) { napi_throw_error(env, nullptr, "libhmpmain.so load failed"); return nullptr; }
+    const char* raw = g_hmpTakeRequest();
+    napi_value out;
+    napi_create_string_utf8(env, raw ? raw : "", NAPI_AUTO_LENGTH, &out);
     return out;
 }
 
@@ -374,16 +412,55 @@ static std::string ReadUtf8Arg(napi_env env, napi_value value) {
     return std::string(buf.data(), len);
 }
 
-/** P5 修复：ArkTS 完成 picker + 拷贝后回填路径（换行分隔）。 */
-static napi_value PickMusicFilesResult(napi_env env, napi_callback_info info) {
+/** 通用请求桥：回填结果（payload 用 SOH \u0001 分隔；token 不匹配则丢弃）。 */
+static napi_value PostRequest(napi_env env, napi_callback_info info) {
     if (!LoadKotlinLib()) { napi_throw_error(env, nullptr, "libhmpmain.so load failed"); return nullptr; }
     size_t argc = 2;
     napi_value args[2] = {nullptr, nullptr};
     napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
-    if (argc < 2) { napi_throw_error(env, nullptr, "expected (token, paths)"); return nullptr; }
+    if (argc < 2) { napi_throw_error(env, nullptr, "expected (token, payload)"); return nullptr; }
     std::string token = ReadUtf8Arg(env, args[0]);
-    std::string paths = ReadUtf8Arg(env, args[1]);
-    const char* diag = g_hmpPickResult(token.c_str(), paths.c_str());
+    std::string payload = ReadUtf8Arg(env, args[1]);
+    const char* diag = g_hmpPostRequest(token.c_str(), payload.c_str());
+    napi_value out;
+    napi_create_string_utf8(env, diag ? diag : "(null)", NAPI_AUTO_LENGTH, &out);
+    return out;
+}
+
+/** 导入进度上报（不结束在途请求，可多次调用）。 */
+static napi_value PostImportProgress(napi_env env, napi_callback_info info) {
+    if (!LoadKotlinLib()) { napi_throw_error(env, nullptr, "libhmpmain.so load failed"); return nullptr; }
+    size_t argc = 3;
+    napi_value args[3] = {nullptr, nullptr, nullptr};
+    napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+    if (argc < 3) { napi_throw_error(env, nullptr, "expected (token, done, total)"); return nullptr; }
+    std::string token = ReadUtf8Arg(env, args[0]);
+    int32_t done = 0;
+    int32_t total = 0;
+    napi_get_value_int32(env, args[1], &done);
+    napi_get_value_int32(env, args[2], &total);
+    const char* diag = g_hmpPostImportProgress(token.c_str(), done, total);
+    napi_value out;
+    napi_create_string_utf8(env, diag ? diag : "(null)", NAPI_AUTO_LENGTH, &out);
+    return out;
+}
+
+/** 导入终态回填（统计 + 路径 + 失败原因），并结束在途请求。 */
+static napi_value PostImportResult(napi_env env, napi_callback_info info) {
+    if (!LoadKotlinLib()) { napi_throw_error(env, nullptr, "libhmpmain.so load failed"); return nullptr; }
+    size_t argc = 7;
+    napi_value args[7] = {nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+    napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+    if (argc < 7) { napi_throw_error(env, nullptr, "expected (token, selected, copied, skipped, failed, paths, errors)"); return nullptr; }
+    std::string token = ReadUtf8Arg(env, args[0]);
+    int32_t nums[4] = {0, 0, 0, 0};
+    for (int i = 0; i < 4; i++) {
+        napi_get_value_int32(env, args[i + 1], &nums[i]);
+    }
+    std::string paths = ReadUtf8Arg(env, args[5]);
+    std::string errors = ReadUtf8Arg(env, args[6]);
+    const char* diag = g_hmpPostImportResult(token.c_str(), nums[0], nums[1], nums[2], nums[3],
+        paths.c_str(), errors.c_str());
     napi_value out;
     napi_create_string_utf8(env, diag ? diag : "(null)", NAPI_AUTO_LENGTH, &out);
     return out;
@@ -420,8 +497,12 @@ static napi_value Init(napi_env env, napi_value exports) {
         { "hmpComposeDemo", nullptr, ComposeDemo, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "hmpPlaybackSelfTest", nullptr, PlaybackSelfTest, nullptr, nullptr, nullptr, napi_default, nullptr },
         { "hmpPlaybackControllerSelfTest", nullptr, PlaybackControllerSelfTest, nullptr, nullptr, nullptr, napi_default, nullptr },
-        { "hmpTakePickMusicRequest", nullptr, TakePickMusicRequest, nullptr, nullptr, nullptr, napi_default, nullptr },
-        { "hmpPickMusicFilesResult", nullptr, PickMusicFilesResult, nullptr, nullptr, nullptr, napi_default, nullptr }
+        { "hmpAvSessionSelfTest", nullptr, AvSessionSelfTest, nullptr, nullptr, nullptr, napi_default, nullptr },
+        { "hmpPlatformBridgeSelfTest", nullptr, PlatformBridgeSelfTest, nullptr, nullptr, nullptr, napi_default, nullptr },
+        { "hmpTakeRequest", nullptr, TakeRequest, nullptr, nullptr, nullptr, napi_default, nullptr },
+        { "hmpPostRequest", nullptr, PostRequest, nullptr, nullptr, nullptr, napi_default, nullptr },
+        { "hmpPostImportProgress", nullptr, PostImportProgress, nullptr, nullptr, nullptr, napi_default, nullptr },
+        { "hmpPostImportResult", nullptr, PostImportResult, nullptr, nullptr, nullptr, napi_default, nullptr }
     };
     napi_define_properties(env, exports, sizeof(desc) / sizeof(desc[0]), desc);
     return exports;

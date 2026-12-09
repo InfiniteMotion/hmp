@@ -19,6 +19,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -65,6 +66,9 @@ import com.hearablemusic.player.ui.generated.resources.full_rescan_warning
 import com.hearablemusic.player.ui.generated.resources.go_to_settings
 import com.hearablemusic.player.ui.generated.resources.hidden_folders
 import com.hearablemusic.player.ui.generated.resources.hide_folder
+import com.hearablemusic.player.ui.generated.resources.import_failed_reasons
+import com.hearablemusic.player.ui.generated.resources.import_result_summary
+import com.hearablemusic.player.ui.generated.resources.importing_files
 import com.hearablemusic.player.ui.generated.resources.incremental_load
 import com.hearablemusic.player.ui.generated.resources.incremental_scan_desc
 import com.hearablemusic.player.ui.generated.resources.library_management
@@ -93,6 +97,7 @@ import com.hearablemusic.player.ui.library.viewmodel.KnownFolderPickerTarget
 import com.hearablemusic.player.ui.library.viewmodel.LibrarySettingsEffect
 import com.hearablemusic.player.ui.library.viewmodel.LibrarySettingsViewModel
 import com.hearablemusic.player.ui.platform.DirectorySelectionMode
+import com.hearablemusic.player.ui.platform.MusicImportResult
 import com.hearablemusic.player.ui.platform.PlatformServices
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
@@ -143,8 +148,8 @@ fun LibrarySettingsScreen(
                 }
 
                 LibrarySettingsEffect.PickMusicFiles -> {
-                    platformServices.filePicker.pickMusicFiles { paths ->
-                        settingsViewModel.onMusicFilesPicked(paths)
+                    platformServices.filePicker.pickMusicFiles { event ->
+                        settingsViewModel.onMusicImportEvent(event)
                     }
                 }
             }
@@ -209,7 +214,12 @@ fun LibrarySettingsScreen(
                             onFolderPicked = settingsViewModel::onDirectoryPicked,
                             onPickerDismiss = settingsViewModel::onKnownFolderDismissed,
                         )
-                        MusicFileImportSection(onImport = settingsViewModel::onImportMusicFilesRequested)
+                        MusicFileImportSection(
+                            importProgress = uiState.importProgress,
+                            importResult = uiState.importResult,
+                            onImport = settingsViewModel::onImportMusicFilesRequested,
+                            onDismissResult = settingsViewModel::onImportResultDismissed,
+                        )
                     }
                 }
             } else {
@@ -243,7 +253,12 @@ fun LibrarySettingsScreen(
                     onFolderPicked = settingsViewModel::onDirectoryPicked,
                     onPickerDismiss = settingsViewModel::onKnownFolderDismissed,
                 )
-                MusicFileImportSection(onImport = settingsViewModel::onImportMusicFilesRequested)
+                MusicFileImportSection(
+                    importProgress = uiState.importProgress,
+                    importResult = uiState.importResult,
+                    onImport = settingsViewModel::onImportMusicFilesRequested,
+                    onDismissResult = settingsViewModel::onImportResultDismissed,
+                )
             }
         }
     }
@@ -667,14 +682,22 @@ private fun ScanOptionCard(
 // 见 docs/archive/7_x/7_1/UI层统一-能力搬迁点检.md R3。
 
 /**
- * 添加音乐文件区块 —— 仅 iOS 渲染。
+ * 添加音乐文件区块 —— 仅 iOS / ohos 渲染（`supportsMusicFileImport` 申报）。
  *
- * iOS 沙箱不能像桌面那样选任意扫描目录，用户需先把文件导入 Documents。
- * 该区块与 [DirectoryManagementSections] 互补：后者在 iOS 上整块不渲染，
- * 这里给出 iOS 专属入口。Android（MediaStore）/ Desktop（扫描目录）不需要，故不显示。
+ * iOS 沙箱不能像桌面那样选任意扫描目录，用户需先把文件导入 Documents；ohos 同理（沙箱 `filesDir/music/`）。
+ * 该区块与 [DirectoryManagementSections] 互补：后者在 iOS / ohos 上整块不渲染。
+ * Android（MediaStore）/ Desktop（扫描目录）不需要，故不显示。
+ *
+ * **导入阶段必须给反馈**：平台侧在拷贝（几十首 × 几 MB 会很慢），扫描还没开始，
+ * 所以这里单独有进度与结果两段 —— 失败原因不能静默（见 [MusicImportResult]）。
  */
 @Composable
-private fun MusicFileImportSection(onImport: () -> Unit) {
+private fun MusicFileImportSection(
+    importProgress: Pair<Int, Int>?,
+    importResult: MusicImportResult?,
+    onImport: () -> Unit,
+    onDismissResult: () -> Unit,
+) {
     val platformServices: PlatformServices = koinInject()
     if (!platformServices.filePicker.supportsMusicFileImport) return
 
@@ -696,9 +719,48 @@ private fun MusicFileImportSection(onImport: () -> Unit) {
             )
             TextButton(
                 onClick = onImport,
+                // 导入中禁用：重复点会再弹一次 picker，而上一笔还在拷贝。
+                enabled = importProgress == null,
                 colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.primary),
             ) {
                 Text(stringResource(Res.string.add_music_files))
+            }
+
+            // 进度：平台侧正在拷贝（扫描未开始，所以不能用 isScanning 代替）。
+            if (importProgress != null) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                Text(
+                    text = stringResource(Res.string.importing_files, importProgress.first, importProgress.second),
+                    style = typo.caption,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            // 结果：新增 / 跳过 / 失败 + 失败原因（失败不能静默）。
+            if (importResult != null) {
+                Text(
+                    text = stringResource(
+                        Res.string.import_result_summary,
+                        importResult.copied,
+                        importResult.skipped,
+                        importResult.failed,
+                    ),
+                    style = typo.caption,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                if (importResult.errors.isNotEmpty()) {
+                    Text(
+                        text = stringResource(Res.string.import_failed_reasons, importResult.errors.joinToString("；")),
+                        style = typo.caption,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                TextButton(
+                    onClick = onDismissResult,
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.primary),
+                ) {
+                    Text(stringResource(Res.string.confirm))
+                }
             }
         }
     }

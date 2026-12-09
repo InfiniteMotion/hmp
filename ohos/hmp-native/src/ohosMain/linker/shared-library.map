@@ -12,8 +12,12 @@
     hmpComposeDemo;
     hmpPlaybackSelfTest;
     hmpPlaybackControllerSelfTest;
-    hmpPickMusicFilesResult;
-    hmpTakePickMusicRequest;
+    hmpAvSessionSelfTest;
+    hmpPlatformBridgeSelfTest;
+    hmpTakeRequest;
+    hmpPostRequest;
+    hmpPostImportProgress;
+    hmpPostImportResult;
     androidx_compose_ui_arkui_init;
   local:
     *;

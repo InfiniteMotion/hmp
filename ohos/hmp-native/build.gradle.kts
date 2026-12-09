@@ -11,6 +11,8 @@
 // 产物：build/bin/{ohosArm64,ohosX64}/releaseShared/libhmpmain.so
 //   → 复制到 ../HMP/entry/libs/{arm64-v8a,x86_64}/（见 prepareOhos 任务）
 
+import org.gradle.api.tasks.Sync
+
 // Compose 的 annotation-internal 与 Room 用的 androidx.annotation 同包同名，
 // 混链时 ld.lld 报 duplicate symbol（shared-ui-ohos 里已同样处理）。
 configurations.configureEach {
@@ -102,15 +104,50 @@ configurations.configureEach {
 
 // 把 .so 复制进 DevEco 工程的 libs —— hvigor 打包时会自动带上 libs/<abi>/
 // 只复制 .so，不要 libhmpmain_api.h（那是 Kotlin 生成的符号表头文件）
+//
+// 链接模式由 `HMP_OHOS_LINK_MODE` 决定（默认 debug）：
+//   debug   —— 实测可用（x64 约 3min，产物 ~172MB 未 strip）
+//   release —— 全程序优化；曾 OOM（Java heap space），已用上面的
+//              `-Xdisable-phases=RemoveRedundantCallsToStaticInitializersPhase` 抑制
+//              冗余调用清理 phase，但 **本机尚未验证 release 能过**，故不作默认。
+//
+// 用法：`./gradlew :hmp-native:prepareOhos -PHMP_OHOS_LINK_MODE=release`
+val linkMode = (providers.gradleProperty("HMP_OHOS_LINK_MODE").orNull ?: "debug")
+val linkTask = if (linkMode == "release") "linkReleaseShared" else "linkDebugShared"
+
+// Compose 资源必须与 .so 里的访问器同源。
+//
+// 为什么必须有这一步：Compose Resources 的字符串**不是按 key 查表**，而是按
+// 字节区间读 cvr（`ResourceItem(path, offset, size)` 的 offset/size 烘在生成的
+// 访问器里，见 :shared-ui-ohos 的 build/generated/.../String*.commonMain.kt）。
+// 改了 `strings.xml` → Gradle 重新生成访问器与 cvr；若 DevEco 工程里的
+// `entry/src/main/resources/rawfile/composeResources` 还是旧副本，运行时就按新
+// offset 去切旧字节 → 切出坏 base64 → 首帧白屏（`Invalid symbol '<c>' at index N`）。
+// 2026-12-09 复现过一次，详见 docs/harmonyos/practice.md「资源同步」一节。
+val sharedUiOhosProject = project(":shared-ui-ohos")
+val composeResourcesSource = sharedUiOhosProject.layout.buildDirectory.dir(
+    "generated/compose/resourceGenerator/preparedResources/commonMain/composeResources",
+)
+val composeResourcesRawfile = layout.projectDirectory.dir(
+    "../HMP/entry/src/main/resources/rawfile/composeResources/com.hearablemusic.player.ui.generated.resources",
+)
+val syncOhosComposeResources by tasks.registering(Sync::class) {
+    dependsOn(":shared-ui-ohos:prepareComposeResourcesTaskForCommonMain")
+    from(composeResourcesSource)
+    into(composeResourcesRawfile)
+}
+
 val prepareOhos by tasks.registering {
-    dependsOn("linkReleaseSharedOhosArm64", "linkReleaseSharedOhosX64")
+    dependsOn(syncOhosComposeResources)
+    dependsOn("${linkTask}OhosArm64", "${linkTask}OhosX64")
+
     doLast {
         mapOf(
             "ohosArm64" to "arm64-v8a",
             "ohosX64" to "x86_64",
         ).forEach { (target, abi) ->
             project.copy {
-                from(layout.buildDirectory.dir("bin/$target/releaseShared"))
+                from(layout.buildDirectory.dir("bin/$target/${linkMode}Shared"))
                 include("*.so")
                 into(layout.projectDirectory.dir("../HMP/entry/libs/$abi"))
             }

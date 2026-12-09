@@ -827,6 +827,9 @@
     <string name="add_directory">添加目录</string>
     <string name="add_music_files">添加音乐文件</string>
     <string name="add_music_files_hint">选择音频文件导入曲库</string>
+    <string name="importing_files">正在导入 %1$d/%2$d…</string>
+    <string name="import_result_summary">已导入 %1$d 首，跳过 %2$d 首，失败 %3$d 首</string>
+    <string name="import_failed_reasons">失败原因：%1$s</string>
     <string name="pick_folder_from_library">从媒体库中选择文件夹</string>
     <string name="directory_rescan_hint">改动后会自动重新扫描</string>
     <string name="intro_skip_permission">稍后再说</string>

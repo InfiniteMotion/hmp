@@ -73,9 +73,46 @@ interface FilePickerService {
 
     /**
      * 选择音乐文件并导入到本端曲库（iOS：UIDocumentPicker → 复制进 Documents → 触发扫描）。
-     * 回调参数为成功导入的文件路径列表；仅 [supportsMusicFileImport] 为 true 时有意义。
+     *
+     * 事件化而非一次性回调：**导入可能很慢**（几十首 × 每首几 MB），
+     * 平台侧应把进度与失败原因都交出来，不能只回一个「成功路径列表」——
+     * 那样用户看到的是「点了没反应」或「部分失败却无提示」。
+     *
+     * 约定：[MusicImportEvent.Progress] 可 0..N 次；[MusicImportEvent.Finished] **恰好一次**
+     * （用户取消也发，`result` 为空）。仅 [supportsMusicFileImport] 为 true 时有意义。
      */
-    fun pickMusicFiles(onResult: (List<String>) -> Unit) = onResult(emptyList())
+    fun pickMusicFiles(onEvent: (MusicImportEvent) -> Unit) =
+        onEvent(MusicImportEvent.Finished(MusicImportResult()))
+}
+
+/**
+ * 导入结果统计（[FilePickerService.pickMusicFiles] 的终态）。
+ *
+ * `paths` 是**已落盘**的路径（含重名跳过的），消费方用它判断「是否需要触发扫描」；
+ * 计数与 `errors` 是给人看的 —— 失败不能静默。
+ */
+data class MusicImportResult(
+    /** 成功落盘的沙箱路径（含 skipped）。 */
+    val paths: List<String> = emptyList(),
+    /** 用户选中的文件数。 */
+    val selected: Int = 0,
+    /** 实际新拷贝的数量。 */
+    val copied: Int = 0,
+    /** 目标已存在且大小一致 → 未覆盖（视作已导入）。 */
+    val skipped: Int = 0,
+    /** 失败数量。 */
+    val failed: Int = 0,
+    /** 失败原因（实现方可截断到前 N 条，避免 UI 溢出）。 */
+    val errors: List<String> = emptyList(),
+)
+
+/** 导入事件流：进度多次，[Finished] 恰好一次。 */
+sealed interface MusicImportEvent {
+    /** 已处理 [done] / 共 [total] 个文件。 */
+    data class Progress(val done: Int, val total: Int) : MusicImportEvent
+
+    /** 终态（取消也是终态）。 */
+    data class Finished(val result: MusicImportResult) : MusicImportEvent
 }
 
 /** 权限请求。 */
