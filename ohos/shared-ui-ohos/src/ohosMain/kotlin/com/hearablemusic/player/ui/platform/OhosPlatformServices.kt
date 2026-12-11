@@ -2,8 +2,6 @@ package com.hearablemusic.player.ui.platform
 
 import com.hearablemusic.player.ui.common.util.OhosHapticServiceInstance
 import com.hmp.domain.music.EditableMusicTags
-import kotlin.concurrent.AtomicLong
-import kotlin.concurrent.AtomicReference
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.usePinned
@@ -14,6 +12,8 @@ import platform.posix.fopen
 import platform.posix.fread
 import platform.posix.fseek
 import platform.posix.ftell
+import kotlin.concurrent.AtomicLong
+import kotlin.concurrent.AtomicReference
 
 /**
  * ohos → ArkTS 的请求类型。K/N 调不到 ArkTS（napi 是单向），所以**全部走轮询桥**：
@@ -239,11 +239,9 @@ internal class OhosMusicTagEditService : MusicTagEditService {
         )
     }
 
-    override fun requestMusicWriteAccess(filePath: String, onResult: (MusicWriteAccessResult) -> Unit) =
-        onResult(MusicWriteAccessResult.DENIED)
+    override fun requestMusicWriteAccess(filePath: String, onResult: (MusicWriteAccessResult) -> Unit) = onResult(MusicWriteAccessResult.DENIED)
 
-    override fun writeTagsViaSaf(filePath: String?, tags: EditableMusicTags, onResult: (Result<Unit>) -> Unit) =
-        onResult(Result.failure(UnsupportedOperationException("Tag editing is not supported on ohos")))
+    override fun writeTagsViaSaf(filePath: String?, tags: EditableMusicTags, onResult: (Result<Unit>) -> Unit) = onResult(Result.failure(UnsupportedOperationException("Tag editing is not supported on ohos")))
 
     override val canWriteTags: Boolean get() = false
 }

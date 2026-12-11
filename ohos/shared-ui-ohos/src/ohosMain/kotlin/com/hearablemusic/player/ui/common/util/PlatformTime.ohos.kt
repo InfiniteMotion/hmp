@@ -13,5 +13,4 @@ actual fun epochMillisToYearMonth(epochMillis: Long): Pair<Int, Int> {
 
 actual fun nowEpochMillis(): Long = currentTimeMillis()
 
-actual fun formatEpochMillis(epochMillis: Long, pattern: String): String =
-    uiFormatFields(uiLocalFields(epochMillis / 1000), pattern)
+actual fun formatEpochMillis(epochMillis: Long, pattern: String): String = uiFormatFields(uiLocalFields(epochMillis / 1000), pattern)

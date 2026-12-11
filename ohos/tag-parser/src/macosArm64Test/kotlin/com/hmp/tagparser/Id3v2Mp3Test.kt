@@ -5,7 +5,6 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 /** ID3v2.2/2.3/2.4 + MPEG 时长解析。全部合成 fixture。 */
 class Id3v2Mp3Test {
@@ -17,11 +16,11 @@ class Id3v2Mp3Test {
     @Test
     fun v23FullMetadata() {
         val body = concat(
-            frame23("TIT2", id3Text(1, "Title23")),   // UTF-16 BOM
-            frame23("TPE1", id3Text(0, "Artist23")),  // latin-1
-            frame23("TALB", id3Text(3, "Album23")),   // UTF-8
+            frame23("TIT2", id3Text(1, "Title23")), // UTF-16 BOM
+            frame23("TPE1", id3Text(0, "Artist23")), // latin-1
+            frame23("TALB", id3Text(3, "Album23")), // UTF-8
             frame23("TYER", id3Text(0, "2024")),
-            frame23("TCON", id3Text(0, "(17)")),      // → Rock
+            frame23("TCON", id3Text(0, "(17)")), // → Rock
             frame23("TRCK", id3Text(0, "3/12")),
             frame23("USLT", concat(byteArrayOf(0), ascii("eng"), byteArrayOf(0), ascii("line1\nline2"))),
             frame23(

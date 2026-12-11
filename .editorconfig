@@ -40,3 +40,8 @@ ktlint_standard_no-unused-imports = enabled
 # storybook 不在构建图内（AGENTS.md §三），清理结果无法用编译器复核 —— 该目录不参与这条规则。
 [storybook/**/*.kt]
 ktlint_standard_no-unused-imports = disabled
+
+# :room-runtime-ohos 是 Room 2.8.3 的 vendored 源码快照（保留上游格式与 Apache 2.0 文件头），
+# 不是 HMP 业务代码；整目录窄豁免，避免格式化上游源码造成版本同步噪声。
+[ohos/room-runtime-ohos/**/*.kt]
+ktlint_standard = disabled

@@ -213,6 +213,8 @@ Hearable Music Player是我个人开发的一款专注于本地音乐播放的�
 - **[AGENTS](AGENTS.md)** — AI 协作者须知（**唯一真源**）：硬约束、常用命令、模块拓扑、跨平台机制、已知地雷、版本与分支策略
 - **[CLAUDE](CLAUDE.md)** — Claude Code 入口指针，内容已并入 `AGENTS.md`；**改动请只改 AGENTS.md**
 - **[docs/README](docs/README.md)** — **文档索引**与各文档职责说明（含历史版本方案与当前 Agent 设计资料）
+- **[鸿蒙适配计划](docs/harmonyos/plan.md)** — B 线工具链、独立构建根、数据层方案与 Phase 0–6 判据
+- **[鸿蒙适配实践](docs/harmonyos/practice.md)** — 模拟器实测证据、踩坑与可复现命令
 - **[docs/spec/hmp-design.md](docs/spec/hmp-design.md)** — 设计系统：色彩 / 字体 / 间距 / 组件规范
 - **[docs/release](docs/spec/hmp-release.md)** — 版本号格式、bump 时要同步的 9 处声明、两个 CI 工作流与产物清单
 - **[Room KMP 配置](docs/room-kmp-setup.md)** — Room 跨平台数据库配置经验总结

@@ -45,6 +45,7 @@ internal object Flac {
                         durationMs = info?.first
                         sampleRate = info?.second ?: 0
                     }
+
                     4 -> VorbisComment.parse(bytes, body, body + len)?.let { c ->
                         if (c.title != null) title = c.title
                         if (c.artist != null) artist = c.artist
@@ -54,6 +55,7 @@ internal object Flac {
                         if (c.track != null) track = c.track
                         if (c.lyrics != null) lyrics = c.lyrics
                     }
+
                     6 -> if (albumArt == null) {
                         albumArt = parsePicture(bytes, body, body + len)
                     }

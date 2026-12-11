@@ -13,6 +13,5 @@ import com.hmp.domain.music.EditableMusicTags
  * 不用 `error()` 抛异常：调用方按 `Result` 契约处理，失败是可预期的分支而非崩溃。
  */
 actual object MusicTagEditor {
-    actual fun writeTags(filePath: String, tags: EditableMusicTags): Result<Unit> =
-        Result.failure(UnsupportedOperationException("Tag editing is not supported on this platform yet"))
+    actual fun writeTags(filePath: String, tags: EditableMusicTags): Result<Unit> = Result.failure(UnsupportedOperationException("Tag editing is not supported on this platform yet"))
 }

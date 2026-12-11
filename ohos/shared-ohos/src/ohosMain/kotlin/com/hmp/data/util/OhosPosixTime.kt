@@ -88,8 +88,7 @@ internal fun ohosLocalMktime(
 internal fun ohosPad2(n: Int): String = if (n < 10) "0$n" else n.toString()
 
 /** yyyy-MM-dd（`listeningDuration.date` 存储格式）。年份按 desktop `yyyy` 口径补足 4 位。 */
-internal fun ohosDateString(f: OhosLocalFields): String =
-    "${f.year.toString().padStart(4, '0')}-${ohosPad2(f.month)}-${ohosPad2(f.day)}"
+internal fun ohosDateString(f: OhosLocalFields): String = "${f.year.toString().padStart(4, '0')}-${ohosPad2(f.month)}-${ohosPad2(f.day)}"
 
 /** `tm_wday`（0=周日…6=周六）→ ISO 星期序号（1=周一…7=周日）。 */
 internal fun ohosIsoWeekday(wday: Int): Int = if (wday == 0) 7 else wday

@@ -1,23 +1,21 @@
 package com.hmp.data.util
 
 import com.hmp.tagparser.TagParser
-import kotlin.experimental.ExperimentalNativeApi
-import kotlin.native.CName
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.memScoped
-import kotlinx.cinterop.toKString
 import kotlinx.cinterop.usePinned
+import platform.posix.SEEK_END
+import platform.posix.SEEK_SET
 import platform.posix.fclose
 import platform.posix.fopen
 import platform.posix.fread
 import platform.posix.fseek
 import platform.posix.ftell
 import platform.posix.memcpy
-import platform.posix.SEEK_END
-import platform.posix.SEEK_SET
+import kotlin.experimental.ExperimentalNativeApi
 
 /**
  * ohos 标签解析：**纯 Kotlin 解析器**（`:tag-parser` 模块，用户已定方案），

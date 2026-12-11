@@ -8,10 +8,10 @@ import com.hmp.domain.music.MusicRepository
 import com.hmp.domain.playlist.PlaylistRepository
 import com.hmp.domain.setting.SettingsRepository
 import com.hmp.platform.OhosPlatformContext
-import kotlin.experimental.ExperimentalNativeApi
-import kotlin.native.CName
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlin.experimental.ExperimentalNativeApi
+import kotlin.native.CName
 
 /**
  * Phase 2 DI 入口：ArkTS 侧启动时先调它，再做别的。
@@ -29,29 +29,27 @@ import kotlinx.coroutines.runBlocking
  */
 @OptIn(ExperimentalNativeApi::class)
 @CName("hmpStart")
-fun hmpStart(filesDir: String, tzId: String, lang: String): String {
-    return try {
-        OhosAppPaths.filesDir = filesDir
-        OhosPlatformContext.inject(tzId, lang)
-        val koin = initKoinOhos()
+fun hmpStart(filesDir: String, tzId: String, lang: String): String = try {
+    OhosAppPaths.filesDir = filesDir
+    OhosPlatformContext.inject(tzId, lang)
+    val koin = initKoinOhos()
 
-        runBlocking {
-            val settings = koin.get<SettingsRepository>()
-            val previous = settings.userName.first()
-            settings.saveUserName("hmp-ohos")
-            val roundTripped = settings.userName.first()
-            check(roundTripped == "hmp-ohos") { "DataStore roundtrip failed: got '$roundTripped'" }
-            settings.saveUserName(previous)
-        }
-
-        // 解析冒烟：AppDatabase factory（Guard + BundledSQLiteDriver）与三个平台仓库
-        koin.get<AppDatabase>()
-        koin.get<MusicRepository>()
-        koin.get<PlaylistRepository>()
-        koin.get<BackupFileRepository>()
-
-        "DI OK: koin started, dataStore roundtrip OK, appDatabase + 3 repos resolved, tz=$tzId lang=$lang"
-    } catch (t: Throwable) {
-        "hmpStart failed: ${t.message ?: t::class.simpleName}"
+    runBlocking {
+        val settings = koin.get<SettingsRepository>()
+        val previous = settings.userName.first()
+        settings.saveUserName("hmp-ohos")
+        val roundTripped = settings.userName.first()
+        check(roundTripped == "hmp-ohos") { "DataStore roundtrip failed: got '$roundTripped'" }
+        settings.saveUserName(previous)
     }
+
+    // 解析冒烟：AppDatabase factory（Guard + BundledSQLiteDriver）与三个平台仓库
+    koin.get<AppDatabase>()
+    koin.get<MusicRepository>()
+    koin.get<PlaylistRepository>()
+    koin.get<BackupFileRepository>()
+
+    "DI OK: koin started, dataStore roundtrip OK, appDatabase + 3 repos resolved, tz=$tzId lang=$lang"
+} catch (t: Throwable) {
+    "hmpStart failed: ${t.message ?: t::class.simpleName}"
 }

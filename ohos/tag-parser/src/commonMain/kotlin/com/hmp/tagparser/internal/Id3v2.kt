@@ -51,7 +51,9 @@ internal object Id3v2 {
             var r = ByteReader(body)
             if (hasExtended) {
                 when (major) {
-                    3 -> r.skip(r.u32be().toInt()) // v2.3 扩展头大小不含自身
+                    3 -> r.skip(r.u32be().toInt())
+
+                    // v2.3 扩展头大小不含自身
                     4 -> r.skip(r.u32be().toInt() - 4) // v2.4 syncsafe，含自身
                 }
             }
@@ -139,8 +141,7 @@ internal object Id3v2 {
         ""
     }
 
-    private fun isFrameId(id: String): Boolean =
-        id.length == 4 && id.all { it in 'A'..'Z' || it in '0'..'9' }
+    private fun isFrameId(id: String): Boolean = id.length == 4 && id.all { it in 'A'..'Z' || it in '0'..'9' }
 
     private fun genreOf(data: ByteArray): String = Id3Genres.normalizeTcon(textOf(data))
 
@@ -200,11 +201,10 @@ internal object Id3v2 {
         return i
     }
 
-    private fun syncsafe(b: ByteArray, off: Int): Long =
-        ((b[off].toLong() and 0x7F) shl 21) or
-            ((b[off + 1].toLong() and 0x7F) shl 14) or
-            ((b[off + 2].toLong() and 0x7F) shl 7) or
-            (b[off + 3].toLong() and 0x7F)
+    private fun syncsafe(b: ByteArray, off: Int): Long = ((b[off].toLong() and 0x7F) shl 21) or
+        ((b[off + 1].toLong() and 0x7F) shl 14) or
+        ((b[off + 2].toLong() and 0x7F) shl 7) or
+        (b[off + 3].toLong() and 0x7F)
 
     /** 已按普通 u32 读出的 4 字节 → 按 syncsafe 重新解释。 */
     private fun unsyncSafe(v: Int): Int {

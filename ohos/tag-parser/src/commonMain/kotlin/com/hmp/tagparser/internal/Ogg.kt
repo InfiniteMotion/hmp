@@ -41,6 +41,7 @@ internal object Ogg {
                         sampleRate = it.first
                         nominalBitrate = it.second
                     }
+
                     1 -> fields = readCommentHeader(bytes, body, body + bodyLen, opus)
                 }
                 packetIndex++
@@ -98,8 +99,7 @@ internal object Ogg {
         }
     }
 
-    private fun le64(b: ByteArray, i: Int): Long =
-        u32leAt(b, i) or (u32leAt(b, i + 4) shl 32)
+    private fun le64(b: ByteArray, i: Int): Long = u32leAt(b, i) or (u32leAt(b, i + 4) shl 32)
 
     private fun String.nonEmptyOrNull(): String? = takeIf { it.isNotEmpty() }
 }

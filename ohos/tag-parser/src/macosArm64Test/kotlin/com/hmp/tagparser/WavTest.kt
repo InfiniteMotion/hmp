@@ -16,7 +16,12 @@ class WavTest {
         val fmt = wavChunk(
             "fmt ",
             concat(
-                u16be(1), u16be(1), u32le(22_050), u32le(44_100), u16be(2), u16be(16),
+                u16be(1),
+                u16be(1),
+                u32le(22_050),
+                u32le(44_100),
+                u16be(2),
+                u16be(16),
             ),
         )
         val data = wavChunk("data", ByteArray(44_100))

@@ -211,3 +211,6 @@ tools/ktlint/
 # 生成物不入库 —— 入库后源码改了而副本没跟上，运行时按新 offset 切旧字节，
 # 首帧白屏（`Invalid symbol ... at index N`）。见 docs/harmonyos/practice.md。
 ohos/HMP/entry/src/main/resources/rawfile/composeResources/
+.openidea/
+
+.screenshots/

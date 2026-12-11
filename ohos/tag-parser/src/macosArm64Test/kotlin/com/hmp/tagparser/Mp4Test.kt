@@ -5,7 +5,6 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 /** m4a：moov 在 mdat 后（流式布局）也必须能走到底。 */
 class Mp4Test {
@@ -31,10 +30,10 @@ class Mp4Test {
         val mp4a = mp4Box(
             "mp4a",
             concat(
-                ByteArray(6), u16be(1),            // reserved + data_reference_index
-                ByteArray(8),                       // reserved ×2
+                ByteArray(6), u16be(1), // reserved + data_reference_index
+                ByteArray(8), // reserved ×2
                 u16be(2), u16be(16), u16be(0), u16be(0), // channels/samplesize/predef/reserved
-                u32be(44100L shl 16),               // 16.16 采样率
+                u32be(44100L shl 16), // 16.16 采样率
                 esds,
             ),
         )

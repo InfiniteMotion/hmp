@@ -1,7 +1,5 @@
 package hmp.native
 
-import kotlin.experimental.ExperimentalNativeApi
-import kotlin.native.CName
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.CPointerVar
@@ -25,7 +23,6 @@ import kotlinx.cinterop.value
 import platform.PerformanceAnalysisKit.HiLog.LOG_APP
 import platform.PerformanceAnalysisKit.HiLog.LOG_INFO
 import platform.PerformanceAnalysisKit.HiLog.OH_LOG_PrintMsg
-import platform.posix.memcpy
 import platform.UniversalKeystoreKit.HuksKeyApi.OH_Huks_DeleteKeyItem
 import platform.UniversalKeystoreKit.HuksKeyApi.OH_Huks_FinishSession
 import platform.UniversalKeystoreKit.HuksKeyApi.OH_Huks_GenerateKeyItem
@@ -42,9 +39,9 @@ import platform.UniversalKeystoreKit.HuksTypeApi.OH_HUKS_KEY_PURPOSE_DECRYPT
 import platform.UniversalKeystoreKit.HuksTypeApi.OH_HUKS_KEY_PURPOSE_ENCRYPT
 import platform.UniversalKeystoreKit.HuksTypeApi.OH_HUKS_MODE_GCM
 import platform.UniversalKeystoreKit.HuksTypeApi.OH_HUKS_PADDING_NONE
+import platform.UniversalKeystoreKit.HuksTypeApi.OH_HUKS_TAG_AE_TAG
 import platform.UniversalKeystoreKit.HuksTypeApi.OH_HUKS_TAG_ALGORITHM
 import platform.UniversalKeystoreKit.HuksTypeApi.OH_HUKS_TAG_ASSOCIATED_DATA
-import platform.UniversalKeystoreKit.HuksTypeApi.OH_HUKS_TAG_AE_TAG
 import platform.UniversalKeystoreKit.HuksTypeApi.OH_HUKS_TAG_BLOCK_MODE
 import platform.UniversalKeystoreKit.HuksTypeApi.OH_HUKS_TAG_DIGEST
 import platform.UniversalKeystoreKit.HuksTypeApi.OH_HUKS_TAG_KEY_SIZE
@@ -55,6 +52,9 @@ import platform.UniversalKeystoreKit.HuksTypeApi.OH_Huks_Blob
 import platform.UniversalKeystoreKit.HuksTypeApi.OH_Huks_Param
 import platform.UniversalKeystoreKit.HuksTypeApi.OH_Huks_ParamSet
 import platform.UniversalKeystoreKit.HuksTypeApi.OH_Huks_Result
+import platform.posix.memcpy
+import kotlin.experimental.ExperimentalNativeApi
+import kotlin.native.CName
 
 /** 探针专用 alias —— 与 P3-3 生产用的 `hmp.settings.v1` 区分，跑完即删。 */
 private const val PROBE_ALIAS = "hmp.probe.v1"
@@ -185,8 +185,18 @@ fun hmpProbeHuks(): String {
                         " tP=${OH_HUKS_TAG_PURPOSE.toUInt()} tN=${OH_HUKS_TAG_NONCE.toUInt()}" +
                         " tA=${OH_HUKS_TAG_ASSOCIATED_DATA.toUInt()}]; ",
                 )
-                val encPurpose = if (pEnc == 1u) pEnc else { log.append("FIXpE(1); "); 1u }
-                val decPurpose = if (pDec == 2u) pDec else { log.append("FIXpD(2); "); 2u }
+                val encPurpose = if (pEnc == 1u) {
+                    pEnc
+                } else {
+                    log.append("FIXpE(1); ")
+                    1u
+                }
+                val decPurpose = if (pDec == 2u) {
+                    pDec
+                } else {
+                    log.append("FIXpD(2); ")
+                    2u
+                }
 
                 // 1. hilog 直连（OH_LOG_Print 是 C 变参，用非变参的 PrintMsg 避开映射不确定性）
                 OH_LOG_PrintMsg(LOG_APP, LOG_INFO, 0x3200u, "HmpNative", "HUKS probe from Kotlin/Native")
@@ -202,7 +212,8 @@ fun hmpProbeHuks(): String {
                 val genParams = allocArray<OH_Huks_Param>(6)
                 setUint(paramAt(genParams, 0), OH_HUKS_TAG_ALGORITHM.toUInt(), OH_HUKS_ALG_AES.toUInt())
                 setUint(
-                    paramAt(genParams, 1), OH_HUKS_TAG_PURPOSE.toUInt(),
+                    paramAt(genParams, 1),
+                    OH_HUKS_TAG_PURPOSE.toUInt(),
                     (encPurpose or decPurpose),
                 )
                 setUint(paramAt(genParams, 2), OH_HUKS_TAG_KEY_SIZE.toUInt(), 256u)
@@ -218,7 +229,9 @@ fun hmpProbeHuks(): String {
                         log.append("exist0=leftover; ")
                         chk(OH_Huks_DeleteKeyItem(aliasBlob.ptr, genParamSet), "DeleteKeyItem(leftover)")
                     }
+
                     HUKS_NOT_EXIST -> log.append("exist0=false; ")
+
                     else -> error("IsKeyItemExist: code=${rExist0.useContents { errorCode }}")
                 }
 

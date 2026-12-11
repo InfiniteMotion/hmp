@@ -13,11 +13,11 @@ import com.hearablemusic.player.ui.common.design.theme.HearableMusicPlayerTheme
 import com.hearablemusic.player.ui.common.util.LocalAppViewModelStoreOwner
 import com.hearablemusic.player.ui.di.installKoinOhosWithSharedUi
 import com.hearablemusic.player.ui.platform.PlatformServices
-import kotlin.experimental.ExperimentalNativeApi
-import kotlin.native.CName
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.initMainHandler
+import kotlin.experimental.ExperimentalNativeApi
+import kotlin.native.CName
 
 /** 对标 iOS `IosAppViewModelStoreOwner`：AppRoot 里 activityViewModel() 需要它。 */
 class OhosAppViewModelStoreOwner : ViewModelStoreOwner {

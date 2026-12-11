@@ -2,9 +2,9 @@ package com.hearablemusic.player.ui.di
 
 import com.hearablemusic.player.ui.platform.AlbumArtPixelsLoader
 import com.hearablemusic.player.ui.platform.OhosAlbumArtPixelsLoader
+import com.hearablemusic.player.ui.platform.OhosPlatformServices
 import com.hearablemusic.player.ui.platform.OhosPlaybackController
 import com.hearablemusic.player.ui.platform.OhosPlaybackDeps
-import com.hearablemusic.player.ui.platform.OhosPlatformServices
 import com.hearablemusic.player.ui.platform.PlatformServices
 import com.hearablemusic.player.ui.platform.PlaybackController
 import com.hmp.di.initKoinOhos

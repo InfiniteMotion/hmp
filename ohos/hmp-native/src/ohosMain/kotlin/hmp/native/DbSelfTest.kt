@@ -4,14 +4,14 @@ import com.hmp.data.database.OhosAppPaths
 import com.hmp.data.database.Playlist
 import com.hmp.data.database.getDatabaseBuilder
 import com.hmp.data.database.getRoomDatabase
-import kotlin.experimental.ExperimentalNativeApi
-import kotlin.native.CName
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import platform.posix.remove
+import kotlin.experimental.ExperimentalNativeApi
+import kotlin.native.CName
 
 /**
  * Phase 2 数据层自测 —— 验证方案 ⑤' 在**运行期**真的可用。

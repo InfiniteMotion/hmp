@@ -1,9 +1,7 @@
 package com.hearablemusic.player.ui.platform
 
-import com.hmp.domain.music.MusicInfo
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.IntVar
-import kotlinx.cinterop.UIntVar
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
@@ -11,6 +9,7 @@ import kotlinx.cinterop.staticCFunction
 import kotlinx.cinterop.value
 import platform.MediaKit.AVPlayer.AV_INFO_TYPE_EOS
 import platform.MediaKit.AVPlayer.OH_AVPlayerOnInfoCallback
+import platform.MediaKit.AVPlayer.OH_AVPlayer_Create
 import platform.MediaKit.AVPlayer.OH_AVPlayer_GetCurrentTime
 import platform.MediaKit.AVPlayer.OH_AVPlayer_GetDuration
 import platform.MediaKit.AVPlayer.OH_AVPlayer_Pause
@@ -21,7 +20,6 @@ import platform.MediaKit.AVPlayer.OH_AVPlayer_Reset
 import platform.MediaKit.AVPlayer.OH_AVPlayer_Seek
 import platform.MediaKit.AVPlayer.OH_AVPlayer_SetFDSource
 import platform.MediaKit.AVPlayer.OH_AVPlayer_SetOnInfoCallback
-import platform.MediaKit.AVPlayer.OH_AVPlayer_Create
 import platform.posix.O_RDONLY
 import platform.posix.close
 import platform.posix.fstat

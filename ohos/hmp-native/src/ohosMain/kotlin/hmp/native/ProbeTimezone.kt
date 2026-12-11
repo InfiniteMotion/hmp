@@ -1,8 +1,6 @@
 package hmp.native
 
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
-import kotlin.experimental.ExperimentalNativeApi
-import kotlin.native.CName
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.memScoped
@@ -19,6 +17,8 @@ import platform.posix.time_tVar
 import platform.posix.tm
 import platform.posix.tzset
 import platform.posix.unsetenv
+import kotlin.experimental.ExperimentalNativeApi
+import kotlin.native.CName
 
 /** 一组对照：(TZ 值, epoch, 期望的 localtime 字符串)。tz 为 null 表示不设 TZ。 */
 private class TzCase(val tz: String?, val epoch: Long, val expect: String)
@@ -27,9 +27,8 @@ private fun pad2(n: Int): String = if (n < 10) "0$n" else n.toString()
 
 /** 与 SQL `strftime('%Y-%m-%d %H:%M:%S')` 逐字符同构（不含时区后缀）。 */
 @OptIn(ExperimentalForeignApi::class)
-private fun formatTm(t: tm): String =
-    "${t.tm_year + 1900}-${pad2(t.tm_mon + 1)}-${pad2(t.tm_mday)} " +
-        "${pad2(t.tm_hour)}:${pad2(t.tm_min)}:${pad2(t.tm_sec)}"
+private fun formatTm(t: tm): String = "${t.tm_year + 1900}-${pad2(t.tm_mon + 1)}-${pad2(t.tm_mday)} " +
+    "${pad2(t.tm_hour)}:${pad2(t.tm_min)}:${pad2(t.tm_sec)}"
 
 /**
  * Phase 3 P3-0 时区尖刺 —— 计划见 `.deveco/plans/1796481285829-hidden-wolf.md`。

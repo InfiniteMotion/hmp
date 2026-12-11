@@ -2,13 +2,13 @@ package hmp.native
 
 import com.hearablemusic.player.ui.platform.OhosPlaybackController
 import com.hmp.di.initKoinOhos
-import com.hmp.domain.music.MusicSortKey
 import com.hmp.domain.music.MusicRepository
+import com.hmp.domain.music.MusicSortKey
 import com.hmp.domain.music.SortDirection
-import kotlin.experimental.ExperimentalNativeApi
-import kotlin.native.CName
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlin.experimental.ExperimentalNativeApi
+import kotlin.native.CName
 
 /**
  * P5-2 装机验收：从 Room 取真实曲目 → PlaybackController.playWith →

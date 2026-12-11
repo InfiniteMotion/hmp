@@ -11,10 +11,10 @@ import com.hmp.domain.music.MusicSortKey
 import com.hmp.domain.music.SortDirection
 import com.hmp.domain.playlist.usecase.ManagePlaylistUseCase
 import com.hmp.domain.setting.SettingsRepository
-import kotlin.experimental.ExperimentalNativeApi
-import kotlin.native.CName
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlin.experimental.ExperimentalNativeApi
+import kotlin.native.CName
 
 /**
  * Phase 5 补齐的装机验收：平台层接口是否**真的连上**（不是"编译过"）。

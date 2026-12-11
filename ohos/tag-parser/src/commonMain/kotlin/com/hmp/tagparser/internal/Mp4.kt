@@ -148,14 +148,21 @@ internal object Mp4 {
             }.trim()
             when (itemType) {
                 "©nam" -> title = text()
+
                 "©ART" -> artist = text()
+
                 "©alb" -> album = text()
+
                 "©day" -> year = text()
+
                 "©gen" -> genre = text()
+
                 "©lyr" -> lyrics = text()
+
                 "gnre" -> if (payload.size >= 2) {
                     genre = Id3Genres.nameOrNull((payload.u16beAt(0)) - 1)
                 }
+
                 "trkn" -> if (payload.size >= 4) {
                     val n = payload.u16beAt(2)
                     if (n > 0) {
@@ -167,6 +174,7 @@ internal object Mp4 {
                         track = s
                     }
                 }
+
                 "covr" -> if (albumArt == null && (dataType == 13 || dataType == 14 || payload.isNotEmpty())) {
                     albumArt = payload
                 }
@@ -271,15 +279,12 @@ internal object Mp4 {
         }
     }
 
-    private fun u32beAt(b: ByteArray, i: Int): Long =
-        ((b[i].toLong() and 0xFF) shl 24) or ((b[i + 1].toLong() and 0xFF) shl 16) or
-            ((b[i + 2].toLong() and 0xFF) shl 8) or (b[i + 3].toLong() and 0xFF)
+    private fun u32beAt(b: ByteArray, i: Int): Long = ((b[i].toLong() and 0xFF) shl 24) or ((b[i + 1].toLong() and 0xFF) shl 16) or
+        ((b[i + 2].toLong() and 0xFF) shl 8) or (b[i + 3].toLong() and 0xFF)
 
-    private fun u64beAt(b: ByteArray, i: Int): Long =
-        (u32beAt(b, i) shl 32) or u32beAt(b, i + 4)
+    private fun u64beAt(b: ByteArray, i: Int): Long = (u32beAt(b, i) shl 32) or u32beAt(b, i + 4)
 
-    private fun ByteArray.u16beAt(i: Int): Int =
-        ((this[i].toInt() and 0xFF) shl 8) or (this[i + 1].toInt() and 0xFF)
+    private fun ByteArray.u16beAt(i: Int): Int = ((this[i].toInt() and 0xFF) shl 8) or (this[i + 1].toInt() and 0xFF)
 
     private fun String.nonEmptyOrNull(): String? = takeIf { it.isNotEmpty() }
 }

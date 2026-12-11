@@ -1,7 +1,5 @@
 package com.hmp.data.util
 
-import kotlin.io.encoding.Base64
-import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.CPointerVar
 import kotlinx.cinterop.CValue
@@ -20,7 +18,6 @@ import kotlinx.cinterop.toKString
 import kotlinx.cinterop.useContents
 import kotlinx.cinterop.usePinned
 import kotlinx.cinterop.value
-import platform.UniversalKeystoreKit.HuksKeyApi.OH_Huks_DeleteKeyItem
 import platform.UniversalKeystoreKit.HuksKeyApi.OH_Huks_FinishSession
 import platform.UniversalKeystoreKit.HuksKeyApi.OH_Huks_GenerateKeyItem
 import platform.UniversalKeystoreKit.HuksKeyApi.OH_Huks_InitSession
@@ -50,6 +47,8 @@ import platform.UniversalKeystoreKit.HuksTypeApi.OH_Huks_ParamSet
 import platform.UniversalKeystoreKit.HuksTypeApi.OH_Huks_Result
 import platform.posix.getentropy
 import platform.posix.memcpy
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
 
 /** HUKS 里的密钥别名。密钥永不离开 HUKS（不落沙箱文件，区别于 iOS 的 R10 债）。 */
 private const val KEY_ALIAS = "hmp.settings.v1"
@@ -180,7 +179,8 @@ private fun huksGcm(encrypting: Boolean, iv: ByteArray, data: ByteArray, tag: By
                 val genParams = allocArray<OH_Huks_Param>(6)
                 setUint(paramAt(genParams, 0), OH_HUKS_TAG_ALGORITHM.toUInt(), OH_HUKS_ALG_AES.toUInt())
                 setUint(
-                    paramAt(genParams, 1), OH_HUKS_TAG_PURPOSE.toUInt(),
+                    paramAt(genParams, 1),
+                    OH_HUKS_TAG_PURPOSE.toUInt(),
                     OH_HUKS_KEY_PURPOSE_ENCRYPT.toUInt() or OH_HUKS_KEY_PURPOSE_DECRYPT.toUInt(),
                 )
                 setUint(paramAt(genParams, 2), OH_HUKS_TAG_KEY_SIZE.toUInt(), 256u)
@@ -191,8 +191,11 @@ private fun huksGcm(encrypting: Boolean, iv: ByteArray, data: ByteArray, tag: By
 
                 val rExist = OH_Huks_IsKeyItemExist(aliasBlob.ptr, genParamSet)
                 when (rExist.useContents { errorCode }) {
-                    0 -> Unit // 已存在，直接用
+                    0 -> Unit
+
+                    // 已存在，直接用
                     HUKS_NOT_EXIST -> chk(OH_Huks_GenerateKeyItem(aliasBlob.ptr, genParamSet, null), "GenerateKeyItem")
+
                     else -> error("IsKeyItemExist: code=${rExist.useContents { errorCode }}")
                 }
                 return genParamSet

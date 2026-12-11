@@ -1,9 +1,9 @@
 package com.hmp.platform
 
-import kotlin.concurrent.Volatile
 import kotlinx.cinterop.ExperimentalForeignApi
 import platform.posix.setenv
 import platform.posix.tzset
+import kotlin.concurrent.Volatile
 
 /**
  * ohos 平台上下文的唯一入口：启动注入的时区 ID 与系统语言。

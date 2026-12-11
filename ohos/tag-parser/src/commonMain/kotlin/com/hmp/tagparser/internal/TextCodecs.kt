@@ -7,8 +7,12 @@ internal object TextCodecs {
     fun decodeId3Text(raw: ByteArray, encoding: Int): String {
         val text = when (encoding) {
             0 -> latin1(raw)
-            1 -> utf16(raw, bigEndian = null) // 带 BOM，无 BOM 按 LE（规范如此）
+
+            1 -> utf16(raw, bigEndian = null)
+
+            // 带 BOM，无 BOM 按 LE（规范如此）
             2 -> utf16(raw, bigEndian = true)
+
             else -> raw.decodeToString() // 3 = UTF-8；残值容错也走 UTF-8
         }
         return cleanText(text)

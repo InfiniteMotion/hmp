@@ -9,9 +9,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.flow.StateFlow
 
 /**
  * Phase 4：`PlaybackController` 的 ohos 实现。
@@ -191,7 +191,11 @@ object OhosPlaybackController : PlaybackController {
 
     private fun playCurrent() {
         val idx = _currentIndex.value
-        if (idx in queue.indices) playAtIndex(idx) else if (queue.isNotEmpty()) playAtIndex(0)
+        if (idx in queue.indices) {
+            playAtIndex(idx)
+        } else if (queue.isNotEmpty()) {
+            playAtIndex(0)
+        }
     }
 
     /** 从队列指定下标装载并播放（单协程内同步执行）。 */

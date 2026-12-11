@@ -6,14 +6,14 @@ import com.hearablemusic.player.ui.platform.OhosPlaybackDeps
 import com.hmp.domain.music.MusicRepository
 import com.hmp.domain.music.MusicSortKey
 import com.hmp.domain.music.SortDirection
-import kotlin.experimental.ExperimentalNativeApi
-import kotlin.native.CName
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import platform.AVSessionKit.OHAVSession.CONTROL_CMD_PAUSE
 import platform.AVSessionKit.OHAVSession.CONTROL_CMD_PLAY
 import platform.AVSessionKit.OHAVSession.CONTROL_CMD_PLAY_NEXT
 import platform.AVSessionKit.OHAVSession.CONTROL_CMD_PLAY_PREVIOUS
+import kotlin.experimental.ExperimentalNativeApi
+import kotlin.native.CName
 
 /**
  * P5 收口装机验收：通知栏命令回调是否真的可用。

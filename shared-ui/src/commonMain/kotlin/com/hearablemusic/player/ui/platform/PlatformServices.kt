@@ -81,8 +81,7 @@ interface FilePickerService {
      * 约定：[MusicImportEvent.Progress] 可 0..N 次；[MusicImportEvent.Finished] **恰好一次**
      * （用户取消也发，`result` 为空）。仅 [supportsMusicFileImport] 为 true 时有意义。
      */
-    fun pickMusicFiles(onEvent: (MusicImportEvent) -> Unit) =
-        onEvent(MusicImportEvent.Finished(MusicImportResult()))
+    fun pickMusicFiles(onEvent: (MusicImportEvent) -> Unit) = onEvent(MusicImportEvent.Finished(MusicImportResult()))
 }
 
 /**

@@ -35,8 +35,11 @@ internal object Wav {
                         if (sr > 0) sampleRate = sr
                         if (br > 0) byteRate = br
                     }
+
                     "data" -> if (size > 0) dataBytes = size.toLong()
+
                     "LIST" -> listInfo = readListInfo(bytes, body, body + size) ?: listInfo
+
                     "id3 ", "ID3 " -> {
                         val tag = Id3v2.parse(bytes.copyOfRange(body, body + size)) ?: break
                         if (tag.tags.title != null || tag.tags.lyrics != null || tag.tags.albumArt != null ||

@@ -4,10 +4,10 @@ import com.hmp.data.database.AppDatabase
 import com.hmp.data.database.OhosAppPaths
 import com.hmp.di.initKoinOhos
 import com.hmp.domain.music.MusicRepository
-import kotlin.experimental.ExperimentalNativeApi
-import kotlin.native.CName
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlin.experimental.ExperimentalNativeApi
+import kotlin.native.CName
 
 /**
  * P3-5 曲库扫描入口：ArkTS 侧把文件拷进沙箱后调用，走与三端同源的
@@ -27,38 +27,36 @@ import kotlinx.coroutines.runBlocking
  */
 @OptIn(ExperimentalNativeApi::class)
 @CName("hmpScanLibrary")
-fun hmpScanLibrary(): String {
-    return try {
-        val koin = initKoinOhos()
-        runBlocking {
-            val db = koin.get<AppDatabase>()
-            val musicDao = db.musicDao()
-            val extraDao = db.musicExtraDao()
-            val before = musicDao.getMusicCount().first()
+fun hmpScanLibrary(): String = try {
+    val koin = initKoinOhos()
+    runBlocking {
+        val db = koin.get<AppDatabase>()
+        val musicDao = db.musicDao()
+        val extraDao = db.musicExtraDao()
+        val before = musicDao.getMusicCount().first()
 
-            val scan = koin.get<MusicRepository>().loadMusicFromDevice()
-            check(scan.isSuccess) { "loadMusicFromDevice failed: ${scan.exceptionOrNull()?.message}" }
+        val scan = koin.get<MusicRepository>().loadMusicFromDevice()
+        check(scan.isSuccess) { "loadMusicFromDevice failed: ${scan.exceptionOrNull()?.message}" }
 
-            val after = musicDao.getMusicCount().first()
-            val musicDir = "${OhosAppPaths.require()}/music/"
-            val imported = StringBuilder()
-            var importedCount = 0
-            for (id in musicDao.getAllActiveIds()) {
-                val m = musicDao.getMusicById(id).first() ?: continue
-                if (!m.path.startsWith(musicDir)) continue
-                importedCount++
-                if (importedCount > 3) continue
-                val e = extraDao.getExtraById(id)
-                imported.append(
-                    "[t=${m.title}|a=${m.artist}|d=${m.duration}|br=${e?.bitRate}|" +
-                        "sr=${e?.sampleRate}|fmt=${e?.format}|cover=${m.albumArtUri.isNotEmpty()}] ",
-                )
-            }
-
-            "SCAN-OK: library=$after added=${after - before} (before=$before) " +
-                "importedPath=$importedCount tags=${if (imported.isEmpty()) "none" else imported.toString()}"
+        val after = musicDao.getMusicCount().first()
+        val musicDir = "${OhosAppPaths.require()}/music/"
+        val imported = StringBuilder()
+        var importedCount = 0
+        for (id in musicDao.getAllActiveIds()) {
+            val m = musicDao.getMusicById(id).first() ?: continue
+            if (!m.path.startsWith(musicDir)) continue
+            importedCount++
+            if (importedCount > 3) continue
+            val e = extraDao.getExtraById(id)
+            imported.append(
+                "[t=${m.title}|a=${m.artist}|d=${m.duration}|br=${e?.bitRate}|" +
+                    "sr=${e?.sampleRate}|fmt=${e?.format}|cover=${m.albumArtUri.isNotEmpty()}] ",
+            )
         }
-    } catch (t: Throwable) {
-        "SCAN-FAIL[${t::class.simpleName}]: ${t.message ?: t::class.simpleName}"
+
+        "SCAN-OK: library=$after added=${after - before} (before=$before) " +
+            "importedPath=$importedCount tags=${if (imported.isEmpty()) "none" else imported.toString()}"
     }
+} catch (t: Throwable) {
+    "SCAN-FAIL[${t::class.simpleName}]: ${t.message ?: t::class.simpleName}"
 }

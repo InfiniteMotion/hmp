@@ -1123,6 +1123,56 @@ fun pickMusicFiles(onEvent: (MusicImportEvent) -> Unit)   // Progress 0..N 次�
 
 ---
 
+## Phase 6 — 索引、静态闸门与发版边界收口（2026-12-11）
+
+### 决议与边界
+
+用户确认三项：① 文档只做最小索引收口，不改 `AGENTS.md` / `ROADMAP.md` / `DEVELOP.md` 的叙述；② 静态闸门只在本地纳管 ohos，保留 TODO R44「CI 先放着」，不动 `.github/workflows/**`；③ 鸿蒙不进发版链，保持独立版本 `1.0.0` / `1000000`，源码自构建、无预编译 HAP。
+
+### 改动与实测
+
+| 项 | 结果 |
+|---|---|
+| 文档索引 | `docs/README.md` 三层入口（一句话分工 / 活跃文档 / 目录树）+ 命名约定补“平台开发线不占版本线名额”；`README.md` 项目文档段加两个链接。4 份改动文档的相对链接扫描 0 断链 |
+| `checkDesignTokens` | `scripts/check-design-tokens.py` 的 `SRC_GATE_ROOTS` 增加 `ohos/shared-ui-ohos/src`、`shared-ohos/src`、`hmp-native/src`、`shared-ui-smoke/src`、`tag-parser/src`；不含 vendored `:room-runtime-ohos`。`--self-test` 20/20，`./gradlew checkDesignTokens` 354 文件 / 0 违规 |
+| ktlint | 首跑暴露 470 处存量违规：vendored Room 310 / tag-parser 70 / hmp-native 54 / shared-ohos 18 / shared-ui-ohos 16 / shared-ui commonMain 2。`./ktlint format` 自动修复非 vendored 部分（53 文件）；`.editorconfig` 新增 `[ohos/room-runtime-ohos/**/*.kt] ktlint_standard = disabled` 窄豁免。`./ktlint check` 全绿 |
+| 资源同源 | 新增 `:hmp-native:checkOhosComposeResourcesSync`：比较 preparedResources 与 rawfile 的相对路径 + md5，**不依赖** `syncOhosComposeResources`，才能发现只跑 hvigor 的陈旧副本。同源通过（154 文件）；人为给 `angry.webp` 追加 1 字节后检查失败并提示 `prepareOhos`，恢复后重新通过 |
+| Room 版本 | 新增 `scripts/check-ohos-room-version.py --check`，三处检查点统一 `2.8.3`；把 `:shared-ohos` 依赖字面量从 `2.8.5` 订正为 `2.8.3`（substitution 按 module 匹配，构建能过但字面量误导）。人为改成 `9.9.9` 后脚本退出 1，恢复后退出 0 |
+| 工作区 | 还原与本线无关的 `shared-ios/shared_ios.podspec` 反斜杠改动（R46 另案）；保留 `.gitignore` 的 `.openidea/` 与 `.screenshots/` 忽略 |
+
+### 坑
+
+| # | 现象 | 根因 | 修正 |
+|---|---|---|---|
+| 1 | Gradle 脚本报 `Unresolved reference 'security'` 与 `'it'` | Kotlin DSL 脚本没有默认导入 `java.security`；第一个错误连带让 lambda 类型推断失败 | 顶部 `import java.security.MessageDigest`，改用 `MessageDigest.getInstance("MD5")` |
+| 2 | `cmd /c ktlint.bat check` 只打印 cmd 横幅、看似通过 | wrapper 在 Git Bash 下直接 `./ktlint` 才是真实入口；`.bat` 路径调用没跑到 jar | 统一用 `./ktlint check` / `./ktlint format` |
+| 3 | ktlint 存量违规 470 处，其中 310 在 vendored Room | Phase 5 之前 CI 不跑编译也不跑本地 ktlint，ohos 源集虽被 glob 覆盖但从未收敛 | 非 vendored 代码直接格式化；vendored Room 用 path-specific `.editorconfig` 豁免，不改全局规则 |
+| 4 | Python 子进程以 `./ohos/gradlew.bat` 启动报「'.' 不是内部或外部命令」 | Windows 下 `subprocess` 需要绝对 `.bat` 路径 | `Path('ohos/gradlew.bat').resolve()` 后再调用 |
+
+### Room 源码手动刷新步骤（自动解包刻意不做）
+
+1. 在 `gradle/libs.versions.toml` 读 `roomVersion`（当前 `2.8.3`）。
+2. 从 Gradle 缓存找到对应版本的 `room-runtime-*-sources.jar` 与 `room-common-*-sources.jar`（构建机路径各异，不写死进仓库）。
+3. 按 `ohos/room-runtime-ohos/build.gradle.kts` 顶部注释的文件分布解包覆盖 `commonMain` / `ohosMain`，保留 Apache 2.0 文件头。
+4. 同步更新该 build 文件的快照版本注释与 `ohos/shared-ohos/build.gradle.kts` 的 `androidx.room:room-runtime:<version>` 字面量。
+5. 跑 `python scripts/check-ohos-room-version.py --check` 与双 ABI 编译；漂移脚本只挡版本不一致，不保证源码内容逐字正确，内容正确性靠编译 + 18 DAO 自测回归。
+
+### HAP 构建回归
+
+```powershell
+$env:JAVA_HOME = "C:\Program Files\Java\jdk-21.0.10"
+$env:DEVECO_SDK_HOME = "D:\Huawei\DevEco Studio\sdk"
+./gradlew.bat -p ohos :hmp-native:prepareOhos --console=plain
+```
+
+**实测**：`prepareOhos` BUILD SUCCESSFUL（22m20s，45 tasks / 21 executed），`linkDebugSharedOhosArm64` 与 `linkDebugSharedOhosX64` 均通过；产物 `build/bin/ohosArm64/debugShared/libhmpmain.so` 177 MB、`ohosX64` 165 MB，并已复制到 `entry/libs/arm64-v8a/` 与 `entry/libs/x86_64/`。注意 `entry/build-profile.json5` 的 `abiFilters` 仍为 `["x86_64"]`，所以本次 HAP 只打 x86_64；arm64 要等真机签名交付时再加回过滤器，且必须先确认 `.so` 已在 libs 目录，否则 `BuildNativeWithNinja` 会失败。
+
+hvigor `assembleHap` BUILD SUCCESSFUL（47.9s，33 tasks / 22 executed），只有 ArkTS deprecated / throw 警告和无 signingConfigs 的跳过签名警告。产物 `entry-default-unsigned.hap` 167,784,234 B；HAP 内 14 个 `.cvr` 全部 LF，`values/strings.commonMain.cvr` 811 行；HAP 内 154 个 compose rawfile 条目与本地 rawfile 逐字节一致（md5 全匹配），确认资源同源检查与打包链路闭合。
+
+**装机未完成**：`hdc list targets` 为 `[Empty]`，本次没有可用模拟器，因此 `hdc install -r` / `aa start` / 首帧截图未执行；UI 上屏沿用 2026-12-09 已验证证据。下次模拟器在线时需补跑装机，并确认日志无 `Invalid symbol` / `captured in composition`。
+
+---
+
 ## 变更记录
 
 | 日期 | 变更 |
@@ -1144,3 +1194,4 @@ fun pickMusicFiles(onEvent: (MusicImportEvent) -> Unit)   // Progress 0..N 次�
 | 2026-12-09 | **Phase 5 补齐：平台层接口全面接线**（点检发现 A 死入口 / B 假实现 / C 壳配置 / D 触觉 / E 启动顺序五类缺口）。新增 `OhosPlaybackDeps` 注入点（收藏真落库 = 心动歌单增删，与 Android 同款；标签 / 歌词从库读；定时器本地倒计时）；`OhosPlatformServicesBridge` 升级为**通用请求队列**（7 种类型 + token + SOH 字段），导出由 pick 专用对换成 `hmpTakeRequest` / `hmpPostRequest`，ArkTS 新增 `RequestUtil.ets`（PhotoViewPicker / DocumentViewPicker / 隐式 Want 分享）；`module.json5` 补 `backgroundModes` + 两个权限，`EntryAbility` 补沉浸式与长时任务；`OhosHaptics` 直连 NDK vibrator；`Index.ets` 修正启动顺序（`hmpComposeDemo` 移到 `hmpStart` 之后）。新增 `hmpPlatformBridgeSelfTest`（deps + 桥闭环 + 收藏落库 + 定时器）。记录 5 个 SDK 实证坑（`startBackgroundRunning` 改名 / PhotoViewPicker deprecated / 无 ShareKit 改隐式 Want / 音乐白名单挡住非音频 / 五处桥面）。**全部未编译未装机**，风险集中在 `EntryAbility` 与 `RequestUtil` 的 ArkTS API 形态。 |
 | 2026-12-09 | **Phase 5 补齐二：多文件导入反馈**（用户提出）。修前四条：拷贝跑 UI 线程 / 导入阶段零反馈 / 失败静默 / 上限 50。**经用户同意破例改 `shared-ui` 主构建**：`pickMusicFiles` 由 `onResult: (List<String>) -> Unit` 改为事件化 `onEvent: (MusicImportEvent) -> Unit`（新增 `MusicImportResult` + `Progress` / `Finished`）；设置页加进度条、结果行与失败原因；新增三个字符串键（values + values-zh）。Android / Desktop 走默认实现零行为变化；iOS 保留旧桥（Swift 零改动）+ 新增可选事件桥；ohos 新增 `hmpPostImportProgress` / `hmpPostImportResult` 导出 + `importMusicFilesAsync`（Promise 版逐 chunk IO，保留短读与 size 校验）+ 上限 200。坑：加参数后尾随 lambda 绑错（4 处）。已验证主构建 Desktop 编译 + ohos x64 链接 + 打包；**装机验证因模拟器 hdc 通道断开未完成**。 |
 | 2026-12-09 | **修白屏：rawfile 资源与访问器错位**（本次复现）。改了 `strings.xml` 后 Gradle 重新生成了访问器与 cvr（810 条），但 `entry/src/main/resources/rawfile/composeResources` 仍是 12-07 手动拷入的 **807 条旧副本** —— 运行时按新 `offset/size` 去切旧字节，切出坏 base64，首帧 `Invalid symbol '<c>' at index 8` 白屏（与 12-07 的 CRLF 坑同源：都破坏「字节区间读取」的前提）。**根治**：新增 Gradle 任务 `:hmp-native:syncOhosComposeResources`（`Sync`，依赖 `:shared-ui-ohos:prepareComposeResourcesTaskForCommonMain`，挂到 `prepareOhos`），把 preparedResources 自动同步进 rawfile；rawfile 改为构建生成物，加 `.gitignore` + `git rm -r --cached`（154 文件）。验证：删掉 rawfile 后任务 5s 重建；重编 + 打包 + 装机恢复上屏（cvr 810 行、LF、与 accessor 同源）。**流程约束：鸿蒙构建必须先跑 Gradle（`prepareOhos` 或 `syncOhosComposeResources`）再 `hvigor assembleHap`，不许只跑 hvigor。** **本条同时订正上面两条历史记录的「装机待验 / hdc 通道断开」：当日晚些时候 hdc 恢复，装机与 UI 上屏已验证通过；仍待验只剩 arm64 / release / 真实曲目自测 / 导入反馈交互 / 人工项。** |
+| 2026-12-11 | **Phase 6 收口**。最小文档索引同步；`checkDesignTokens` 纳入 ohos 非 vendored 源，ktlint 470 处存量违规收敛（vendored Room 窄豁免）；新增资源同源检查与 Room 版本漂移检查；发版链不扩展、CI 维持 R44。详见上方 Phase 6 一节。 |

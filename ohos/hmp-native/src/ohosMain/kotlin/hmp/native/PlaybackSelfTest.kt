@@ -1,8 +1,6 @@
 package hmp.native
 
 import com.hmp.data.database.OhosAppPaths
-import kotlin.experimental.ExperimentalNativeApi
-import kotlin.native.CName
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.IntVar
 import kotlinx.cinterop.UIntVar
@@ -10,7 +8,6 @@ import kotlinx.cinterop.alloc
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.value
-import platform.MediaKit.AVPlayer.AV_PLAYING
 import platform.MediaKit.AVPlayer.OH_AVPlayer_Create
 import platform.MediaKit.AVPlayer.OH_AVPlayer_GetCurrentTime
 import platform.MediaKit.AVPlayer.OH_AVPlayer_GetDuration
@@ -21,12 +18,14 @@ import platform.MediaKit.AVPlayer.OH_AVPlayer_Release
 import platform.MediaKit.AVPlayer.OH_AVPlayer_SetFDSource
 import platform.MediaKit.AVPlayer.OH_AVPlayer_SetURLSource
 import platform.posix.O_RDONLY
+import platform.posix.access
 import platform.posix.close
 import platform.posix.fstat
 import platform.posix.open
-import platform.posix.access
 import platform.posix.stat
 import platform.posix.usleep
+import kotlin.experimental.ExperimentalNativeApi
+import kotlin.native.CName
 
 /**
  * P5-1 装机验收：证明 K/N → NDK `libavplayer.so` 直连可用。

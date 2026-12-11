@@ -9,12 +9,12 @@ import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.Canvas
 import org.jetbrains.skia.Image
 import org.jetbrains.skia.ImageInfo
+import platform.posix.SEEK_END
+import platform.posix.SEEK_SET
 import platform.posix.fclose
 import platform.posix.fopen
 import platform.posix.fread
 import platform.posix.fseek
-import platform.posix.SEEK_END
-import platform.posix.SEEK_SET
 
 /**
  * Phase 4：`AlbumArtPixelsLoader` 的 ohos 实现（与 iOS/desktop 同构）。

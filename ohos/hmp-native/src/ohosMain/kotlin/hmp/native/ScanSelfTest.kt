@@ -6,13 +6,10 @@ import com.hmp.data.util.CoverArtStore
 import com.hmp.data.util.stableIdFor
 import com.hmp.di.initKoinOhos
 import com.hmp.domain.music.MusicRepository
-import kotlin.experimental.ExperimentalNativeApi
-import kotlin.native.CName
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.memScoped
-import kotlinx.cinterop.pointed
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.usePinned
 import kotlinx.coroutines.flow.first
@@ -26,6 +23,8 @@ import platform.posix.fopen
 import platform.posix.fwrite
 import platform.posix.mkdir
 import platform.posix.stat
+import kotlin.experimental.ExperimentalNativeApi
+import kotlin.native.CName
 
 /**
  * P3-4 装机验收（plan：hdc 推样本进沙箱 → 扫描 → 入库字段核对）。
@@ -198,8 +197,13 @@ private fun buildSamples(): Triple<List<Sample>, List<Expected>, List<String>> {
             4,
             vorbisComment(
                 listOf(
-                    "TITLE=Flac Title", "ARTIST=Flac Artist", "ALBUM=Flac Album",
-                    "DATE=2025", "GENRE=Jazz", "TRACKNUMBER=7", "LYRICS=flac lyrics body",
+                    "TITLE=Flac Title",
+                    "ARTIST=Flac Artist",
+                    "ALBUM=Flac Album",
+                    "DATE=2025",
+                    "GENRE=Jazz",
+                    "TRACKNUMBER=7",
+                    "LYRICS=flac lyrics body",
                 ),
             ),
         ),
@@ -296,8 +300,7 @@ private fun syncsafe(n: Int): ByteArray = byteArrayOf(
     (n and 0x7F).toByte(),
 )
 
-private fun padTo(bytes: ByteArray, totalSize: Int): ByteArray =
-    if (bytes.size >= totalSize) bytes else concat(bytes, ByteArray(totalSize - bytes.size))
+private fun padTo(bytes: ByteArray, totalSize: Int): ByteArray = if (bytes.size >= totalSize) bytes else concat(bytes, ByteArray(totalSize - bytes.size))
 
 // ── ID3 / MPEG ──
 
@@ -306,39 +309,30 @@ private fun id3v24Tag(vararg frames: ByteArray): ByteArray {
     return concat(ascii("ID3"), byteArrayOf(4, 0, 0), syncsafe(body.size), body)
 }
 
-private fun frame24(id: String, data: ByteArray): ByteArray =
-    concat(ascii(id), syncsafe(data.size), byteArrayOf(0, 0), data)
+private fun frame24(id: String, data: ByteArray): ByteArray = concat(ascii(id), syncsafe(data.size), byteArrayOf(0, 0), data)
 
-private fun id3Text(encoding: Int, text: String): ByteArray =
-    concat(byteArrayOf(encoding.toByte()), ascii(text))
+private fun id3Text(encoding: Int, text: String): ByteArray = concat(byteArrayOf(encoding.toByte()), ascii(text))
 
-private fun usltData(text: String): ByteArray =
-    concat(byteArrayOf(0), ascii("eng"), byteArrayOf(0), ascii(text))
+private fun usltData(text: String): ByteArray = concat(byteArrayOf(0), ascii("eng"), byteArrayOf(0), ascii(text))
 
-private fun apicData(cover: ByteArray): ByteArray =
-    concat(byteArrayOf(0), ascii("image/jpeg"), byteArrayOf(0), byteArrayOf(3), byteArrayOf(0), cover)
+private fun apicData(cover: ByteArray): ByteArray = concat(byteArrayOf(0), ascii("image/jpeg"), byteArrayOf(0), byteArrayOf(3), byteArrayOf(0), cover)
 
 private val MPEG1_L3_128K_44100 = byteArrayOf(0xFF.toByte(), 0xFB.toByte(), 0x90.toByte(), 0x00.toByte())
 
-private fun cbrAudio(totalAudioBytes: Int): ByteArray =
-    concat(MPEG1_L3_128K_44100, ByteArray(totalAudioBytes - 4))
+private fun cbrAudio(totalAudioBytes: Int): ByteArray = concat(MPEG1_L3_128K_44100, ByteArray(totalAudioBytes - 4))
 
 // ── MP4 ──
 
-private fun mp4Box(type: String, payload: ByteArray): ByteArray =
-    concat(u32be((payload.size + 8).toLong()), ascii(type), payload)
+private fun mp4Box(type: String, payload: ByteArray): ByteArray = concat(u32be((payload.size + 8).toLong()), ascii(type), payload)
 
-private fun mp4Box(type: ByteArray, payload: ByteArray): ByteArray =
-    concat(u32be((payload.size + 8).toLong()), type, payload)
+private fun mp4Box(type: ByteArray, payload: ByteArray): ByteArray = concat(u32be((payload.size + 8).toLong()), type, payload)
 
-private fun mp4FullBox(type: String, payload: ByteArray): ByteArray =
-    mp4Box(type, concat(byteArrayOf(0, 0, 0, 0), payload))
+private fun mp4FullBox(type: String, payload: ByteArray): ByteArray = mp4Box(type, concat(byteArrayOf(0, 0, 0, 0), payload))
 
-private fun mp4IlstItem(suffix: String, text: String): ByteArray =
-    mp4Box(
-        byteArrayOf(0xA9.toByte()) + ascii(suffix),
-        mp4Box("data", concat(u32be(1), u32be(0), ascii(text))),
-    )
+private fun mp4IlstItem(suffix: String, text: String): ByteArray = mp4Box(
+    byteArrayOf(0xA9.toByte()) + ascii(suffix),
+    mp4Box("data", concat(u32be(1), u32be(0), ascii(text))),
+)
 
 private fun mp4aEntry(): ByteArray {
     val entryBody = concat(
@@ -370,13 +364,14 @@ private fun esdsBox(): ByteArray {
 
 // ── FLAC / Vorbis ──
 
-private fun flacBlock(last: Boolean, type: Int, body: ByteArray): ByteArray =
-    concat(byteArrayOf(((if (last) 0x80 else 0) or type).toByte()), u24be(body.size), body)
+private fun flacBlock(last: Boolean, type: Int, body: ByteArray): ByteArray = concat(byteArrayOf(((if (last) 0x80 else 0) or type).toByte()), u24be(body.size), body)
 
 private fun flacStreamInfo(sampleRate: Int, channels: Int, bps: Int, totalSamples: Long): ByteArray {
     val out = ByteArray(34)
-    out[0] = 0x10; out[1] = 0x00
-    out[2] = 0x10; out[3] = 0x00
+    out[0] = 0x10
+    out[1] = 0x00
+    out[2] = 0x10
+    out[3] = 0x00
     val bits = (sampleRate.toLong() shl 44) or ((channels - 1).toLong() shl 41) or
         ((bps - 1).toLong() shl 36) or (totalSamples - 1)
     for (i in 0 until 8) out[10 + i] = ((bits shr (56 - 8 * i)) and 0xFF).toByte()
@@ -418,19 +413,18 @@ private fun vorbisIdPacket(channels: Int, sampleRate: Int, nominalBps: Int): Byt
     u32le(0), u32le(nominalBps.toLong()), u32le(0), byteArrayOf(0xB8.toByte()),
 )
 
-private fun vorbisCommentPacket(entries: List<String>): ByteArray =
-    concat(byteArrayOf(3), ascii("vorbis"), vorbisComment(entries))
+private fun vorbisCommentPacket(entries: List<String>): ByteArray = concat(byteArrayOf(3), ascii("vorbis"), vorbisComment(entries))
 
-private fun opusHeadPacket(channels: Int, inputRate: Int): ByteArray =
-    concat(ascii("OpusHead"), byteArrayOf(1, channels.toByte()), u16le(312), u32le(inputRate.toLong()), u16le(0), byteArrayOf(0))
+private fun opusHeadPacket(channels: Int, inputRate: Int): ByteArray = concat(ascii("OpusHead"), byteArrayOf(1, channels.toByte()), u16le(312), u32le(inputRate.toLong()), u16le(0), byteArrayOf(0))
 
-private fun opusTagsPacket(entries: List<String>): ByteArray =
-    concat(ascii("OpusTags"), vorbisComment(entries))
+private fun opusTagsPacket(entries: List<String>): ByteArray = concat(ascii("OpusTags"), vorbisComment(entries))
 
 // ── wav ──
 
 private fun wavChunk(id: String, payload: ByteArray): ByteArray = concat(
-    ascii(id), u32le(payload.size.toLong()), payload,
+    ascii(id),
+    u32le(payload.size.toLong()),
+    payload,
     if (payload.size % 2 == 1) byteArrayOf(0) else ByteArray(0),
 )
 

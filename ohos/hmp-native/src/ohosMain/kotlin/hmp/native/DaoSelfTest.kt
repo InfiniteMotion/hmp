@@ -14,7 +14,6 @@ import com.hmp.data.database.OhosAppPaths
 import com.hmp.data.database.PlaybackHistory
 import com.hmp.data.database.Playlist
 import com.hmp.data.database.TokenLedgerEntry
-import com.hmp.data.database.UserInfo
 import com.hmp.data.database.UserProfileEvidenceEntity
 import com.hmp.data.database.UserProfileNarrativeEntity
 import com.hmp.data.database.UserProfilePortraitEntity
@@ -22,11 +21,11 @@ import com.hmp.data.database.getDatabaseBuilder
 import com.hmp.data.database.getRoomDatabase
 import com.hmp.data.database.myenum.LabelCategory
 import com.hmp.data.database.myenum.LabelName
-import kotlin.experimental.ExperimentalNativeApi
-import kotlin.native.CName
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import platform.posix.remove
+import kotlin.experimental.ExperimentalNativeApi
+import kotlin.native.CName
 
 /**
  * Phase 2 其余 18 个 DAO 的**业务级**验证（PlaylistDao 已由 [hmpDbSelfTest] 端到端覆盖）。

@@ -13,8 +13,7 @@ import okio.Path.Companion.toPath
  * `context.filesDir`）。okio 走 B 线 ohos 变体（`3.17.0-0.1.0-07`，依赖树已核实）。
  */
 actual object DataStoreFactory {
-    actual fun create(): DataStore<Preferences> =
-        PreferenceDataStoreFactory.createWithPath(
-            produceFile = { OhosAppPaths.require().toPath() / "player_preferences.preferences_pb" },
-        )
+    actual fun create(): DataStore<Preferences> = PreferenceDataStoreFactory.createWithPath(
+        produceFile = { OhosAppPaths.require().toPath() / "player_preferences.preferences_pb" },
+    )
 }

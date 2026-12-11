@@ -5,7 +5,7 @@
 | 开发线 | `feature/harmonyos`（本地分支，未 push） |
 | base | `b9e2b764` — `Merge pull request #49 from InfiniteMotion/release/7.7.1` |
 | 路线 | **B 线**（HarmonyOS Kotlin `2.4.21-0.2.0-03` + Compose `1.12.2-0.2.0-07`） |
-| 进度 | Phase 0-5 ✅ · **Phase 5 收口 + 补齐 + 补齐二 + 白屏根治**：上屏 / 播放引擎 / AVSession 命令回调 / EOS 自动切歌 / 平台层接口全面接线 / 多文件导入反馈（进度 + 结果 + 失败原因，上限 200）/ **Compose 资源自动同步（rawfile 生成物已移出 git）**；主构建 Desktop 编译 + ohos x64 链接 + 打包 + **模拟器装机上屏已过**（2026-12-09，hdc 恢复，cvr 810 行与 accessor 同源，日志无 composition 异常）；**待验：arm64、release 链接、真实曲目重跑 ctrl/avSession 自测、导入反馈 UI 交互、通知栏真实点击 / 分享面板 / 触觉人工项** |
+| 进度 | Phase 0-6 ✅ · Phase 7 未开始（测试发现 → 分析 → 修复）· **Phase 5 收口 + 补齐 + 补齐二 + 白屏根治**：上屏 / 播放引擎 / AVSession 命令回调 / EOS 自动切歌 / 平台层接口全面接线 / 多文件导入反馈（进度 + 结果 + 失败原因，上限 200）/ **Compose 资源自动同步（rawfile 生成物已移出 git）**；主构建 Desktop 编译 + ohos x64 链接 + 打包 + **模拟器装机上屏已过**（2026-12-09，hdc 恢复，cvr 810 行与 accessor 同源，日志无 composition 异常）；**arm64 链接已完成（HAP 仍 x86_64 only）；待验：release 链接、真实曲目重跑 ctrl/avSession 自测、导入反馈 UI 交互、通知栏真实点击 / 分享面板 / 触觉人工项、真机签名与装机回归** |
 | 实践记录 | [practice.md](practice.md) |
 | 关联 | [AGENTS.md](../../AGENTS.md) §九分支策略、[docs/README.md](../README.md) 文档约定 |
 
@@ -321,11 +321,33 @@ Room 出 ohos 变体后：**删 `:room-runtime-ohos` 模块 → 删 substitution
 
 **注意**：7.7 比例布局体系与底栏恒 48dp 不依赖 Android 专有 API，对鸿蒙 UI 有利。
 
-### Phase 6 — 资源、发版链与门禁
+### Phase 6 — 资源、发版链与门禁（✅ 收口，2026-12-11）
 
-**动作**：composeResources 走 rawfile（12 语言 + 图标）；`release.toml` 派生点是否扩展（当前 iOS 就无安装包，鸿蒙大概率同样只能源码自构建）；`sync-release.py` 是否需要 ohos 声明；静态闸门是否纳入鸿蒙源集。
+**已完成**：
 
-**判据**：本机可产出可安装 HAP；文档索引按 [docs/README.md](../README.md) 搬家清单同步。
+- **资源**：`syncOhosComposeResources` 自动同步 rawfile 的机制保留；新增只读任务 `:hmp-native:checkOhosComposeResourcesSync`，比较 preparedResources 与 HAP 工程 rawfile 的相对路径与 md5，专门拦「只跑 hvigor、没跑 Gradle 同步」造成的首帧白屏。实测同源 154 文件通过，人为改坏一个 rawfile 文件会失败并提示 `prepareOhos`。
+- **静态闸门**：`scripts/check-design-tokens.py` 默认根扩到非 vendored 的 ohos Kotlin 源（不含 `:room-runtime-ohos` 这份上游快照）；ktlint 已覆盖 `ohos/**/*.kt`，本轮自动修复存量风格违规并给 vendored Room 快照加窄豁免（不在上游源码上跑 formatter）。`checkDesignTokens` 与 `ktlint check` 均绿。
+- **Room 版本**：新增 `scripts/check-ohos-room-version.py --check`，校验 `gradle/libs.versions.toml` 的 `roomVersion`、`:room-runtime-ohos` 快照注释与 `:shared-ohos` 依赖字面量一致；当前统一为 `2.8.3`。自动解包 Gradle 缓存不做（构建机路径不同且不应静默覆盖 vendored 源码），手动刷新步骤记在 practice.md。
+- **发版链**：决议**不扩展** —— 不改 `release.toml` / `sync-release.py` / 站点 / CI；鸿蒙保持独立版本（`app.json5` 为 `1.0.0` / `1000000`），与 iOS 一样源码自构建、无预编译 HAP。
+- **文档索引**：按 [docs/README.md](../README.md) 搬家清单补入 `harmonyos/plan.md` 与 `practice.md` 的三层入口，根目录 README 项目文档段同步。
+
+**判据**：文档索引已同步；本机 `prepareOhos` 双 ABI 链接与 hvigor `assembleHap` 已通过（unsigned HAP，仅 x86_64 打包，HAP 内 154 个 compose rawfile 与本地逐字节同源），装机因 `hdc list targets` 为空未执行，见 practice.md。release 链接、真机签名、真实曲目自测、导入反馈交互与人工项不在本期判据内。
+
+### Phase 7 — 测试发现、分析与修复（未开始，2026-12-11 立项）
+
+**目标**：以 Phase 6 的 x86_64 unsigned HAP 为基线做一轮完整测试；每个问题按「复现 → 定位 → 修复 → 回归」闭环，不允许把未定位的现象直接标成“已修”。本阶段只增补 plan，实测证据留到执行时在 practice.md 逐项追加。
+
+**测试范围（按优先级）**：
+
+1. **T1 装机与首帧**：`hdc list targets` 非空后 `hdc install -r` + `aa start`；截图确认首页/推荐/探索/底栏渲染，日志无 `Invalid symbol` / `captured in composition`。Phase 6 只完成构建，未装机。
+2. **T2 核心行为**：导入真实曲目 → db / dao 18/18 / TZ / HUKS / PLATFORM / SCAN 自测 → `ctrlSelfTest` / `avSessionSelfTest` 的 OK 判定。先 `hdc uninstall` 保证干净沙箱，避开 `importSelfTest` 与队列残留造成的假失败。
+3. **T3 导入反馈 UI**：多文件选择时进度条、结果行（新增/跳过/失败）、失败原因、200 首上限；确认 IO 不跑在 UI 线程、导入中按钮禁用。
+4. **T4 人工项**：通知栏真实点击、分享面板能否拉起、触觉实感、后台持续播放；真机可用时再验 arm64 HAP 与 DevEco 自动签名，不扩大 Phase 6「不进发版链」决议。
+5. **T5 构建边界（按需）**：仅当 T1–T4 需要时复现 release 链接 OOM 并找绕行；默认仍走 debug，不作为交付前提。
+
+**问题台账字段**：ID / 环境（模拟器或真机、ABI、debug 或 release）/ 复现步骤 / 期望 vs 实际 / 根因 / 修复 / 回归证据 / 状态。修复不得只凭“看起来好了”，必须附截图、日志或自测输出。
+
+**判据**：T1–T3 全部有证据；T4 的人工项逐条标注“已验 / 阻塞原因 / 后续条件”；每个已修问题都有根因与回归证据，未解项留进 §7 / §8，不塞进“已修”。
 
 ## 6. 工作量量级
 
@@ -339,7 +361,8 @@ Room 出 ohos 变体后：**删 `:room-runtime-ohos` 模块 → 删 substitution
 | Phase 3 `shared` 平台层 | 2–3 周 | **2 天完成**（P3-0 ~ P3-6 全绿：双探针 / hmpStart / 时区语言 / HUKS 跨进程 / 标签解析器 / 导入 + 扫描真实链路 / 收尾） |
 | Phase 4 `shared-ui` 平台层 | 2–3 周 | **主体 1 天完成**（193 文件 + 12 actual + 三接口 + DI 双 ABI 编译通过；运行期 DI 图判据受 skiko test 链接阻塞，见 §7） |
 | Phase 5 ArkTS 壳与桥接 | 3–4 周 | **主体完成**（UI 上屏 / 播放引擎 / AVSession / 命令回调 / EOS） |
-| Phase 6 资源与发版链 | 1–2 周 | — |
+| Phase 6 资源与发版链 | 1–2 周 | **1 天收口**（索引 / 静态闸门 / Room 版本检查；发版链决议不扩展） |
+| Phase 7 测试发现与修复 | 视发现量 | 未开始（装机 / 真实曲目 / 导入反馈 / 人工项） |
 
 Phase 0/1 远快于估算，因为核查与 spike 都是脚本化 + 最小样例驱动。Phase 2 仍是最大变量。
 
@@ -349,26 +372,28 @@ Phase 0/1 远快于估算，因为核查与 spike 都是脚本化 + 最小样例
 |---|---|---|
 | ~~Room 语义复刻~~ | ~~220 个 DAO 方法；编译能过但行为不一致~~ | ✅ **已消除**——方案 ⑤' 直接复用 Room 生成的实现，与三端同源 |
 | ~~Flow invalidation~~ | ~~16 处，需复刻 `InvalidationTracker`~~ | ✅ **已消除**——`TriggerBasedInvalidationTracker` 是纯 SQL trigger，实测 `flowSizes=[1, 2]` |
-| **Room 版本同步** | `:room-runtime-ohos` 是 Room 2.8.3 源码快照；主构建升 Room 时要重新搬 | Phase 6 脚本化 |
-| **生成代码依赖主构建** | ohos 构建依赖 `shared/build/generated/ksp/`（不在 git 里），需先跑主构建的 KSP 任务 | 写进 ohos 构建前置步骤 |
+| ~~Room 版本同步~~ | `:room-runtime-ohos` 是 Room 2.8.3 源码快照；主构建升 Room 时要重新搬 | ✅ **Phase 6 已加 `scripts/check-ohos-room-version.py --check`**；漂移会红，手动刷新步骤见 practice.md；自动解包不做 |
+| ~~生成代码依赖主构建~~ | ohos 构建依赖 `shared/build/generated/ksp/`（不在 git 里），需先跑主构建的 KSP 任务 | ✅ **Phase 6 已固化前置命令**：主构建 `:shared:kspIosSimulatorArm64Kotlin` → `ohos/` 构建；见 practice.md |
 | ~~2 个 deprecation~~ | ~~`readUTF8Line`（Ktor 3.5.1）、Kermit `withTag`~~ | ✅ **结论：不迁移** —— ohos fork 新于主构建（ktor 3.1.1 / kermit 2.1.0 无新 API），commonMain 迁移会弄断三端；留警告，主构建升级时一并做 |
 | **交付链路** | ~~`.so` → C ABI / N-API → ArkTS → HAP 签名 → `hdc`~~ | ✅ **Phase 1 已跑通**（双 ABI，含装机与运行日志） |
 | **沙箱语义** | 无 `/usr/share/zoneinfo`，时区须走 `@ohos.i18n` + 内置 TZDB；路径必须应用层传 | Phase 3 |
-| **CI** | 现有两个 workflow 均不跑单测、不编译 iOS（[TODO.md](../../TODO.md) R44），鸿蒙会重演同一处境 | Phase 6 |
+| ~~CI 纳管范围（Phase 6 决议）~~ | 现有两个 workflow 均不跑单测、不编译 iOS（[TODO.md](../../TODO.md) R44），鸿蒙会重演同一处境 | ✅ **维持 R44「CI 先放着」**：不新增 workflow/job；只在本地静态闸门纳入 ohos，不改 `.github/workflows/**` |
 | ~~sysroot 与 SDK 小版本差异~~ | ~~`sysroot-ohos-26.0.0.38` vs SDK `26.0.1.130`~~ | ✅ **已降级**——链接、打包、运行全通过，无需指定 DevEco NDK |
-| **真机签名** | 模拟器不需签名（已实测）；真机需 DevEco 自动签名（登录华为账号） | Phase 6 |
+| **真机签名** | 模拟器不需签名（已实测）；真机需 DevEco 自动签名（登录华为账号） | Phase 6 决议：不进发版链、不产出签名 HAP；真机验证仍需用户手工签名 |
 | **供应链单点** | 见 §2.4 | §8 未决问题 2 |
 | **release 链接 OOM（Phase 5）** | `linkReleaseSharedOhos*` 抛 `Java heap space`（K/N 链接器跑在 Gradle 进程内；mac 上试到 10g 堆仍崩，当时未禁 phase） | 已加 `-Xdisable-phases=RemoveRedundantCallsToStaticInitializersPhase` + 新增 `ohos/gradle.properties`（`-Xmx6g`）；**`prepareOhos` 改为默认走 debug**（`HMP_OHOS_LINK_MODE=release` 才走 release）。release 本身 **未验证能过**，不作为交付前提 |
 | **分享面板依赖系统应用（Phase 5 补齐）** | 分享走隐式 Want（本 SDK 无 systemShare）；面板能否拉起取决于系统有无可承接应用 | 模拟器可能没有；失败只记日志（`request failed type=SHARE_*`）。真机验证后再定要不要补 `@ohos.share` 路径 |
 | **自测互相干扰（Phase 5 补齐）** | `importSelfTest` 把样本拷进 `filesDir/music/` 后，`SCAN-SELFTEST` 计数从 8 变 9；`ctrlSelfTest` 的队列残留会让 `avSessionSelfTest` 的 `idx` 偏移 | 验收时先 `hdc uninstall` 再装（干净沙箱）；或让自测各自清队列 |
 | **Compose/Room 包冲突（Phase 4 新增）** | Compose 1.12.2 带的 `collection-internal` / `annotation-internal` 与 `:room-runtime-ohos` 源码移植的 `androidx.collection` / Room 用的 `androidx.annotation` **同包同名** → 混链报 KLIB duplicate unique_name / ld.lld duplicate symbol | 已用 `exclude` 解决编译期；两者不进同一链接产物（UI 不进 .so） |
 | **skiko fork 制品 ABI 错配（Phase 4 新增，项目侧无解）** | `shared-ui-ohos` test 二进制链接失败，**根因不是缺库而是 ABI 签名不匹配**：Compose runtime 1.12.2 要 `SkRegion::getBoundaryPath(SkPath*)`（mangled `...P6SkPath`），full skiko `0.150.2-0.2.0-03` 的 `libskia.a` 提供的是 `getBoundaryPath()`（`...Ev`）—— fork 的 runtime 与 skiko 版本错配。fusionrenderer 变体是新 ABI 但不带 Skia core 静态库 | 已证伪全部项目侧修法（详见 practice.md Phase 4 坑 6）。判据降级为编译期 DI 完整性。真要跑运行期校验需 fork 侧对齐 skiko ABI + 修 skikoOverlay。**⚠ 这意味着 UI 尚未在真机/HAP 运行过（HAP 内无 skiko 库），Phase 5 必须正面处理** |
+| **测试覆盖缺口（Phase 6 遗留）** | x86_64 HAP 已构建且资源逐字节同源，但装机、真实曲目自测、导入反馈 UI、人工项未验 | **Phase 7** 按问题台账逐项验证并修复 |
 
 ## 8. 未决问题
 
 1. **私仓镜像**：是否在本仓 CI / 本机做 eazytec 制品镜像？单点供应链风险，建议做，需决定放哪（构建机本地缓存 / 仓内 git-lfs / 独立制品库）。
 2. **鸿蒙端功能范围**：第一版是「与三端对齐」还是「最小可用」（先砍音效、Live Activity 对位、悬浮歌词）？
-3. **文档索引同步**：用户已授权延后到本线收口。
+
+**Phase 6 已决议（不再挂账）**：文档索引已按 `docs/README.md` 搬家清单同步；鸿蒙不进发版链（`release.toml` / `sync-release.py` / 站点 / CI 均不动，源码自构建、无预编译 HAP）；静态闸门仅在本地纳入 ohos，维持 TODO R44 的「CI 先放着」决议。
 
 ## 9. 变更记录
 
@@ -392,3 +417,5 @@ Phase 0/1 远快于估算，因为核查与 spike 都是脚本化 + 最小样例
 | 2026-12-09 | **Phase 5 补齐（平台层接口全面接线）**。点检发现五类缺口并全部修完：死入口（分享/选图/备份/封面）、假实现（收藏/定时器）、壳配置（后台播放/沉浸）、触觉、启动顺序。新增 `OhosPlaybackDeps` / `OhosHaptics` / `RequestUtil.ets` / `hmpPlatformBridgeSelfTest`；导出由 pick 专用对换成通用 `hmpTakeRequest` / `hmpPostRequest`（五处桥面同步）。**未编译未装机**，详见 practice.md 同名一节。 |
 | 2026-12-09 | **Phase 5 补齐二：多文件导入反馈**。主构建接口事件化（经用户同意破例改 `shared-ui`）：`pickMusicFiles` 改 `MusicImportEvent`（Progress/Finished），设置页加进度条/结果/失败原因，上限 50→200。三端零行为变化（Android/Desktop 走默认，iOS 旧桥回退）。已验证主构建 Desktop 编译 + ohos x64 链接 + 打包；装机验证当日晚些时候完成（见下条）。 |
 | 2026-12-09 | **Phase 5 白屏根治 + 装机验证闭环**。补齐二的字符串改动导致 cvr 810 条与 rawfile 旧 807 副本错位 → 首帧 `Invalid symbol ... at index 8` 白屏。新增 `:hmp-native:syncOhosComposeResources` 自动同步（挂到 `prepareOhos`），rawfile 移出 git 改为构建产物，§3 加硬约束 10。**验证**：删 rawfile 后 5s 重建、md5 与 preparedResources 一致、HAP 内 810 行 LF、装机 UI 全渲染且日志无 composition 异常。Phase 5「装机待验」状态就此闭合；剩余待验收敛为 arm64/release/真实曲目自测/导入反馈交互/人工项。 |
+| 2026-12-11 | **Phase 6 收口**。按用户选择只做最小文档索引（未动 `AGENTS.md` / `ROADMAP.md` / `DEVELOP.md`）；`checkDesignTokens` 纳入 ohos 非 vendored 源，ktlint 存量违规自动修复、vendored Room 快照窄豁免；新增 `:hmp-native:checkOhosComposeResourcesSync` 与 `scripts/check-ohos-room-version.py --check`（room 字面量订正为 2.8.3）；决议鸿蒙不进发版链、CI 维持 R44「先放着」。HAP 构建回归与未决项见 practice.md。 |
+| 2026-12-11 | 追加 **Phase 7 — 测试发现、分析与修复**：独立阶段承接 Phase 6 未验项，定义 T1–T5 测试范围、问题台账字段与“复现 → 定位 → 修复 → 回归”判据；本轮只改 plan，不动 practice。 |

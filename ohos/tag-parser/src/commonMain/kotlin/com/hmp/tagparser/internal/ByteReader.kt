@@ -1,7 +1,8 @@
 package com.hmp.tagparser.internal
 
 /** 顺序读小端/大端整数的字节游标。越界一律抛 [IndexOutOfBounds]，调用方负责 try。 */
-internal class ByteReader(val bytes: ByteArray, var pos: Int = 0) {    val remaining: Int get() = bytes.size - pos
+internal class ByteReader(val bytes: ByteArray, var pos: Int = 0) {
+    val remaining: Int get() = bytes.size - pos
 
     fun has(n: Int): Boolean = remaining >= n
 
@@ -97,10 +98,8 @@ internal fun matchesMagic(b: ByteArray, at: Int, magic: String): Boolean {
     return true
 }
 
-internal fun u32leAt(b: ByteArray, i: Int): Long =
-    ((b[i + 3].toLong() and 0xFF) shl 24) or ((b[i + 2].toLong() and 0xFF) shl 16) or
-        ((b[i + 1].toLong() and 0xFF) shl 8) or (b[i].toLong() and 0xFF)
+internal fun u32leAt(b: ByteArray, i: Int): Long = ((b[i + 3].toLong() and 0xFF) shl 24) or ((b[i + 2].toLong() and 0xFF) shl 16) or
+    ((b[i + 1].toLong() and 0xFF) shl 8) or (b[i].toLong() and 0xFF)
 
-internal fun u32beAt(b: ByteArray, i: Int): Long =
-    ((b[i].toLong() and 0xFF) shl 24) or ((b[i + 1].toLong() and 0xFF) shl 16) or
-        ((b[i + 2].toLong() and 0xFF) shl 8) or (b[i + 3].toLong() and 0xFF)
+internal fun u32beAt(b: ByteArray, i: Int): Long = ((b[i].toLong() and 0xFF) shl 24) or ((b[i + 1].toLong() and 0xFF) shl 16) or
+    ((b[i + 2].toLong() and 0xFF) shl 8) or (b[i + 3].toLong() and 0xFF)

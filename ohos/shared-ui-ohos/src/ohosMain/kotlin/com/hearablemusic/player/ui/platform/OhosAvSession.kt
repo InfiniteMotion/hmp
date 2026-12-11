@@ -10,7 +10,6 @@ import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.staticCFunction
 import kotlinx.cinterop.value
-import kotlin.concurrent.AtomicInt
 import platform.AVSessionKit.OHAVSession.AVSESSION_CALLBACK_RESULT_SUCCESS
 import platform.AVSessionKit.OHAVSession.AVSessionCallback_Result
 import platform.AVSessionKit.OHAVSession.AVSession_ControlCommand
@@ -29,6 +28,10 @@ import platform.AVSessionKit.OHAVSession.OH_AVMetadataBuilder_SetAssetId
 import platform.AVSessionKit.OHAVSession.OH_AVMetadataBuilder_SetDuration
 import platform.AVSessionKit.OHAVSession.OH_AVMetadataBuilder_SetTitle
 import platform.AVSessionKit.OHAVSession.OH_AVMetadata_Destroy
+import platform.AVSessionKit.OHAVSession.OH_AVSessionCallback_OnCommand
+import platform.AVSessionKit.OHAVSession.OH_AVSessionCallback_OnFastForward
+import platform.AVSessionKit.OHAVSession.OH_AVSessionCallback_OnRewind
+import platform.AVSessionKit.OHAVSession.OH_AVSessionCallback_OnSeek
 import platform.AVSessionKit.OHAVSession.OH_AVSession_Activate
 import platform.AVSessionKit.OHAVSession.OH_AVSession_Create
 import platform.AVSessionKit.OHAVSession.OH_AVSession_Destroy
@@ -43,13 +46,10 @@ import platform.AVSessionKit.OHAVSession.OH_AVSession_UnregisterCommandCallback
 import platform.AVSessionKit.OHAVSession.OH_AVSession_UnregisterForwardCallback
 import platform.AVSessionKit.OHAVSession.OH_AVSession_UnregisterRewindCallback
 import platform.AVSessionKit.OHAVSession.OH_AVSession_UnregisterSeekCallback
-import platform.AVSessionKit.OHAVSession.OH_AVSessionCallback_OnCommand
-import platform.AVSessionKit.OHAVSession.OH_AVSessionCallback_OnFastForward
-import platform.AVSessionKit.OHAVSession.OH_AVSessionCallback_OnRewind
-import platform.AVSessionKit.OHAVSession.OH_AVSessionCallback_OnSeek
 import platform.AVSessionKit.OHAVSession.PLAYBACK_STATE_PAUSED
 import platform.AVSessionKit.OHAVSession.PLAYBACK_STATE_PLAYING
 import platform.AVSessionKit.OHAVSession.SESSION_TYPE_AUDIO
+import kotlin.concurrent.AtomicInt
 
 /**
  * HarmonyOS AVSession：通知栏 / 锁屏媒体信息展示 **与** 命令回调。
@@ -130,11 +130,9 @@ internal object OhosAvSession {
     }
 
     /** 装机自测钩子：直接触发 **真实的 C 函数指针**（证明 staticCFunction 产物可调用）。 */
-    fun simulateCommand(command: AVSession_ControlCommand): AVSessionCallback_Result =
-        onCommand.invoke(null, command, null)
+    fun simulateCommand(command: AVSession_ControlCommand): AVSessionCallback_Result = onCommand.invoke(null, command, null)
 
-    fun simulateSeek(targetMs: Long): AVSessionCallback_Result =
-        onSeek.invoke(null, targetMs.toULong(), null)
+    fun simulateSeek(targetMs: Long): AVSessionCallback_Result = onSeek.invoke(null, targetMs.toULong(), null)
 
     fun create(bundleName: String = "com.hearablemusic.hmp", abilityName: String = "EntryAbility"): Boolean = memScoped {
         if (session != null) return@memScoped true

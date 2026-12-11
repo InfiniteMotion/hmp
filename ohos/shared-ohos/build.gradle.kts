@@ -38,7 +38,7 @@ kotlin {
                 implementation(libs.koin.core)
                 implementation(libs.kotlinx.serialization.json)
                 // 真 room-runtime（无 ohos 变体）—— 靠文件末尾的 substitution 换成 stub
-                implementation("androidx.room:room-runtime:2.8.5")
+                implementation("androidx.room:room-runtime:2.8.3")
                 implementation(libs.androidx.sqlite.bundled)
                 implementation(libs.androidx.datastore.preferences.core)
                 implementation(libs.ktor.core)

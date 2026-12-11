@@ -3,8 +3,8 @@ package com.hearablemusic.player.ui.platform
 import com.hmp.domain.playlist.usecase.ManagePlaylistUseCase
 import com.hmp.domain.setting.SettingsRepository
 import com.hmp.domain.setting.usecase.CurrentPlaybackUseCase
-import kotlin.concurrent.Volatile
 import org.koin.core.Koin
+import kotlin.concurrent.Volatile
 
 /**
  * [OhosPlaybackController] 的 domain 依赖注入点。

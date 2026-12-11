@@ -87,12 +87,12 @@ import com.hearablemusic.player.ui.common.util.DEFAULT_HAZE_NOISE_FACTOR
 import com.hearablemusic.player.ui.common.util.DEFAULT_HAZE_TINT_ALPHA
 import com.hearablemusic.player.ui.common.util.HazeRenderSettings
 import com.hearablemusic.player.ui.common.util.LocalAppHazeState
-import com.hearablemusic.player.ui.common.util.hazeBlurSupported
 import com.hearablemusic.player.ui.common.util.LocalHazeDarkTheme
 import com.hearablemusic.player.ui.common.util.ProvideHazeRenderSettings
 import com.hearablemusic.player.ui.common.util.activityViewModel
 import com.hearablemusic.player.ui.common.util.bottomBarExtraPadding
 import com.hearablemusic.player.ui.common.util.bottomBarNavigationInsetDeduction
+import com.hearablemusic.player.ui.common.util.hazeBlurSupported
 import com.hearablemusic.player.ui.common.util.rememberHapticFeedback
 import com.hearablemusic.player.ui.common.viewmodel.ThemeViewModel
 import com.hearablemusic.player.ui.platform.PlaybackController

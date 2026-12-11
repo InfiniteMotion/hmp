@@ -10,6 +10,8 @@
 |---|---|
 | 项目是什么、怎么装、怎么用 | 根目录 [README.md](../README.md) |
 | **版本历史与功能状态（单一事实来源）** | 根目录 [ROADMAP.md](../ROADMAP.md) |
+| 鸿蒙适配路线、硬约束与阶段判据 | [harmonyos/plan.md](harmonyos/plan.md) |
+| 鸿蒙适配实测证据与可复现命令 | [harmonyos/practice.md](harmonyos/practice.md) |
 | 现在要做什么、优先级 | 根目录 [TODO.md](../TODO.md)（v7.3 施工分解已归档，见 [archive/7_x/7_3/domain-baseline.md](archive/7_x/7_3/domain-baseline.md)；[7.4 期规划](7_4/plan.md)已收口；**[7.5 期 UDF 规划](7_5/plan.md) P1 已收口（2026-11-11）**；P2 见 [7.6 期规划](7_6/plan.md)（已收口 2026-11-13，台账 [7_6/progress.md](7_6/progress.md)）） |
 | 技术架构、模块划分、开发流程 | 根目录 [DEVELOP.md](../DEVELOP.md) |
 | 给 AI 协作者的项目速查（**唯一真源**） | 根目录 [AGENTS.md](../AGENTS.md) |
@@ -49,6 +51,8 @@
 | **灵感 / 候选项日志** | [ideas.md](ideas.md) | 不排期、不承诺的灵感与候选项（💡灵感 / 🔶待评估 / ✅已立项），非事实源 |
 | **Google Play 上架手册** | [google-play-publish-guide.md](google-play-publish-guide.md) | Android 上架全流程指导 |
 | **shared-ios** | [../shared-ios/README.md](../shared-ios/README.md) | iOS 聚合框架模块说明（shared + shared-ui → `sharedIos.framework`） |
+| **harmonyos** | [harmonyos/plan.md](harmonyos/plan.md) | 鸿蒙平台开发线：B 线钉版、独立构建根、数据层方案 ⑤'、Phase 0–6 判据与风险 |
+| **harmonyos（实践）** | [harmonyos/practice.md](harmonyos/practice.md) | 鸿蒙实测证据、踩坑与可复现命令，按 Phase 持续追加 |
 
 ***
 
@@ -69,10 +73,10 @@
 
 ***
 
-## 📂 版本线资料：`archive/` 与收口工作目录（7_7 为活跃线）
+## 📂 版本线资料与平台开发线：`archive/` 与收口工作目录
 
-`docs/` 顶层只放两类东西：**长期规范**（`spec/`）与**当前版本线的工作目录**（顶层那个 `7_<minor>/`）。版本线一收口，整个目录搬进 `archive/7_x/7_<minor>/`。
-**当前状态**：**v7.7.1 已于 2026-12-05 正式发行** —— iOS 本地音乐文件导入、Android 曲库扫描收敛、AI 富化流程三态与额度下调、iOS 底栏与构建稳定性优化随该版分发；此前 **v7.7.0 于 2026-12-01 发行**，7.7 期比例布局全页面迁移、顶栏离焦与播放/用户页视觉收敛随该版分发。7.3 期（架构加固）已于 2026-11-05 收口且不发行，目录已归档；**`7_5/` 已收口**（[7.5 期正式规划](7_5/plan.md) 的 P1 页面体系 UDF 于 2026-11-11 闭环，同日补一笔只标注 `bump: 7.5.0`、不发行）；**`7_6/` 已收口** —— [7.6 期正式规划](7_6/plan.md) 对应 **P2 Agent 运行时状态所有权 = 7.6.0**，2026-11-13 结案、2026-11-14 完成三轮复审 + R7 提示注入并做一笔只标注 `bump: 7.6.0`（不发行），逐项记录见 [7_6/progress.md](7_6/progress.md) 与 [复审合集](7_6/review-agent-2026-11-14.md)；**`7_7/` 为当前活跃版本线**（2026-11-15 立项，主线＝比例布局体系重构；规范真源 [spec/hmp-proportional-layout.md](spec/hmp-proportional-layout.md)，已全页面迁移并随 v7.7.0 发行；`docs/7_7/` 顶层含作废草案与视觉优化记录）；`7_4/` 为已收口线，保留 7.4 施工记录与跨阶段的 [7.3 残余台账](7_4/residuals-7.3.md)。
+`docs/` 顶层放三类东西：**长期规范**（`spec/`）、**当前版本线的工作目录**（顶层那个 `7_<minor>/`）与**非版本号命名的平台开发线**（当前为 `harmonyos/`）。版本线一收口，整个目录搬进 `archive/7_x/7_<minor>/`；平台开发线收口后再决定是否归档。
+**当前状态**：**v7.7.1 已于 2026-12-05 正式发行** —— iOS 本地音乐文件导入、Android 曲库扫描收敛、AI 富化流程三态与额度下调、iOS 底栏与构建稳定性优化随该版分发；此前 **v7.7.0 于 2026-12-01 发行**，7.7 期比例布局全页面迁移、顶栏离焦与播放/用户页视觉收敛随该版分发。7.3 期（架构加固）已于 2026-11-05 收口且不发行，目录已归档；**`7_5/` 已收口**（[7.5 期正式规划](7_5/plan.md) 的 P1 页面体系 UDF 于 2026-11-11 闭环，同日补一笔只标注 `bump: 7.5.0`、不发行）；**`7_6/` 已收口** —— [7.6 期正式规划](7_6/plan.md) 对应 **P2 Agent 运行时状态所有权 = 7.6.0**，2026-11-13 结案、2026-11-14 完成三轮复审 + R7 提示注入并做一笔只标注 `bump: 7.6.0`（不发行），逐项记录见 [7_6/progress.md](7_6/progress.md) 与 [复审合集](7_6/review-agent-2026-11-14.md)；**`7_7/` 为当前活跃版本线**（2026-11-15 立项，主线＝比例布局体系重构；规范真源 [spec/hmp-proportional-layout.md](spec/hmp-proportional-layout.md)，已全页面迁移并随 v7.7.0 发行；`docs/7_7/` 顶层含作废草案与视觉优化记录）；`7_4/` 为已收口线，保留 7.4 施工记录与跨阶段的 [7.3 残余台账](7_4/residuals-7.3.md)。另有 **`feature/harmonyos` 平台开发线**（不占版本线名额）：B 线工具链 + 独立构建根 `ohos/`，Phase 0–5 主体已完成，计划与实践见 [harmonyos/plan.md](harmonyos/plan.md) 与 [harmonyos/practice.md](harmonyos/practice.md)。
 
 ```
 docs/
@@ -95,6 +99,9 @@ docs/
 │   └── review-agent-2026-11-14.md 三轮复审合集 + LLM 不可用决策表（24 条已修复 + R7）
 ├── 7_7/                           7.7 期（当前唯一活跃线；比例布局体系重构）
 │   └── draft-2026-11-15/          早期草案（全部作废，仅历史参考）
+├── harmonyos/                     鸿蒙平台开发线（非版本号目录；feature/harmonyos）
+│   ├── plan.md                    路线、硬约束、阶段判据、风险与未决
+│   └── practice.md                实测证据、踩坑与可复现命令（按 Phase 追加）
 ├── room-kmp-setup.md / google-play-publish-guide.md / ideas.md
 ├── README.md                      本索引
 └── archive/                       已收口的版本线，两层：<家族>/<版本>
@@ -127,7 +134,7 @@ docs/
 
 ### 目录与命名约定
 
-> **版本线目录**：活跃线放 `docs/7_<minor>/`，收口后整体搬进 `docs/archive/7_x/7_<minor>/`。**活跃区顶层永远只有一条版本线目录**，避免"一半在 `7_x/` 里、一半在外面"。**`7_7/` 是当前唯一活跃版本线**（7.3 已归档，7.4 / 7.5 / 7.6 均已收口）。5 与 6 已全部收口，所以只在 `archive/` 下出现。
+> **版本线目录**：活跃版本线放 `docs/7_<minor>/`，收口后整体搬进 `docs/archive/7_x/7_<minor>/`。**活跃区顶层同一时刻只有一条版本线目录**，避免"一半在 `7_x/` 里、一半在外面"。**`7_7/` 是当前唯一活跃版本线**（7.3 已归档，7.4 / 7.5 / 7.6 均已收口）；非版本号命名的平台开发线（当前 `harmonyos/`）按目录名单列，不占版本线名额。5 与 6 已全部收口，所以只在 `archive/` 下出现。
 > **版本目录命名**：`<major>_<minor>`（`7_1`、`7_2`、`7_3`），家族目录 `<major>_x`（`5_x`、`6_x`、`7_x`）。历史上用过 `<字母> <名称>/`（`A shared-ui`、`B agent-build`），**已废弃** —— 项目线代号只留在文字叙述里，不进目录名：代号会随版本线合并而失效，版本号不会。
 > **规范文件命名**：`spec/` 下统一 `hmp-<主题>.md`（`hmp-release` / `hmp-log` / `hmp-design` / `hmp-proportional-layout`），刻意避开与 `release.toml`、站点 changelog、`docs/` 顶层"变更记录"类文件撞名；`docs/` 顶层的单文件用 kebab-case（`room-kmp-setup.md`、`ktlint-integration.md`）。
 > **`archive/` 只进不改**：归档正文是历史记录，**除路径引用外不重写内容**。旧结论事后证明错了，另开新文档说明，不在归档里追改（`ROADMAP.md` 的【未发布】标记是唯一例外，它按发版规则维护）。
@@ -155,7 +162,7 @@ docs/
 
 ***
 
-*文档索引最后更新：2026-12-05（`7_4/` / `7_5/` / `7_6/` 均为已收口线；**`7_7/` 为当前活跃版本线** —— 比例布局体系重构，规范见 [spec/hmp-proportional-layout.md](spec/hmp-proportional-layout.md)，已全页面迁移；v7.7.0 于 2026-12-01、v7.7.1 于 2026-12-05 正式发行，承载 P1=7.5.0 / P2=7.6.0 与 7.7 期的变化）*
+*文档索引最后更新：2026-12-11（`7_4/` / `7_5/` / `7_6/` 均为已收口线；**`7_7/` 为当前活跃版本线** —— 比例布局体系重构，规范见 [spec/hmp-proportional-layout.md](spec/hmp-proportional-layout.md)，已全页面迁移；v7.7.0 于 2026-12-01、v7.7.1 于 2026-12-05 正式发行，承载 P1=7.5.0 / P2=7.6.0 与 7.7 期的变化；新增鸿蒙平台开发线入口 [harmonyos/plan.md](harmonyos/plan.md) / [harmonyos/practice.md](harmonyos/practice.md)）*
 
 ***
 

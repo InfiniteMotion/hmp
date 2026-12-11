@@ -13,7 +13,6 @@ import kotlinx.coroutines.withContext
 import platform.posix.S_IFDIR
 import platform.posix.S_IFMT
 import platform.posix.closedir
-import platform.posix.dirent
 import platform.posix.opendir
 import platform.posix.readdir
 import platform.posix.stat

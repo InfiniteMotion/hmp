@@ -24,8 +24,7 @@ fun hmpTakeRequest(): String = OhosPlatformServicesBridge.take()
 /** ArkTS 回填结果。token 必须匹配当前在途请求，否则丢弃（超时 / 串单）。 */
 @OptIn(ExperimentalNativeApi::class)
 @CName("hmpPostRequest")
-fun hmpPostRequest(token: String, payloadJoined: String): String =
-    OhosPlatformServicesBridge.complete(token, payloadJoined)
+fun hmpPostRequest(token: String, payloadJoined: String): String = OhosPlatformServicesBridge.complete(token, payloadJoined)
 
 /**
  * 导入进度上报（**不结束在途请求**，可多次调用）。
@@ -34,8 +33,7 @@ fun hmpPostRequest(token: String, payloadJoined: String): String =
  */
 @OptIn(ExperimentalNativeApi::class)
 @CName("hmpPostImportProgress")
-fun hmpPostImportProgress(token: String, done: Int, total: Int): String =
-    OhosPlatformServicesBridge.postImportProgress(token, done, total)
+fun hmpPostImportProgress(token: String, done: Int, total: Int): String = OhosPlatformServicesBridge.postImportProgress(token, done, total)
 
 /**
  * 导入终态回填（统计 + 已落盘路径 + 失败原因），并结束在途请求。

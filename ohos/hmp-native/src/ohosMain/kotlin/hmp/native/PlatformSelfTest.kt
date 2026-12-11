@@ -3,6 +3,7 @@ package hmp.native
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.hmp.data.database.OhosAppPaths
 import com.hmp.data.database.currentTimeMillis
+import com.hmp.data.util.SecureStorageHelper
 import com.hmp.data.util.currentHour
 import com.hmp.data.util.formatMmddFromMillis
 import com.hmp.data.util.localDateString
@@ -12,20 +13,17 @@ import com.hmp.data.util.localDayStartMs
 import com.hmp.data.util.localHourOfDay
 import com.hmp.data.util.millisUntilNextLocalMidnight
 import com.hmp.data.util.parseDateToMillis
-import com.hmp.data.util.SecureStorageHelper
 import com.hmp.data.util.todayDateString
 import com.hmp.domain.agent.port.currentLocalMoment
 import com.hmp.domain.agent.runtime.i18n.detectSystemLang
 import com.hmp.platform.OhosPlatformContext
-import kotlin.experimental.ExperimentalNativeApi
-import kotlin.native.CName
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.memScoped
-import kotlinx.cinterop.usePinned
 import kotlinx.cinterop.toKString
+import kotlinx.cinterop.usePinned
 import platform.posix.fclose
 import platform.posix.fopen
 import platform.posix.fread
@@ -35,6 +33,8 @@ import platform.posix.memcpy
 import platform.posix.setenv
 import platform.posix.tzset
 import platform.posix.unsetenv
+import kotlin.experimental.ExperimentalNativeApi
+import kotlin.native.CName
 
 /**
  * 一组对照：(TZ, epoch 秒, 期望本地日期, 期望小时, 期望 ISO 星期, 期望当日 00:00 的 epoch 秒)。
@@ -179,7 +179,7 @@ fun hmpPlatformSelfTest(): String {
             momentHour = moment.hourOfDay
             momentWday = moment.dayOfWeek
             if (momentHour !in 0..23 || momentWday !in 1..7) failures.add("moment=$moment")
-            log.append("moment=${momentHour}h/w${momentWday}; ")
+            log.append("moment=${momentHour}h/w$momentWday; ")
         }
 
         // 4. detectSystemLang（zh* → ZH，其余 → EN；此处记录设备实际值）

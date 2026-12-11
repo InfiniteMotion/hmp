@@ -12,6 +12,7 @@
 //   → 复制到 ../HMP/entry/libs/{arm64-v8a,x86_64}/（见 prepareOhos 任务）
 
 import org.gradle.api.tasks.Sync
+import java.security.MessageDigest
 
 // Compose 的 annotation-internal 与 Room 用的 androidx.annotation 同包同名，
 // 混链时 ld.lld 报 duplicate symbol（shared-ui-ohos 里已同样处理）。
@@ -135,6 +136,54 @@ val syncOhosComposeResources by tasks.registering(Sync::class) {
     dependsOn(":shared-ui-ohos:prepareComposeResourcesTaskForCommonMain")
     from(composeResourcesSource)
     into(composeResourcesRawfile)
+}
+
+// 只读校验：不依赖 syncOhosComposeResources，才能发现「只跑 hvigor、没跑 Gradle 同步」的陈旧 rawfile。
+// Compose 字符串按烘进访问器的 offset/size 切 cvr 字节，副本一旦不同源就会首帧白屏。
+val checkOhosComposeResourcesSync by tasks.registering {
+    group = "verification"
+    description = "校验 DevEco rawfile 与 Gradle preparedResources 同源（不自动同步）"
+    doLast {
+        val sourceDir = composeResourcesSource.get().asFile
+        val rawDir = composeResourcesRawfile.asFile
+        if (!sourceDir.isDirectory) {
+            throw org.gradle.api.GradleException(
+                "Compose preparedResources 不存在：${sourceDir.absolutePath}。先运行 :hmp-native:prepareOhos。",
+            )
+        }
+        if (!rawDir.isDirectory) {
+            throw org.gradle.api.GradleException(
+                "DevEco rawfile 不存在：${rawDir.absolutePath}。先运行 :hmp-native:prepareOhos。",
+            )
+        }
+        fun digestTree(root: java.io.File): Map<String, String> =
+            root.walkTopDown()
+                .filter { it.isFile }
+                .associate { file ->
+                    val digest = MessageDigest.getInstance("MD5")
+                        .digest(file.readBytes())
+                        .joinToString("") { "%02x".format(it) }
+                    file.toRelativeString(root).replace('\\', '/') to digest
+                }
+
+        val expected = digestTree(sourceDir)
+        val actual = digestTree(rawDir)
+        if (expected != actual) {
+            val missing = expected.keys - actual.keys
+            val extra = actual.keys - expected.keys
+            val changed = expected.keys.intersect(actual.keys).filter { expected[it] != actual[it] }
+            throw org.gradle.api.GradleException(
+                buildString {
+                    appendLine("DevEco rawfile 与 Gradle preparedResources 不同源，可能只跑了 hvigor。")
+                    appendLine("先运行 :hmp-native:prepareOhos 同步资源，再打包 HAP。")
+                    if (missing.isNotEmpty()) appendLine("缺失：${missing.sorted().take(10).joinToString()}")
+                    if (extra.isNotEmpty()) appendLine("多余：${extra.sorted().take(10).joinToString()}")
+                    if (changed.isNotEmpty()) appendLine("内容不同：${changed.sorted().take(10).joinToString()}")
+                },
+            )
+        }
+        logger.lifecycle("ohos compose resources in sync: ${expected.size} files")
+    }
 }
 
 val prepareOhos by tasks.registering {

@@ -39,9 +39,15 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 # 全量禁令全端生效：shared-ui 所有源集 + desktop/app（入口可能手写 MaterialTheme 装配点）
+# + ohos 非 vendored Kotlin 源（room-runtime-ohos 是 Room 2.8.3 源码快照，不纳入业务闸门）
 SRC_GATE_ROOTS = [
     ROOT / "shared-ui/src",
     ROOT / "desktop/app/src",
+    ROOT / "ohos/shared-ui-ohos/src",
+    ROOT / "ohos/shared-ohos/src",
+    ROOT / "ohos/hmp-native/src",
+    ROOT / "ohos/shared-ui-smoke/src",
+    ROOT / "ohos/tag-parser/src",
 ]
 
 # ── 豁免清单 ────────────────────────────────────────────────────────────
