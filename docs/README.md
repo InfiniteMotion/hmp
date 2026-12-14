@@ -20,6 +20,7 @@
 | 代码风格门禁（ktlint）落地方案（**7.4 已落地**） | [ktlint-integration.md](ktlint-integration.md) |
 | 历史版本的开发方案（已完成，备查） | 本目录 `archive/`（两层：<家族>/<版本>；`7_1` 共享 UI 提取线 / `7_2` Agent 体系 / `7_3` 架构加固期） |
 | 日志门面与 Tag 规范 | [spec/hmp-log.md](spec/hmp-log.md) |
+| **端侧音频方向调研合集（未立项）** | [audio-analysis/](audio-analysis/) — 三份：[总调研](audio-analysis/research.md) / [逐字歌词时间戳](audio-analysis/lyrics-timing.md) / [实时氛围渲染](audio-analysis/audio-reactive-visuals.md) |
 
 ***
 
@@ -47,6 +48,7 @@
 | **room-kmp-setup** | [room-kmp-setup.md](room-kmp-setup.md) | Room KMP 跨平台数据库配置经验总结 |
 | **spec/hmp-log** | [spec/hmp-log.md](spec/hmp-log.md) | 日志门面（`LogTag` / `HmpLog`）、Tag 层级与 `MemLogWriter` 使用规范 |
 | **灵感 / 候选项日志** | [ideas.md](ideas.md) | 不排期、不承诺的灵感与候选项（💡灵感 / 🔶待评估 / ✅已立项），非事实源 |
+| **端侧音频调研合集** | [audio-analysis/](audio-analysis/) | 三份未立项调研，共享「项目不商用 + 完全离线」前提：① [research.md](audio-analysis/research.md) 音频理解——MIR 模型产出标签/特征，首选 Essentia、CLAP 对照；② [lyrics-timing.md](audio-analysis/lyrics-timing.md) 逐字歌词——渲染已就位、缺真实时间戳，用 MFA/HubertFA 离线对齐替换估算；③ [audio-reactive-visuals.md](audio-analysis/audio-reactive-visuals.md) 实时氛围——DSP 提特征 + shader 渲染、模型只做离线/后台。均含现状基线、候选评估、集成点、风险与 PoC 建议 |
 | **Google Play 上架手册** | [google-play-publish-guide.md](google-play-publish-guide.md) | Android 上架全流程指导 |
 | **shared-ios** | [../shared-ios/README.md](../shared-ios/README.md) | iOS 聚合框架模块说明（shared + shared-ui → `sharedIos.framework`） |
 
@@ -96,6 +98,10 @@ docs/
 ├── 7_7/                           7.7 期（当前唯一活跃线；比例布局体系重构）
 │   └── draft-2026-11-15/          早期草案（全部作废，仅历史参考）
 ├── room-kmp-setup.md / google-play-publish-guide.md / ideas.md
+├── audio-analysis/                端侧音频方向调研合集（未立项，3 份）
+│   ├── research.md                音频理解：MIR 模型选型、许可证、集成点与 PoC 建议
+│   ├── lyrics-timing.md           逐字歌词：对齐模型替换估算时间戳（渲染层已就位）
+│   └── audio-reactive-visuals.md  实时氛围：DSP + shader，模型只做离线/后台
 ├── README.md                      本索引
 └── archive/                       已收口的版本线，两层：<家族>/<版本>
     ├── 5_x/5_9, 5_x/5_10
@@ -151,11 +157,12 @@ docs/
 - **查架构与实现细节**：DEVELOP
 - **AI 协作者 / 新成员速查**：AGENTS（`CLAUDE.md` 只是它的入口指针）
 - **了解 Agent 体系设计**：`archive/7_x/7_2/design/README.md`
+- **端侧音频方向调研合集**：[audio-analysis/](audio-analysis/)（未立项，三份：音频理解 [research.md](audio-analysis/research.md) / 逐字歌词 [lyrics-timing.md](audio-analysis/lyrics-timing.md) / 实时氛围 [audio-reactive-visuals.md](audio-analysis/audio-reactive-visuals.md)）
 - **查 7.3 期（架构加固）做了什么**：`archive/7_x/7_3/plan.md`（施工顺序 §三–§五、收口改判注记 §二/§六/§十一）→ 域章节 `archive/7_x/7_3/domain/D{n}.md` / `X.md`（各条目带「施工结果」）。该线已收口归档，**不再更新**；**未结项的活跃清单**见 [7_4/residuals-7.3.md](7_4/residuals-7.3.md)，[7.4 期规划](7_4/plan.md)已收口（范围仅 ktlint）；**[7.5 期 UDF 正式规划](7_5/plan.md) P1 已收口**（2026-11-11，范围为应用所有页面），P2 见 [7_6/plan.md](7_6/plan.md)（已收口 2026-11-13，台账 [7_6/progress.md](7_6/progress.md)），设计校准延后
 
 ***
 
-*文档索引最后更新：2026-12-05（`7_4/` / `7_5/` / `7_6/` 均为已收口线；**`7_7/` 为当前活跃版本线** —— 比例布局体系重构，规范见 [spec/hmp-proportional-layout.md](spec/hmp-proportional-layout.md)，已全页面迁移；v7.7.0 于 2026-12-01、v7.7.1 于 2026-12-05 正式发行，承载 P1=7.5.0 / P2=7.6.0 与 7.7 期的变化）*
+*文档索引最后更新：2026-12-14（新增 [audio-analysis/](audio-analysis/) 三份未立项调研合集；`7_4/` / `7_5/` / `7_6/` 均为已收口线；**`7_7/` 为当前活跃版本线** —— 比例布局体系重构，规范见 [spec/hmp-proportional-layout.md](spec/hmp-proportional-layout.md)，已全页面迁移；v7.7.0 于 2026-12-01、v7.7.1 于 2026-12-05 正式发行，承载 P1=7.5.0 / P2=7.6.0 与 7.7 期的变化）*
 
 ***
 
